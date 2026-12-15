@@ -1296,3 +1296,60 @@ class ProcessingControlTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as connection:
             self.assertEqual(connection.execute('SELECT count(*) FROM asset').fetchone()[0], 4)
             self.assertIsNotNone(connection.execute("SELECT id FROM asset WHERE path='S:\\Other\\other.mp4'").fetchone())
+
+    def test_startup_sync_skips_when_switch_is_off_read_only_or_media_locations_are_missing(self):
+        from peach.web_library_processing import sync_new_files_on_startup
+        contract = SimpleNamespace()
+        writable = SimpleNamespace(read_only=False)
+        with patch('peach.web_library_processing.w_library_processing') as run:
+            self.assertIsNone(sync_new_files_on_startup(contract))
+            self.assertIsNone(sync_new_files_on_startup(contract, enabled=False, sync=writable))
+            self.assertIsNone(sync_new_files_on_startup(contract, enabled=True, sync=SimpleNamespace(read_only=True)))
+            run.assert_not_called()
+        without_locations = PeachConfig(self.root, self.root / 'config.toml', present=True, locations={})
+        with patch('peach.web_library_processing.settings_file.active', return_value=without_locations), \
+                patch('peach.web_library_processing.w_library_processing') as run:
+            self.assertIsNone(sync_new_files_on_startup(contract, enabled=True, sync=writable))
+            run.assert_not_called()
+
+    def test_startup_sync_starts_the_same_incremental_scope_as_sync_new_files_automatically(self):
+        from peach.web_library_processing import sync_new_files_on_startup
+        contract = SimpleNamespace()
+        started = {'job_id': 'started'}
+        with patch('peach.web_library_processing.settings_file.active', return_value=self.config), \
+                patch('peach.web_library_processing._current', return_value={'status': 'complete'}), \
+                patch('peach.web_library_processing.w_library_processing', return_value=started) as run:
+            result = sync_new_files_on_startup(contract, enabled=True)
+        self.assertEqual(result, started)
+        run.assert_called_once_with(contract, {'incremental': True}, automatic=True)
+
+    def test_startup_sync_skips_an_active_processing_task_without_starting_another(self):
+        from peach.jobs import BackgroundJob
+        from peach.web_library_processing import sync_new_files_on_startup
+        job = BackgroundJob('library-processing')
+        contract = SimpleNamespace(db_path=self.db, library_processing_job=job)
+        entered, release = threading.Event(), threading.Event()
+        def work(_job_id):
+            entered.set()
+            release.wait(5)
+        job.start(work)
+        self.addCleanup(release.set)
+        self.assertTrue(entered.wait(5))
+        try:
+            with patch('peach.web_library_processing.settings_file.active', return_value=self.config), \
+                    patch('peach.web_library_processing.w_library_processing') as run:
+                self.assertFalse(sync_new_files_on_startup(contract, enabled=True))
+                run.assert_not_called()
+        finally:
+            release.set()
+            job.thread.join(5)
+
+    def test_startup_sync_logs_failure_without_raising_to_startup(self):
+        from peach.web_library_processing import sync_new_files_on_startup
+        contract = SimpleNamespace()
+        with patch('peach.web_library_processing.settings_file.active', return_value=self.config), \
+                patch('peach.web_library_processing._current', return_value={'status': 'complete'}), \
+                patch('peach.web_library_processing.w_library_processing', side_effect=RuntimeError('boom')), \
+                self.assertLogs('peach.web_library_processing', level='WARNING') as captured:
+            self.assertIsNone(sync_new_files_on_startup(contract, enabled=True))
+        self.assertIn('Automatic sync of new files on startup failed', captured.output[0])
