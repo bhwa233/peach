@@ -23,10 +23,12 @@ import { apiGet, apiSend } from '../../api';
 import { codedText } from '../../core/server-text';
 import { EDITION_TONE, javTitleParts } from '../../core/jav-title';
 import { entityDisplayName } from '../../core/entity-names';
+import { useEntityNames } from '../use-entity-names';
 import { WhoLabel } from '../components/card-meta';
 import { Button } from '@/components/base/buttons/button';
 import { Note } from '../components/note';
-import { RiSubtractLine } from '@remixicon/react';
+import { RiExternalLinkLine, RiSubtractLine } from '@remixicon/react';
+import { Glyph as BrandGlyph } from '../entity-hero/glyph';
 import { OpenDetailsIcon } from '../components/action-icons';
 import { CastPopover } from '../components/cast-popover';
 import type { WorkContextOperation } from '../components/work-context-menu';
@@ -494,6 +496,7 @@ function Side({ item, queue, write, helpers, actions }: {
         </div>
         {(item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso')
           ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} /> : null}
+        <JavdbLinks item={item} />
         <Identity item={item} helpers={helpers} actions={actions} />
         <Tags item={item} helpers={helpers} actions={actions} />
         <LibraryCompletionPrompt assetIds={missingPreviewIds([item], helpers.javImage())}
@@ -627,6 +630,46 @@ function Rating({ item, write }: { item: DetailItem; write: DetailWrite }) {
         busyStar={[1, 2, 3, 4, 5].find(star => write.busy.has(`rate:${star}`))}
         busyAttrs={star => write.busyAttrs(`rate:${star}`)} />
       <span data-rating-value="" aria-live="polite">{ratingText(item.rating)}</span>
+    </div>
+  );
+}
+
+/* 播放页的 JavDB 快捷跳转：作品与前 CAST_SHOWN 位女优集中排在规格行下方；超出折叠进上方 `+N` 浮层。 */
+function JavdbLinks({ item }: { item: DetailItem }) {
+  useEntityNames();
+  const links = item.javdb_links;
+  const work = links?.work || null;
+  const performers = (links?.performers || []).slice(0, CAST_SHOWN);
+  if (!work && !performers.length) return null;
+  const workText = work?.code || t('catalog:detailJavdb.workFallback');
+  const workLabel = work
+    ? t(work.fallback ? 'catalog:detailJavdb.searchWork' : 'catalog:detailJavdb.openWork', { code: workText })
+    : '';
+  return (
+    <div data-item-javdb="" aria-label={t('catalog:detailJavdb.label')}>
+      <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span>
+      <div data-javdb-links="">
+        {work ? (
+          <a data-javdb-link="work" data-javdb-fallback={work.fallback ? '' : undefined}
+            href={work.url} target="_blank" rel="noopener noreferrer" title={workLabel} aria-label={workLabel}>
+            <span data-javdb-link-text="" className="mono">{workText}</span>
+            <RiExternalLinkLine aria-hidden="true" />
+          </a>
+        ) : null}
+        {performers.map((person) => {
+          const displayName = entityDisplayName('performer', person.name, person.id);
+          const label = t(person.fallback ? 'catalog:detailJavdb.searchPerformer' : 'catalog:detailJavdb.openPerformer',
+            { name: displayName });
+          return (
+            <a key={`${person.id ?? 'flat'}:${person.name}`} data-javdb-link="performer"
+              data-javdb-fallback={person.fallback ? '' : undefined}
+              href={person.url} target="_blank" rel="noopener noreferrer" title={label} aria-label={label}>
+              <span data-javdb-link-text="">{displayName}</span>
+              <RiExternalLinkLine aria-hidden="true" />
+            </a>
+          );
+        })}
+      </div>
     </div>
   );
 }

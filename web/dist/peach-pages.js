@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "d221038a-2c72-4611-a4fe-727038e159d0", e._sentryDebugIdIdentifier = "sentry-dbid-d221038a-2c72-4611-a4fe-727038e159d0");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "2573b1f8-55bf-400a-a9ed-14fb02e13a63", e._sentryDebugIdIdentifier = "sentry-dbid-2573b1f8-55bf-400a-a9ed-14fb02e13a63");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -1862,6 +1862,14 @@ var We = "peach.settings.v1", Ge = {
 		revealTip: "Open the source file's directory in the file manager",
 		syncDeletions: "Sync deletions",
 		syncDeletionsTip: "Check this directory: files deleted from disk move to the Peach trash, and those with your activity are marked as gone"
+	},
+	detailJavdb: {
+		label: "JavDB",
+		openPerformer: "Open {{name}} on JavDB",
+		openWork: "Open {{code}} on JavDB",
+		searchPerformer: "Search {{name}} on JavDB",
+		searchWork: "Search {{code}} on JavDB",
+		workFallback: "Video"
 	},
 	detailSpecs: {
 		openRegion: "Show videos from this region",
@@ -10736,6 +10744,14 @@ var We = "peach.settings.v1", Ge = {
 		revealTip: "在文件管理器里打开源文件所在目录",
 		syncDeletions: "同步删除",
 		syncDeletionsTip: "核对该目录：磁盘上已删除的移入 Peach 回收站，带个人记录的标为已消失"
+	},
+	detailJavdb: {
+		label: "JavDB",
+		openPerformer: "在 JavDB 查看 {{name}}",
+		openWork: "在 JavDB 查看 {{code}}",
+		searchPerformer: "在 JavDB 搜索 {{name}}",
+		searchWork: "在 JavDB 搜索 {{code}}",
+		workFallback: "作品"
 	},
 	detailSpecs: {
 		openRegion: "打开同产地的作品",
@@ -63329,4 +63345,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=d221038a-2c72-4611-a4fe-727038e159d0
+//# debugId=2573b1f8-55bf-400a-a9ed-14fb02e13a63

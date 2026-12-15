@@ -229,6 +229,74 @@
 .peach-react [data-item-detail] [data-open-region] { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .peach-react [data-item-detail] [data-open-region]:hover { color: var(--color-text-primary); }
 
+/* ── JavDB 快捷跳转 ──
+   排在规格行与身份区之间：左侧印站点标识，右侧以紧凑次级胶囊横向排列作品与女优外链。 */
+.peach-react [data-item-detail] [data-item-javdb] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.peach-react [data-item-detail] [data-javdb-brand] {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 28px;
+  color: var(--color-text-primary);
+}
+.peach-react [data-item-detail] [data-javdb-brand] svg {
+  display: block;
+  width: auto;
+  height: 15px;
+}
+.peach-react [data-item-detail] [data-javdb-links] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.peach-react [data-item-detail] [data-javdb-link] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border-button-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-primary-default);
+  color: var(--color-text-primary);
+  font-size: var(--text-caption-1-regular);
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.peach-react [data-item-detail] [data-javdb-link="work"] { font-weight: 500; }
+.peach-react [data-item-detail] [data-javdb-link]:hover {
+  background: var(--color-background-primary-hover);
+  text-decoration: none;
+}
+.peach-react [data-item-detail] [data-javdb-link]:focus-visible {
+  outline: 2px solid var(--color-border-focus-ring);
+  outline-offset: 2px;
+}
+.peach-react [data-item-detail] [data-javdb-link-text] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peach-react [data-item-detail] [data-javdb-link] svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
 /* ── 出演与署名 ──
    按类别分组：组标题在上，同类横向排开并按需换行；每个名字独占一行会让共演作品撑满整个侧栏。
    名字在头像正下方居中；格比头像宽，整排往左让出半个差值，头像左缘仍和组标题对齐。 */

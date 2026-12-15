@@ -550,3 +550,87 @@ def javdb_actor_pages(canonical_name: str, refs) -> list[str]:
     """
     return [row["url"] for row in build(defaults(), canonical_name, refs)
             if row["site"] == "javdb"]
+
+
+_JAVDB_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]+")
+_JAVDB_VIDEO_PATH = re.compile(r"^/v/([A-Za-z0-9_-]+)/?$")
+_JAVDB_MIRROR_HOST = re.compile(r"(?:www\.)?javdb\d*\.com")
+
+
+def javdb_host(settings: dict) -> str:
+    """当前生效的 JavDB 域名：优先配置页保存的镜像，未设或非法时退回默认域名。"""
+    site = _BY_KEY["javdb"]
+    row = settings.get(site.key) if isinstance(settings, dict) else None
+    host = _tidy_host(row.get("host")) if isinstance(row, dict) else ""
+    if not host or _host_problem(site, host):
+        return site.host
+    return host
+
+
+def _javdb_work_path(url: object, configured_host: str = "") -> str:
+    """从 JavDB 作品详情页地址提取规范路径 `/v/<id>`；非 JavDB 或非详情路径返回空串。"""
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https"):
+        return ""
+    host = (parts.hostname or "").casefold()
+    allowed = (
+        host == "javdb.com"
+        or host.endswith(".javdb.com")
+        or bool(_JAVDB_MIRROR_HOST.fullmatch(host))
+        or (bool(configured_host) and host == configured_host.casefold())
+    )
+    if not allowed:
+        return ""
+    matched = _JAVDB_VIDEO_PATH.fullmatch(parts.path or "")
+    return f"/v/{matched.group(1)}" if matched else ""
+
+
+def javdb_work_link(settings: dict, code: str, *, source_urls=(),
+                    video_id: object = "") -> dict | None:
+    """播放页作品的 JavDB 跳转地址：优先本地已记录的详情页，缺省按番号跳站内搜索。"""
+    clean_code = str(code or "").strip()
+    host = javdb_host(settings)
+    for url in source_urls or ():
+        path = _javdb_work_path(url, host)
+        if path:
+            return {"code": clean_code, "url": f"https://{host}{path}", "fallback": False}
+    vid = str(video_id or "").strip()
+    if vid and _JAVDB_VIDEO_ID.fullmatch(vid):
+        return {"code": clean_code, "url": f"https://{host}/v/{quote(vid, safe='')}", "fallback": False}
+    if clean_code:
+        return {
+            "code": clean_code,
+            "url": f"https://{host}/search?q={quote(clean_code, safe='')}&f=all",
+            "fallback": True,
+        }
+    return None
+
+
+def javdb_performer_link(settings: dict, canonical_name: str, refs=(), aliases=(),
+                         localization=None, *, entity_id: int | None = None) -> dict | None:
+    """播放页女优的 JavDB 跳转地址：有多个演员页 id 时只取主链，无 id 时按艺名跳搜索。"""
+    name = str(canonical_name or "").strip()
+    if not name:
+        return None
+    host = javdb_host(settings)
+    ids = provider_ids(refs).get("javdb", [])
+    if ids:
+        return {
+            "id": entity_id,
+            "name": name,
+            "url": f"https://{host}/actors/{quote(ids[0], safe='')}",
+            "fallback": False,
+        }
+    query = japanese_name(name, aliases, localization, refs) or name
+    return {
+        "id": entity_id,
+        "name": name,
+        "url": f"https://{host}/search?f=actor&q={quote(query, safe='')}",
+        "fallback": True,
+    }

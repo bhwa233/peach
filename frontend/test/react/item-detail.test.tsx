@@ -790,4 +790,42 @@ describe('侧栏怎么读', () => {
     await act(async () => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })) });
     await vi.waitFor(() => expect(picker.hidden).toBe(true));
   });
+
+  it('播放页显示 JavDB 作品与女优快捷跳转，超出人数收进浮层，无链接时不占位', async () => {
+    serve();
+    const { host: plain } = await show(item(1));
+    expect(plain.querySelector('[data-item-javdb]')).toBeNull();
+
+    const performers = Array.from({ length: 10 }, (_, idx) => ({
+      id: idx + 1,
+      name: `女优${idx + 1}`,
+      url: idx === 0 ? 'https://javdb521.com/actors/bkxd' : `https://javdb521.com/search?f=actor&q=p${idx + 1}`,
+      fallback: idx !== 0,
+    }));
+    const { host } = await show(item(2, {
+      code: 'SSIS-001',
+      is_jav: true,
+      entity_refs: {
+        performer: performers.map((person) => ({ id: person.id, name: person.name, source_url: person.url })),
+      },
+      javdb_links: {
+        work: { code: 'SSIS-001', url: 'https://javdb521.com/v/Ab12C', fallback: false },
+        performers,
+      },
+    }));
+    const section = host.querySelector('[data-item-javdb]')!;
+    const identity = host.querySelector('[data-item-identity]')!;
+    expect(section).not.toBeNull();
+    expect(section.compareDocumentPosition(identity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const workLink = section.querySelector<HTMLAnchorElement>('[data-javdb-link="work"]')!;
+    expect(workLink.getAttribute('href')).toBe('https://javdb521.com/v/Ab12C');
+    expect(workLink.getAttribute('target')).toBe('_blank');
+    expect(workLink.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(workLink.getAttribute('aria-label')).toBe('在 JavDB 查看 SSIS-001');
+    const actorLinks = [...section.querySelectorAll<HTMLAnchorElement>('[data-javdb-link="performer"]')];
+    expect(actorLinks).toHaveLength(8);
+    expect(actorLinks[0]!.getAttribute('href')).toBe('https://javdb521.com/actors/bkxd');
+    expect(actorLinks[0]!.getAttribute('aria-label')).toBe('在 JavDB 查看 女优1');
+    expect(actorLinks[1]!.getAttribute('aria-label')).toBe('在 JavDB 搜索 女优2');
+  });
 });

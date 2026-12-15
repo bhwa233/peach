@@ -622,6 +622,14 @@
     "syncDeletions": "同步删除",
     "syncDeletionsTip": "核对该目录：磁盘上已删除的移入 Peach 回收站，带个人记录的标为已消失"
   },
+  "detailJavdb": {
+    "label": "JavDB",
+    "openPerformer": "在 JavDB 查看 {{name}}",
+    "openWork": "在 JavDB 查看 {{code}}",
+    "searchPerformer": "在 JavDB 搜索 {{name}}",
+    "searchWork": "在 JavDB 搜索 {{code}}",
+    "workFallback": "作品"
+  },
   "detailSpecs": {
     "openRegion": "打开同产地的作品",
     "regionInferred": "{{region}}（推断）"
