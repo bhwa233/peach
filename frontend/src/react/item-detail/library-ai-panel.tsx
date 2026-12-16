@@ -33,11 +33,15 @@ type Candidate = Partial<Translation> & {
   coverage?: TimelineCoverage;
 };
 
-export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'translate', initialLanguage, inlineLabel }: {
+export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'translate', initialLanguage, inlineLabel, open: controlledOpen, onOpenChange }: {
   id: number; code?: string | null; cover: string; onSaved(): void;
   initialTask?: AssetTask; initialLanguage?: Language; inlineLabel?: string;
+  open?: boolean; onOpenChange?(open: boolean): void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : innerOpen;
+  const setOpen = (next: boolean) => { if (!controlled) setInnerOpen(next); onOpenChange?.(next) };
   const inline = inlineLabel !== undefined;
   const autoRequested = useRef(false);
   const client = useQueryClient();
@@ -204,10 +208,12 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
     </section> : null}
   </div>;
   return <>
-    <button type="button" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={t('catalog:aiLibrary.title')} title={t('catalog:aiLibrary.title')} onClick={openAssistant}>
-      <AssistantIcon />
-    </button>
+    {controlled ? null : (
+      <button type="button" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={t('catalog:aiLibrary.title')} title={t('catalog:aiLibrary.title')} onClick={openAssistant}>
+        <AssistantIcon />
+      </button>
+    )}
     <ModalFrame isOpen={open} onOpenChange={setOpen} width="form" fitVisualViewport>
       <ModalHeader title={<span data-copy-key="catalog.aiLibrary.title">{t('catalog:aiLibrary.title')}</span>} onClose={() => setOpen(false)} />
       <div data-modal-body="footer" data-modal-content="" className="flex min-w-0 flex-col gap-3 overflow-y-auto wrap-anywhere">

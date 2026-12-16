@@ -16,7 +16,14 @@ import {
 import { ItemDetailPage } from '../../src/react/item-detail/item-detail-page';
 import { tagLabel } from '../../src/core/tags';
 import { queryClient } from '../../src/react/query';
-import { click, mount, pending, settle, type } from './render';
+import { click, mount, settle, type } from './render';
+
+/** 打开标题右上角的低频管理菜单。 */
+async function openMoreMenu(host: HTMLElement) {
+  await click(host.querySelector('[data-item-more-trigger]'));
+  await settle();
+  return [...document.querySelectorAll<HTMLElement>('[data-item-more-menu]')].at(-1)!;
+}
 
 afterEach(() => { queryClient.clear(); localStorage.removeItem('peach.recentTags') });
 notifyManager.setScheduler((notify) => notify());
@@ -120,7 +127,8 @@ describe('标签身份', () => {
     const saved = item(1, { tags: [{ k: '高画质' }, { k: '新标签' }] });
     const fetcher = serve(() => ({ ok: true, item: saved }), { '/api/suggest?': { groups: [] } });
     const { host, actions: given } = await show(item(1, { mutation_revision: 7 }));
-    await click(host.querySelector('[data-item-edit-open]'));
+    const menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     expect(dialog.isConnected).toBe(true);
     await click(dialog.querySelector('[data-item-edit] [data-remove-tag="剧情"]'));
@@ -149,7 +157,8 @@ describe('标签身份', () => {
       ] }],
     } });
     const { host } = await show(item(1));
-    await click(host.querySelector('[data-item-edit-open]'));
+    const menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const row = dialog.querySelector('[data-edit-row="studio"]')!;
     const input = () => row.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -197,7 +206,8 @@ describe('标签身份', () => {
       },
       field_sources: { studio: { owner: 'review', source: 'studio-name-variant' } },
     }));
-    await click(host.querySelector('[data-item-edit-open]'));
+    const menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     expect(dialog.querySelector('[data-cover-preview] img')?.getAttribute('src')).toContain('front=1');
     expect(dialog.querySelector('[data-edit-row="performers"] img')?.getAttribute('src'))
@@ -211,17 +221,23 @@ describe('标签身份', () => {
   });
 
   it('重新采集资料：只给有番号的片，点名这一部交给处理任务，另一趟在跑时说清没排上', async () => {
+    serve();
     const { host: plain } = await show(item(2));
-    expect(plain.querySelector('[data-recollect]')).toBeNull();
+    const plainMenu = await openMoreMenu(plain);
+    expect(plainMenu.querySelector('[data-recollect]')).toBeNull();
+    await click(plain.querySelector('[data-item-more-trigger]'));
+    await settle();
     let running = false;
     const fetcher = serve(() => (running ? { status: 'running' } : { status: 'running', recheck: true }));
     const { host } = await show(item(1, { code: 'DASD-813' }));
-    await click(host.querySelector('[data-recollect="1"]'));
+    let menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-recollect="1"]'));
     await settle();
     expect(posts(fetcher)).toEqual([['/api/library-processing', { stage: 'metadata', asset_ids: [1], recheck: true }]]);
     expect(host.textContent).toContain('已开始重新采集，进度见任务');
     running = true;
-    await click(host.querySelector('[data-recollect="1"]'));
+    menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-recollect="1"]'));
     await settle();
     expect(host.textContent).toContain('另一趟处理正在进行，等它结束后再重新采集');
   });
@@ -233,7 +249,8 @@ describe('标签身份', () => {
       release_date: { owner: 'user', source: 'manual' },
       code: { owner: '', source: '' },
     } }));
-    await click(host.querySelector('[data-item-edit-open]'));
+    const menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     const dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const note = (key: string) => dialog.querySelector(`[data-edit-row="${key}"] [data-edit-control] [data-edit-source]`);
     expect(note('title')?.textContent).toBe('JavDB');
@@ -253,12 +270,14 @@ describe('标签身份', () => {
         overlay.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse' }));
       }
     });
-    await click(host.querySelector('[data-item-edit-open]'));
+    let menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     let dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     await backdrop(dialog);
     await settle();
     expect(document.querySelector('[data-item-edit-dialog]')).toBeNull();
-    await click(host.querySelector('[data-item-edit-open]'));
+    menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-edit-open]'));
     dialog = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     await type(dialog.querySelector('[data-edit-row="title"] input') as HTMLInputElement, '新标题');
     await backdrop(dialog);
@@ -540,84 +559,26 @@ describe('写完之后', () => {
     expect(posts(fetcher).map(([, body]) => body.value)).toEqual([0, 60]);
   });
 
-  it('反馈的撤销再切一次回去，之后交给壳判垃圾文件那一档要不要重读', async () => {
-    const fetcher = serve((_url, body) => ({ feedback: body.kind === 'dislike' ? 'dislike' : null, disposal: null }));
+  it('从更多菜单移入回收站后交给壳更新列表和撤销回执', async () => {
+    const fetcher = serve(() => ({ feedback: null, disposal: 'trash' }));
     const { host, actions: done } = await show(item(1));
-    await click(host.querySelector('[data-kind="dislike"]'));
-    await settle();
-    expect(host.querySelector('[data-kind="dislike"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(done.toast.mock.calls[0]![0]).toBe('已标记不合口味');
-    await done.toast.mock.calls[0]![1]!.undo!();
-    expect(posts(fetcher).map(([, body]) => body.kind)).toEqual(['dislike', 'dislike']);
-    expect(done.trashChanged).toHaveBeenCalledWith(null, true);
-  });
-
-  it('单击移入回收站后交给壳更新列表和撤销回执', async () => {
-    serve(() => ({ feedback: null, disposal: 'trash' }));
-    const { host, actions: done } = await show(item(1));
-    await click(host.querySelector('[data-title-tools] [data-item-delete]'));
+    const menu = await openMoreMenu(host);
+    await click(menu.querySelector('[data-item-delete]'));
     await settle();
     expect(done.trashChanged).toHaveBeenCalledWith('trash', false);
     expect(done.toast.mock.calls[0]![0]).toBe('已移入回收站');
+    await done.toast.mock.calls[0]![1]!.undo!();
+    expect(posts(fetcher).map(([, body]) => body.kind)).toEqual(['dispose', 'dispose']);
+    expect(done.trashChanged).toHaveBeenCalledWith('trash', true);
   });
 
-  it('写失败交给壳报出来，键态不变', async () => {
+  it('写失败交给壳报出来，评分不变', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ detail: '写入失败' }) })));
     const { host, actions: done } = await show(item(1));
-    await click(host.querySelector('#stageLater'));
+    await click(host.querySelector('[data-rate="4"]'));
     await settle();
-    expect(done.failure).toHaveBeenCalledWith('更新稍后看', expect.anything());
-    expect(host.querySelector('#stageLater')?.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('寻找更好版本与记一次高潮：回执的撤销各自写回', async () => {
-    const fetcher = serve((url, body) => (url === '/api/quality-goal'
-      ? { better_version: !!body.wanted, better_version_reason: '' }
-      : { feedback: null, disposal: null, o_count: body.kind === 'o' ? 2 : 1 }));
-    const { host, actions: done } = await show(item(1, { o_count: 1 }));
-    await click(host.querySelector('#betterVersion'));
-    await settle();
-    expect(host.querySelector('#betterVersion')?.getAttribute('aria-pressed')).toBe('true');
-    expect(done.toast.mock.calls[0]![0]).toBe('已标记寻找更好版本');
-    await done.toast.mock.calls[0]![1]!.undo!();
-    await settle();
-    expect(host.querySelector('#betterVersion')?.getAttribute('aria-pressed')).toBe('false');
-    await click(host.querySelector('[data-kind="o"]'));
-    await settle();
-    expect(host.querySelector('#oCount')?.textContent).toBe('2');
-    await done.toast.mock.calls[1]![1]!.undo!();
-    await settle();
-    expect(host.querySelector('#oCount')?.textContent).toBe('1');
-    expect(posts(fetcher).map(([url, body]) => [url, body.wanted ?? body.kind])).toEqual([
-      ['/api/quality-goal', true], ['/api/quality-goal', false], ['/api/feedback', 'o'], ['/api/feedback', 'o-undo'],
-    ]);
-  });
-
-  it('喜爱理由：图标键开合理由框；提交时键上转圈，写完回执', async () => {
-    const reply = pending<unknown>();
-    const fetcher = vi.fn(async (url: string, _init?: RequestInit) => ({ ok: true, status: 200,
-      json: async () => url === '/api/local-players' ? { players: [] } : reply.answer }));
-    vi.stubGlobal('fetch', fetcher);
-    const { host, actions: done } = await show(item(1));
-    const panel = host.querySelector<HTMLElement>('#preferencePanel')!;
-    const toggle = host.querySelector('#preferenceToggle')!;
-    expect(panel.hidden).toBe(true);
-    await click(toggle);
-    expect(panel.hidden).toBe(false);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await typeText(host.querySelector('#likeReason'), '镜头好');
-    await click(host.querySelector('#savePreference'));
-    const save = host.querySelector('#savePreference')!;
-    expect(save.getAttribute('aria-busy')).toBe('true');
-    expect(save.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe('正在提交喜爱理由');
-    await reply.release({ liked: true, like_reason: '镜头好' });
-    await settle();
-    expect(save.getAttribute('aria-busy')).toBeNull();
-    expect(save.textContent).toBe('提交');
-    expect(done.toast.mock.calls[0]![0]).toBe('已保存喜欢偏好');
-    expect(posts(fetcher)).toEqual([['/api/preference', { id: 1, liked: true, reason: '镜头好' }]]);
-    await click(toggle);
-    expect(panel.hidden).toBe(true);
+    expect(done.failure).toHaveBeenCalledWith('评分', expect.anything());
+    expect(host.querySelector('[data-rating-value]')?.textContent).toBe('3 星');
   });
 });
 
@@ -626,26 +587,21 @@ const before = (a: Element | null, b: Element | null) =>
   !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const glyph = (el: Element | null | undefined) => el?.querySelector('use')?.getAttribute('href');
 
-async function typeText(field: HTMLTextAreaElement | null, value: string) {
-  if (!field) throw new Error('输入框没有画出来');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
-
 describe('侧栏怎么读', () => {
-  it('评分夹在标题与规格行之间，当前那一颗的读屏名说的是撤销；规格行每项前面是图标', async () => {
+  it('标题下是规格行与评分，去掉观看进度与互动按钮栏；当前星级读屏名说的是撤销', async () => {
     serve();
     const { host } = await show(item(1, { width: 1920, height: 1080, release_date: '2026-08-01' }));
+    const meta = host.querySelector('[data-stage-meta]');
     const rating = host.querySelector('#detailRating');
-    expect(before(host.querySelector('[data-detail-title]'), rating)).toBe(true);
-    expect(before(rating, host.querySelector('[data-stage-meta]'))).toBe(true);
+    expect(before(host.querySelector('[data-detail-title]'), meta)).toBe(true);
+    expect(before(meta, rating)).toBe(true);
     expect(host.querySelector('[data-rate="3"]')?.getAttribute('aria-label')).toBe('取消评分（当前 3 星）');
     expect(host.querySelector('[data-rate="4"]')?.getAttribute('aria-label')).toBe('评为 4 星');
     expect([...host.querySelectorAll('[data-stage-meta] [data-spec-item]')].map(glyph)).toEqual(['#i-monitor', '#i-hard-drive', '#i-calendar']);
     expect(host.querySelector('[data-stage-meta]')?.textContent).not.toContain('发行');
-    expect(host.querySelector('#ratioTxt')?.textContent).toBe('0%');
+    expect(host.querySelector('[data-item-trace]')).toBeNull();
+    expect(host.querySelector('[data-item-feedback]')).toBeNull();
+    expect(host.querySelector('[data-kind="o"]')).toBeNull();
   });
 
   it('没有宽高时规格行不写分辨率，大小没记下写「大小未知」', async () => {
@@ -655,7 +611,7 @@ describe('侧栏怎么读', () => {
     expect(host.querySelector('[data-stage-meta]')?.textContent).toBe('大小未知');
   });
 
-  it('身份按类分组、组标题在上；没有实体 id 的只写名字；厂牌装了标识才要 icon 变体；系列是带图标的链接', async () => {
+  it('女优按单行展示，厂牌与系列用紧凑芯片；没有实体 id 的只写名字', async () => {
     serve();
     const { host, actions: done } = await show(item(1, {
       is_jav: true, performers: ['七海ひな', '桜井まい'],
@@ -665,16 +621,19 @@ describe('侧栏怎么读', () => {
         series: [{ id: 7, name: '夏日系列' }],
       },
     } as Partial<DetailItem>));
-    const groups = [...host.querySelectorAll('[data-item-identity] [data-id-group]')];
-    expect(groups.map((group) => group.querySelector('[data-id-label]')?.textContent)).toEqual(['女优', '厂牌', '系列']);
+    expect([...host.querySelectorAll('[data-item-identity] [data-id-label]')].map((el) => el.textContent))
+      .toEqual(['女优', '厂牌', '系列']);
     expect(host.querySelector('[data-entity-name="七海ひな"]')?.tagName).toBe('BUTTON');
     const bare = [...host.querySelectorAll('[data-id-cell]')].find((cell) => cell.textContent?.includes('桜井まい'));
     expect(bare?.tagName).toBe('SPAN');
     expect(bare?.hasAttribute('data-entity-kind')).toBe(false);
-    expect(host.querySelector('[data-id-cell="studio"] img')?.getAttribute('src')).toBe('/logo?studio=Peach%20Studio&variant=icon');
-    const series = host.querySelector('[data-series-link]');
-    expect(glyph(series)).toBe('#i-tags');
-    await click(series);
+    const studioChip = host.querySelector('[data-meta-chip="studio"]');
+    expect(studioChip?.querySelector('img')?.getAttribute('src')).toBe('/logo?studio=Peach%20Studio&variant=icon');
+    await click(studioChip);
+    expect(done.openEntity).toHaveBeenCalledWith('studio', 'Peach Studio');
+    const seriesChip = host.querySelector('[data-meta-chip="series"]');
+    expect(glyph(seriesChip)).toBe('#i-tags');
+    await click(seriesChip);
     expect(done.openEntity).toHaveBeenCalledWith('series', '夏日系列');
   });
 
@@ -703,23 +662,11 @@ describe('侧栏怎么读', () => {
     expect(done.openUnowned).toHaveBeenCalled();
   });
 
-  it('作品详情的动作属于当前作品', async () => {
-    serve();
-    const shown = item(1, { code: 'ABC-123' } as Partial<DetailItem>);
-    const { host } = await show(shown);
-    expect(host.querySelector('[data-fb="cloud-download"]')).toBeNull();
-    expect(host.querySelector('#addPlaylist')?.getAttribute('aria-label')).toBe('加入播放列表');
-  });
-
-  it('每一枚键的字形只说它旁边那件事', async () => {
+  it('队列操作与评分字形各司其职', async () => {
     serve();
     queryClient.setQueryData(queueKey({ kind: 'mix', seedId: 1 }), queue('mix', [1, 2]));
     const mix = await show(item(1, { liked: true }), { queue: { kind: 'mix', seedId: 1 } });
-    expect(glyph(mix.host.querySelector('#preferenceToggle'))).toBe('#i-notebook-pen');
-    expect(mix.host.querySelector('#likeBtn')?.getAttribute('aria-label')).toBe('取消喜欢');
-    expect(glyph(mix.host.querySelector('#addPlaylist'))).toBe('#i-playlist');
     expect(glyph(mix.host.querySelector('[data-save-mix]'))).toBe('#i-playlist');
-    expect(glyph(mix.host.querySelector('[data-kind="o"]'))).toBe('#i-sperm');
     expect(glyph(mix.host.querySelector('[data-rate="1"]'))).toBe('#i-star');
     queryClient.clear();
     queryClient.setQueryData(queueKey({ kind: 'playlist', playlistId: 7 }), queue('playlist', [2, 3], { playlistId: 7 }));
@@ -760,7 +707,8 @@ describe('侧栏怎么读', () => {
     const fetcher = serve(() => ({ ok: true }));
     const candidates = [{ k: '巨乳', n: 3 }, { k: '中出', n: 2 }];
     const { host: page } = await show(item(1), { helpers: helpers({ tagCandidates: () => candidates }) });
-    await click(page.querySelector('[data-item-edit-open]'));
+    const menu = await openMoreMenu(page);
+    await click(menu.querySelector('[data-item-edit-open]'));
     const host = document.querySelector<HTMLElement>('[data-item-edit-dialog]')!;
     const picker = host.querySelector<HTMLElement>('#tagPicker')!;
     const input = host.querySelector<HTMLInputElement>('#tagPickSearch')!;
@@ -791,10 +739,23 @@ describe('侧栏怎么读', () => {
     await vi.waitFor(() => expect(picker.hidden).toBe(true));
   });
 
-  it('播放页显示 JavDB 作品与女优快捷跳转，超出人数收进浮层，无链接时不占位', async () => {
+  it('播放页单行 JavDB 入口与单行女优：单女优直出按钮，多女优收进下拉浮层，女优头像只占一行', async () => {
     serve();
     const { host: plain } = await show(item(1));
     expect(plain.querySelector('[data-item-javdb]')).toBeNull();
+
+    const solo = await show(item(3, {
+      code: 'STARS-299',
+      is_jav: true,
+      entity_refs: { performer: [{ id: 9, name: '白川柚子', source_url: 'https://javdb.com/actors/0NWk' }] },
+      javdb_links: {
+        work: { code: 'STARS-299', url: 'https://javdb.com/search?q=STARS-299&f=all', fallback: true },
+        performers: [{ id: 9, name: '白川柚子', url: 'https://javdb.com/actors/0NWk', fallback: false }],
+      },
+    }));
+    const soloPerf = solo.host.querySelector<HTMLAnchorElement>('[data-item-javdb] [data-javdb-link="performer"]')!;
+    expect(soloPerf.getAttribute('href')).toBe('https://javdb.com/actors/0NWk');
+    expect(soloPerf.getAttribute('aria-label')).toBe('在 JavDB 查看 白川柚子');
 
     const performers = Array.from({ length: 10 }, (_, idx) => ({
       id: idx + 1,
@@ -813,19 +774,27 @@ describe('侧栏怎么读', () => {
         performers,
       },
     }));
+    const rating = host.querySelector('#detailRating')!;
     const section = host.querySelector('[data-item-javdb]')!;
     const identity = host.querySelector('[data-item-identity]')!;
     expect(section).not.toBeNull();
+    // 高频操作卡（外部播放器 + JavDB 入口）位于评分栏下方、身份信息栏上方。
+    expect(rating.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section.compareDocumentPosition(identity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const workLink = section.querySelector<HTMLAnchorElement>('[data-javdb-link="work"]')!;
     expect(workLink.getAttribute('href')).toBe('https://javdb521.com/v/Ab12C');
     expect(workLink.getAttribute('target')).toBe('_blank');
     expect(workLink.getAttribute('rel')).toBe('noopener noreferrer');
     expect(workLink.getAttribute('aria-label')).toBe('在 JavDB 查看 SSIS-001');
-    const actorLinks = [...section.querySelectorAll<HTMLAnchorElement>('[data-javdb-link="performer"]')];
-    expect(actorLinks).toHaveLength(8);
-    expect(actorLinks[0]!.getAttribute('href')).toBe('https://javdb521.com/actors/bkxd');
-    expect(actorLinks[0]!.getAttribute('aria-label')).toBe('在 JavDB 查看 女优1');
-    expect(actorLinks[1]!.getAttribute('aria-label')).toBe('在 JavDB 搜索 女优2');
+    // 多人共演时女优 JavDB 收进单个下拉触发器，下方女优头像只保留 4 个 + 折叠按钮保证单行。
+    expect(section.querySelector('[data-javdb-link="performer"]')).toBeNull();
+    expect(host.querySelectorAll('[data-id-group="performer"] [data-id-cell="performer"]')).toHaveLength(4);
+    await click(section.querySelector('[data-javdb-performers-trigger]'));
+    await settle();
+    const popLinks = [...document.querySelectorAll<HTMLAnchorElement>('[data-javdb-performers-popover] [data-javdb-popover-link]')];
+    expect(popLinks).toHaveLength(10);
+    expect(popLinks[0]!.getAttribute('href')).toBe('https://javdb521.com/actors/bkxd');
+    expect(popLinks[0]!.getAttribute('aria-label')).toBe('在 JavDB 查看 女优1');
+    expect(popLinks[1]!.getAttribute('aria-label')).toBe('在 JavDB 搜索 女优2');
   });
 });

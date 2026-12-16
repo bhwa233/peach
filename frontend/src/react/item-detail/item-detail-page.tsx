@@ -1,5 +1,4 @@
 import { cx } from '@/utils/cx';
-import { Textarea } from '@/components/base/textarea/textarea';
 /* 作品详情（ADR-0031）：舞台里那一整块——播放区、右侧队列、侧栏与下方的「接着看」。
  *
  * 舞台（`<dialog id="stage">`）、它的进出场、小窗与 Video.js 都归舞台岛（`../stage/`），关注详情
@@ -7,15 +6,15 @@ import { Textarea } from '@/components/base/textarea/textarea';
  * 点身份、标签、地区回列表或资料页，队列里换一条，都经壳：地址与顶栏上下文要换。队列里换条时舞台
  * 原地换内容，浮窗不重开。
  *
- * 写操作（评分、标签、反馈、稍后看、高清目标、偏好、播放列表排序与移出）都在岛里发，成功后
- * 把服务端回的那几个字段换进 `['item', id]`，目录网格缓存里的同一张卡一起换，不重读列表。 */
+ * 写操作（评分、移入回收站、播放列表排序与移出）都在岛里发，成功后把服务端回的那几个字段换进
+ * `['item', id]`，目录网格缓存里的同一张卡一起换，不重读列表。 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Focusable, VisuallyHidden } from 'react-aria-components';
-import { fmtDur, fmtSize, icon, requestErrorMessage } from '@peach/legacy/core';
+import { Popover, VisuallyHidden } from 'react-aria-components';
+import { fmtDur, fmtSize, icon, registerEntityLink, requestErrorMessage } from '@peach/legacy/core';
 import { appSettingsStore } from '@peach/appearance';
 import {
-  coverUrl, mixLabel, performerLabel, queueAvatarHtml, queueThumbHtml,
+  coverUrl, logoUrl, mixLabel, performerLabel, queueAvatarHtml, queueThumbHtml,
 } from '@peach/card-art';
 import { confirmModal } from '@peach/legacy/ui';
 
@@ -26,11 +25,19 @@ import { entityDisplayName } from '../../core/entity-names';
 import { useEntityNames } from '../use-entity-names';
 import { WhoLabel } from '../components/card-meta';
 import { Button } from '@/components/base/buttons/button';
+import { MENU_ITEM, MENU_ITEM_INTERACTIVE, MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
 import { Note } from '../components/note';
-import { RiExternalLinkLine, RiSubtractLine } from '@remixicon/react';
+import { RiArrowDownSLine, RiExternalLinkLine, RiMoreFill, RiSubtractLine } from '@remixicon/react';
 import { Glyph as BrandGlyph } from '../entity-hero/glyph';
 import { OpenDetailsIcon } from '../components/action-icons';
 import { CastPopover } from '../components/cast-popover';
+import { ColumnFilterAvatar } from '../components/column-filter-avatar';
+import { FilterMenuScroll } from '../components/filter-menu-scroll';
+import { ImageWithFallback } from '../components/image-with-fallback';
+import { MenuDialog } from '../components/menu-dialog';
+import { UserCreatedChip } from '../components/user-created-mark';
+import { CollapseChevron } from '../components/collapse-region';
+import { useFoldedTitle } from '../components/folded-title';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
 import { replaceCatalogItem } from '../catalog-grid/catalog-grid';
@@ -45,8 +52,7 @@ import { RelatedSection } from '../components/related-section';
 import { DetailContinuation } from '../components/detail-continuation';
 import { DetailTags } from '../components/detail-tags';
 import { RatingStars } from '../components/rating-stars';
-import { DetailTitle } from '../components/detail-title';
-import { IdentityCell, IdentitySeries } from '../components/identity-cell';
+import { IdentityCell } from '../components/identity-cell';
 import { MediaCarousel } from '../components/media-carousel';
 import { CatalogPicture } from './catalog-picture';
 import { LibraryAIPanel } from './library-ai-panel';
@@ -59,18 +65,16 @@ import { isPlayerGuidePreview } from '../../player/guide-preview';
 import { queryClient } from '../query';
 import { LibraryCompletionPrompt, missingPreviewIds } from '../library-processing/library-completion';
 import {
-  CAST_SHOWN, FEEDBACK_URL, PLAYLIST_URL, PREFERENCE_URL, QUALITY_GOAL_URL,
-  RELATED_URL, WATCH_LATER_URL, chooseItem, clampRating, detailTags, feedbackReceipt, fetchItem, fetchQueue,
+  FEEDBACK_URL, PLAYLIST_URL, RELATED_URL, chooseItem, clampRating, detailTags, feedbackReceipt, fetchItem, fetchQueue,
   identityGroups, isVanished, itemKey, mediaGate, nextRating, editionChips, partLabel, partLabelHtml, playlistQueue,
-  queueCopy, queueKey, queueNext, ratingStars, ratingText, realWatched, relatedKey, sameOrder,
+  queueCopy, queueKey, queueNext, ratingStars, ratingText, relatedKey, sameOrder,
   withPartLabel,
-  type DetailEntityRef, type DetailItem, type DetailQueue, type ItemDetailActions,
+  type DetailEntityRef, type DetailItem, type DetailJavdbPerformerLink, type DetailQueue, type ItemDetailActions,
   type ItemDetailHelpers, type ItemDetailProps, type MediaGate, type PlaylistPayload,
 } from './item-detail';
-import { ItemCoverCrop, ItemEditButton, applySavedItem } from './item-edit';
+import { ItemCoverCrop, ItemEditDialog, applySavedItem } from './item-edit';
 import { t } from '../../i18n';
 import { ActionSpinner } from '../components/action-spinner';
-import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 
 /** 字形原样取壳那一份 `icon()`：骨架与遗留详情画的就是它，换成别的字形接管那一拍会跳。 */
 const Glyph = ({ name }: { name: string }) => (
@@ -463,23 +467,21 @@ function usePlaylistReorder(queue: DetailQueue, itemId: number, actions: ItemDet
 
 /* ── 侧栏 ── */
 
+const CAST_SINGLE_ROW_MAX = 5;
+const CAST_SINGLE_ROW_OVERFLOW = 4;
+
 function Side({ item, queue, write, helpers, actions }: {
   item: DetailItem; queue: DetailQueue | null; write: DetailWrite; helpers: ItemDetailHelpers; actions: ItemDetailActions;
 }) {
   const online = item.location === 'online';
-  const busy = write.busyAttrs;
-  const [reasonOpen, setReasonOpen] = useState(false);
+  const showExternal = (item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso');
+  const hasJavdb = Boolean(item.javdb_links?.work || item.javdb_links?.performers?.length);
   return (
     <div data-stage-side="" data-item-side="">
       <div data-stage-side-content="">
-        <ItemTitle item={item} queue={queue} helpers={helpers} actions={actions} onStatus={write.setSourceState}
-          deleteAction={<button type="button" data-item-delete="" data-kind="dispose" data-fb="dispose"
-            aria-label={t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash')}
-            title={t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash')}
-            {...busy('dispose')} onClick={() => write.feedback('dispose')}><Glyph name={item.disposal === 'trash' ? 'rotate-ccw' : 'trash'} /></button>} />
+        <ItemHeader item={item} queue={queue} write={write} helpers={helpers} actions={actions} />
         {online ? null : <span data-title-state="" aria-live="polite">{write.sourceState}</span>}
         <PendingWork work={item.pending_work} />
-        <Rating item={item} write={write} />
         <div className="mono" data-stage-meta="" data-reveal-line="">
           {item.width && item.height
             ? <span data-spec-item=""><Glyph name="monitor" /><span>{item.width}×{item.height}</span></span>
@@ -494,134 +496,168 @@ function Side({ item, queue, write, helpers, actions }: {
             </button>
           ) : null}
         </div>
-        {(item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso')
-          ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} /> : null}
-        <JavdbLinks item={item} />
+        <Rating item={item} write={write} />
+        {showExternal || hasJavdb ? (
+          <div data-item-primary-actions="">
+            {showExternal
+              ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} />
+              : null}
+            <JavdbLinks item={item} />
+          </div>
+        ) : null}
         <Identity item={item} helpers={helpers} actions={actions} />
         <Tags item={item} helpers={helpers} actions={actions} />
         <LibraryCompletionPrompt assetIds={missingPreviewIds([item], helpers.javImage())}
           onComplete={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) }} />
-        <Trace item={item} />
-        <div data-stage-actions="" data-item-feedback="">
-          <button type="button" id="likeBtn" data-fb="like" aria-label={item.liked ? t('catalog:detailFeedback.removeLike') : t('catalog:catalogList.flagLiked')} title={t('catalog:detailFeedback.likeTip')}
-            aria-pressed={!!item.liked} {...busy('like')} onClick={() => write.preference({ liked: !item.liked })}><Glyph name="thumbs-up" /></button>
-          <button type="button" id="preferenceToggle" data-fb="reason" aria-label={t('catalog:detailFeedback.likeReason')} title={t('catalog:detailFeedback.likeReason')} aria-expanded={reasonOpen}
-            aria-controls="preferencePanel" data-has-reason={String(!!item.like_reason)}
-            onClick={() => setReasonOpen((open) => !open)}><Glyph name="notebook-pen" /></button>
-          <button type="button" data-stage-action="dislike" data-kind="dislike" aria-label={t('catalog:detailFeedback.dislike')} title={t('catalog:detailFeedback.dislikeTip')}
-            aria-pressed={item.feedback === 'dislike'} {...busy('dislike')} onClick={() => write.feedback('dislike')}><Glyph name="thumbs-down" /></button>
-          <button type="button" data-stage-action="seen" data-kind="seen" aria-label={t('catalog:detailFeedback.seen')} title={t('catalog:detailFeedback.seenTip')}
-            aria-pressed={item.feedback === 'seen'} {...busy('seen')} onClick={() => write.feedback('seen')}><Glyph name="eye" /></button>
-          <button type="button" data-stage-action="later" id="stageLater" aria-label={t('catalog:shared.watchLater')} title={t('catalog:detailFeedback.watchLaterTip')}
-            aria-pressed={!!item.watch_later} {...busy('later')} onClick={write.later}><Glyph name={item.watch_later ? 'check' : 'bookmark-plus'} /></button>
-          <button type="button" id="addPlaylist" data-fb="playlist" aria-label={t('catalog:detailFeedback.addToPlaylist')} title={t('catalog:detailFeedback.addToPlaylist')}
-            onClick={() => actions.addToPlaylist(item)}><Glyph name="playlist" /></button>
-          {/* 标了「有更好版本」时，原因是这枚键唯一的说明：用悬停与聚焦都看得到的提示，不只放在 title 里。 */}
-          <TooltipTrigger>
-            <Focusable>
-              <button type="button" id="betterVersion" data-fb="quality" aria-label={t('catalog:detailFeedback.betterVersion')}
-                aria-pressed={!!item.better_version} {...busy('quality')} onClick={write.quality}><Glyph name="sparkles" /></button>
-            </Focusable>
-            <Tooltip size="md">{item.better_version
-              ? (item.better_version_reason || t('catalog:detailFeedback.betterVersionMarked'))
-              : t('catalog:detailFeedback.betterVersionTip')}</Tooltip>
-          </TooltipTrigger>
-        </div>
-        <Preference item={item} open={reasonOpen} write={write} />
-        <button type="button" data-kind="o" {...busy('o')} onClick={() => write.feedback('o')}>
-          <Glyph name="sperm" /><span>{t('catalog:immerse.logClimax')}</span><b className="mono" id="oCount">{item.o_count || 0}</b>
-        </button>
       </div>
     </div>
   );
 }
 
-function ItemTitle({ item, queue, helpers, actions, onStatus, deleteAction }: {
-  item: DetailItem; queue: DetailQueue | null; helpers: ItemDetailHelpers; actions: ItemDetailActions;
-  onStatus(text: string): void;
-  deleteAction: ReactNode;
+/** 标题与右上角低频管理菜单：编辑、AI、裁剪封面、文件操作与回收站统一收口到「更多操作」。 */
+function ItemHeader({ item, queue, write, helpers, actions }: {
+  item: DetailItem; queue: DetailQueue | null; write: DetailWrite; helpers: ItemDetailHelpers; actions: ItemDetailActions;
 }) {
   const html = helpers.badgeHtml(item.location || '', item.cost || '', 'srcbig') + helpers.titleHtml(item) + partLabelHtml(item, queue);
-  return (
-    <DetailTitle textKey={String(item.title || item.name || '')} html={html} tools={
-        <>
-          {item.has_cover && (item.cover_key || item.code) ? (
-            <span data-cover-crop-host="">
-              <ItemCoverCrop item={item} />
-            </span>
-          ) : null}
-          {item.location === 'online' ? null : <SourceTools id={item.id} code={item.code || ''} actions={actions} onStatus={onStatus} />}
-          {!item.disposal && (item.medium || 'video') === 'video' ? <LibraryAIPanel key={item.id} id={item.id} code={item.code}
-            cover={coverUrl(item, 2)} onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }); }} /> : null}
-          <ItemEditButton item={item} helpers={helpers} onSaved={(saved) => {
-            applySavedItem(saved);
-            actions.toast(t('catalog:itemEdit.saved'));
-          }} />
-          {deleteAction}
-        </>
-    } />
-  );
-}
+  const { text, expanded, foldable, toggle } = useFoldedTitle(String(item.title || item.name || ''));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [sourceBusy, setSourceBusy] = useState('');
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const online = item.location === 'online';
+  const canCrop = Boolean(item.has_cover && (item.cover_key || item.code));
+  const canAI = !item.disposal && (item.medium || 'video') === 'video';
+  const disposeLabel = t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash');
 
-/** 定位源文件与核对目录。对账删掉的可能就是这一条，删了就没什么可停留的，直接退回列表。 */
-function SourceTools({ id, code, actions, onStatus }: {
-  id: number; code: string; actions: ItemDetailActions; onStatus(text: string): void;
-}) {
-  const [busy, setBusy] = useState('');
-  /* 这一部重新采集资料（#208）：不复用来源快照，已有字段也再核一遍；你改过、批准过的字段不被覆盖。
-     另一趟处理在跑时接口原样交回那一趟的状态，这里据 `recheck` 认出没排上。 */
-  const recollect = async () => {
-    if (busy) return;
-    setBusy('recollect');
-    onStatus('');
+  const runReveal = async () => {
+    if (sourceBusy) return;
+    setMenuOpen(false);
+    setSourceBusy('reveal');
+    write.setSourceState('');
+    write.setSourceState(await actions.reveal(item.id));
+    setSourceBusy('');
+  };
+  const runSync = async () => {
+    if (sourceBusy) return;
+    setMenuOpen(false);
+    setSourceBusy('sync');
+    write.setSourceState(t('catalog:detailSource.checkingDirectory'));
+    const result = await actions.sync(item.id);
+    write.setSourceState(result.text);
+    setSourceBusy('');
+    if (result.removed.includes(item.id)) actions.close();
+  };
+  const runRecollect = async () => {
+    if (sourceBusy) return;
+    setMenuOpen(false);
+    setSourceBusy('recollect');
+    write.setSourceState('');
     try {
       const state = await apiSend<{ recheck?: boolean }>(LIBRARY_PROCESSING_URL,
-        { stage: 'metadata', asset_ids: [id], recheck: true });
-      onStatus(t(state.recheck ? 'catalog:detailSource.recollectStarted' : 'catalog:detailSource.recollectBusy'));
+        { stage: 'metadata', asset_ids: [item.id], recheck: true });
+      write.setSourceState(t(state.recheck ? 'catalog:detailSource.recollectStarted' : 'catalog:detailSource.recollectBusy'));
     } catch (error) {
-      onStatus(requestErrorMessage(error));
+      write.setSourceState(requestErrorMessage(error));
     }
-    setBusy('');
+    setSourceBusy('');
   };
-  const reveal = async () => {
-    if (busy) return;
-    setBusy('reveal');
-    onStatus('');
-    onStatus(await actions.reveal(id));
-    setBusy('');
-  };
-  const sync = async () => {
-    if (busy) return;
-    setBusy('sync');
-    onStatus(t('catalog:detailSource.checkingDirectory'));
-    const result = await actions.sync(id);
-    onStatus(result.text);
-    setBusy('');
-    if (result.removed.includes(id)) actions.close();
-  };
+
   return (
-    <>
-      <button type="button" data-reveal={id} title={t('catalog:detailSource.revealTip')} aria-label={t('catalog:detailSource.reveal')}
-        {...(busy === 'reveal' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void reveal()}>
-        {busy === 'reveal' ? <ActionSpinner label={t('catalog:detailSource.locating')} />
-          : <span className="contents" dangerouslySetInnerHTML={{ __html: icon('folder-open') }} />}
-      </button>
-      <button type="button" data-sync={id} title={t('catalog:detailSource.syncDeletionsTip')} aria-label={t('catalog:detailSource.syncDeletions')}
-        {...(busy === 'sync' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void sync()}>
-        <Glyph name="folder-sync" />
-      </button>
-      {code ? (
-        <button type="button" data-recollect={id} title={t('catalog:detailSource.recollectTip')}
-          aria-label={t('catalog:detailSource.recollect')}
-          {...(busy === 'recollect' ? { 'aria-busy': true, 'aria-disabled': true } : {})} onClick={() => void recollect()}>
-          <Glyph name="refresh-cw" />
-        </button>
+    <div data-item-title="" data-item-header="">
+      <div data-stage-title="" data-title-line="" data-reveal-line="">
+        <span ref={text} data-detail-title="" data-expanded={expanded ? '' : undefined}
+          data-foldable={foldable ? '' : undefined}
+          onClick={() => { if (foldable && !String(getSelection() || '')) toggle() }}
+          dangerouslySetInnerHTML={{ __html: html }} />
+        <span data-header-controls="">
+          {foldable ? (
+            <button type="button" data-title-fold="" aria-expanded={expanded}
+              aria-label={t(expanded ? 'catalog:titleFold.collapse' : 'catalog:titleFold.expand')}
+              title={t(expanded ? 'catalog:titleFold.collapse' : 'catalog:titleFold.expandFull')} onClick={toggle}>
+              <CollapseChevron />
+            </button>
+          ) : null}
+          <button ref={triggerRef} type="button" data-item-more-trigger="" aria-haspopup="menu" aria-expanded={menuOpen}
+            aria-label={t('catalog:detailJavdb.moreActions')} title={t('catalog:detailJavdb.moreActions')}
+            onClick={() => setMenuOpen((open) => !open)}>
+            {sourceBusy ? <ActionSpinner label={t('catalog:detailSource.locating')} /> : <RiMoreFill aria-hidden="true" />}
+          </button>
+        </span>
+      </div>
+      <Popover triggerRef={triggerRef} isOpen={menuOpen} onOpenChange={setMenuOpen} placement="bottom end" offset={4}
+        className={cx(MENU_POPOVER_SURFACE, 'peach-react w-52 overflow-hidden p-1')}>
+        <MenuDialog aria-label={t('catalog:detailJavdb.moreActions')} className="flex flex-col gap-0.5 outline-none" data-item-more-menu="">
+          <button type="button" data-item-edit-open="" className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+            onClick={() => { setMenuOpen(false); setEditOpen(true) }}>
+            <span data-menu-glyph=""><Glyph name="pencil" /></span>
+            <span>{t('catalog:itemEdit.open')}</span>
+          </button>
+          {canAI ? (
+            <button type="button" data-item-ai-open="" className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+              onClick={() => { setMenuOpen(false); setAiOpen(true) }}>
+              <span data-menu-glyph=""><Glyph name="bot-orb" /></span>
+              <span>{t('catalog:aiLibrary.title')}</span>
+            </button>
+          ) : null}
+          {canCrop ? (
+            <button type="button" data-item-crop-open="" className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+              onClick={() => { setMenuOpen(false); setCropOpen(true) }}>
+              <span data-menu-glyph=""><Glyph name="crop" /></span>
+              <span>{t('catalog:coverCrop.title')}</span>
+            </button>
+          ) : null}
+          {!online ? (
+            <>
+              <div className="my-1 border-t border-separator-border" role="separator" />
+              <button type="button" data-reveal={item.id} className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+                onClick={() => void runReveal()}>
+                <span data-menu-glyph=""><Glyph name="folder-open" /></span>
+                <span>{t('catalog:detailSource.reveal')}</span>
+              </button>
+              <button type="button" data-sync={item.id} className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+                onClick={() => void runSync()}>
+                <span data-menu-glyph=""><Glyph name="folder-sync" /></span>
+                <span>{t('catalog:detailSource.syncDeletions')}</span>
+              </button>
+              {item.code ? (
+                <button type="button" data-recollect={item.id} className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+                  onClick={() => void runRecollect()}>
+                  <span data-menu-glyph=""><Glyph name="refresh-cw" /></span>
+                  <span>{t('catalog:detailSource.recollect')}</span>
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          <div className="my-1 border-t border-separator-border" role="separator" />
+          <button type="button" data-item-delete="" data-kind="dispose" data-fb="dispose"
+            data-menu-danger={item.disposal === 'trash' ? undefined : ''}
+            className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full text-left')}
+            {...write.busyAttrs('dispose')}
+            onClick={() => { setMenuOpen(false); write.feedback('dispose') }}>
+            <span data-menu-glyph=""><Glyph name={item.disposal === 'trash' ? 'rotate-ccw' : 'trash'} /></span>
+            <span>{disposeLabel}</span>
+          </button>
+        </MenuDialog>
+      </Popover>
+      {editOpen ? (
+        <ItemEditDialog item={item} helpers={helpers} close={() => setEditOpen(false)} onSaved={(saved) => {
+          applySavedItem(saved);
+          actions.toast(t('catalog:itemEdit.saved'));
+        }} />
       ) : null}
-    </>
+      {canAI ? (
+        <LibraryAIPanel key={item.id} id={item.id} code={item.code} cover={coverUrl(item, 2)}
+          open={aiOpen} onOpenChange={setAiOpen}
+          onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) }} />
+      ) : null}
+      {canCrop ? <ItemCoverCrop item={item} open={cropOpen} onOpenChange={setCropOpen} /> : null}
+    </div>
   );
 }
 
-/* 五颗星站在标题和那行规格之间：评分是对这一条作品的判断，属于身份的一部分。 */
+/* 评分：右侧栏保留的唯一互动控件。 */
 function Rating({ item, write }: { item: DetailItem; write: DetailWrite }) {
   const on = ratingStars(item.rating);
   return (
@@ -634,142 +670,198 @@ function Rating({ item, write }: { item: DetailItem; write: DetailWrite }) {
   );
 }
 
-/* 播放页的 JavDB 快捷跳转：作品与前 CAST_SHOWN 位女优集中排在规格行下方；超出折叠进上方 `+N` 浮层。 */
+/* 播放页 JavDB 单行入口：左侧是作品按钮，右侧单女优直出、多人收进浮层，永远只占一行。 */
 function JavdbLinks({ item }: { item: DetailItem }) {
   useEntityNames();
   const links = item.javdb_links;
   const work = links?.work || null;
-  const performers = (links?.performers || []).slice(0, CAST_SHOWN);
+  const performers = links?.performers || [];
   if (!work && !performers.length) return null;
   const workText = work?.code || t('catalog:detailJavdb.workFallback');
   const workLabel = work
     ? t(work.fallback ? 'catalog:detailJavdb.searchWork' : 'catalog:detailJavdb.openWork', { code: workText })
     : '';
+  const single = performers.length === 1 ? performers[0]! : null;
+  const singleName = single ? entityDisplayName('performer', single.name, single.id) : '';
+  const singleLabel = single
+    ? t(single.fallback ? 'catalog:detailJavdb.searchPerformer' : 'catalog:detailJavdb.openPerformer', { name: singleName })
+    : '';
   return (
     <div data-item-javdb="" aria-label={t('catalog:detailJavdb.label')}>
-      <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span>
-      <div data-javdb-links="">
-        {work ? (
-          <a data-button-link="" data-javdb-link="work" data-javdb-fallback={work.fallback ? '' : undefined}
-            href={work.url} target="_blank" rel="noopener noreferrer" title={workLabel} aria-label={workLabel}>
-            <span data-javdb-link-text="" className="mono">{workText}</span>
-            <RiExternalLinkLine aria-hidden="true" />
-          </a>
-        ) : null}
-        {performers.map((person) => {
-          const displayName = entityDisplayName('performer', person.name, person.id);
-          const label = t(person.fallback ? 'catalog:detailJavdb.searchPerformer' : 'catalog:detailJavdb.openPerformer',
-            { name: displayName });
-          return (
-            <a key={`${person.id ?? 'flat'}:${person.name}`} data-button-link="" data-javdb-link="performer"
-              data-javdb-fallback={person.fallback ? '' : undefined}
-              href={person.url} target="_blank" rel="noopener noreferrer" title={label} aria-label={label}>
-              <span data-javdb-link-text="">{displayName}</span>
-              <RiExternalLinkLine aria-hidden="true" />
-            </a>
-          );
-        })}
-      </div>
+      {work ? (
+        <a data-button-link="" data-javdb-link="work" data-javdb-fallback={work.fallback ? '' : undefined}
+          href={work.url} target="_blank" rel="noopener noreferrer" title={workLabel} aria-label={workLabel}>
+          <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span>
+          <span data-javdb-link-text="" className="mono">{workText}</span>
+          <RiExternalLinkLine aria-hidden="true" />
+        </a>
+      ) : null}
+      {single ? (
+        <a data-button-link="" data-javdb-link="performer" data-javdb-fallback={single.fallback ? '' : undefined}
+          href={single.url} target="_blank" rel="noopener noreferrer" title={singleLabel} aria-label={singleLabel}>
+          {!work ? <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span> : null}
+          <span data-javdb-link-text="">{singleName}</span>
+          <RiExternalLinkLine aria-hidden="true" />
+        </a>
+      ) : performers.length > 1 ? (
+        <JavdbPerformersPopover performers={performers} refs={item.entity_refs?.performer || []} showBrand={!work} />
+      ) : null}
     </div>
   );
 }
 
-/* 身份按类别分组：标签作为组标题写在上方，同类横向排开。逐行一个名字在共演作品上会把整个侧栏
-   撑满。一个都没有时，「未归属」就是这条作品所属的那一类，和女优、厂牌并列：点进去看得到全部。 */
+function JavdbPerformersPopover({ performers, refs, showBrand }: {
+  performers: DetailJavdbPerformerLink[]; refs: DetailEntityRef[]; showBrand: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const refMap = useMemo(() => {
+    const byId = new Map<number, DetailEntityRef>();
+    const byName = new Map<string, DetailEntityRef>();
+    for (const ref of refs) {
+      if (ref.id != null) byId.set(ref.id, ref);
+      byName.set(ref.name, ref);
+    }
+    return { byId, byName };
+  }, [refs]);
+  const triggerText = t('catalog:detailJavdb.performersCount', { count: performers.length });
+  return (
+    <>
+      <button ref={triggerRef} type="button" data-javdb-performers-trigger=""
+        aria-haspopup="dialog" aria-expanded={open}
+        aria-label={t('catalog:detailJavdb.performersMenu')}
+        onClick={() => setOpen((now) => !now)}>
+        {showBrand ? <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span> : null}
+        <span data-javdb-link-text="">{triggerText}</span>
+        <RiArrowDownSLine aria-hidden="true" />
+      </button>
+      <Popover triggerRef={triggerRef} isOpen={open} onOpenChange={setOpen} placement="bottom end" offset={6}
+        className={cx(MENU_POPOVER_SURFACE, 'peach-react w-68 overflow-hidden p-0')}>
+        <MenuDialog aria-label={t('catalog:detailJavdb.performersMenu')} className="py-1.5 outline-none" data-javdb-performers-popover="">
+          <FilterMenuScroll>
+            <ul className="flex flex-col gap-0.5 px-1">
+              {performers.map((person) => {
+                const displayName = entityDisplayName('performer', person.name, person.id);
+                const label = t(person.fallback ? 'catalog:detailJavdb.searchPerformer' : 'catalog:detailJavdb.openPerformer',
+                  { name: displayName });
+                const face = (person.id != null ? refMap.byId.get(person.id) : undefined) || refMap.byName.get(person.name);
+                return (
+                  <li key={`${person.id ?? 'flat'}:${person.name}`}>
+                    <a data-button-link="" data-javdb-popover-link="" href={person.url}
+                      target="_blank" rel="noopener noreferrer" title={label} aria-label={label}
+                      className={cx(MENU_ITEM, MENU_ITEM_INTERACTIVE, 'w-full')}
+                      onClick={() => setOpen(false)}>
+                      <ColumnFilterAvatar person={face ? { ...face, name: displayName } : { id: person.id, name: displayName }} />
+                      <span className="min-w-0 flex-1 truncate">{displayName}</span>
+                      <RiExternalLinkLine className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </FilterMenuScroll>
+        </MenuDialog>
+      </Popover>
+    </>
+  );
+}
+
+/* 身份区：女优严格单行显示，超出人数收进浮层；厂牌、片商、创作者与系列用紧凑芯片排列。 */
 function Identity({ item, actions }: { item: DetailItem; helpers: ItemDetailHelpers; actions: ItemDetailActions }) {
+  useEntityNames();
   const groups = useMemo(() => identityGroups(item), [item]);
-  const overflow = Math.max(0, groups.cast.length - CAST_SHOWN);
-  const cell = (kind: string, ref: DetailEntityRef) =>
-    <IdentityCell key={`${kind}:${ref.name}`} kind={kind} person={ref} onOpen={actions.openEntity} />;
-  const group = (label: string, kind: string, list: DetailEntityRef[], extra: ReactNode = null) => (list.length ? (
-    <section key={`${kind}:${label}`} data-id-group={kind}>
-      <h5 data-id-label="">{label}</h5>
-      <div data-id-row="">{list.map(ref => cell(kind, ref))}{extra}</div>
-    </section>
-  ) : null);
-  const primary = [
-    groups.unowned ? (
-      <section key="unowned" data-id-group="unowned">
-        <h5 data-id-label="">{t('catalog:detailCredit.title')}</h5>
-        <div data-id-row="">
-          <button type="button" data-id-cell="unowned" data-open-unowned="" title={t('catalog:detailCredit.openUncredited')}
-            onClick={actions.openUnowned}>
-            <span data-id-face=""><Glyph name="user-round" /></span><span data-id-name="">{t('catalog:shared.uncredited')}</span>
-          </button>
-        </div>
-      </section>
-    ) : group(performerLabel(item), 'performer', groups.cast.slice(0, CAST_SHOWN), overflow
-      ? <CastPopover people={groups.cast} label={t('catalog:detailCredit.showMore', { count: overflow })} subscribe={item.is_jav} triggerButton
-        onOpenPerson={person => actions.openEntity('performer', person.name)} /> : null),
-    group(t('catalog:shared.label'), 'studio', groups.studios),
-    group(t('catalog:entityHero.studio'), 'studio', groups.makers),
-    group(t('catalog:shared.sellers'), 'creator', groups.creators.filter(ref => ref.identity_categories?.includes('seller'))),
-    group(t('catalog:tagCategories.onlineCreators'), 'creator', groups.creators.filter(ref => !ref.identity_categories?.includes('seller'))),
-  ].filter(Boolean);
+  const hasOverflow = groups.cast.length > CAST_SINGLE_ROW_MAX;
+  const visibleCast = hasOverflow ? groups.cast.slice(0, CAST_SINGLE_ROW_OVERFLOW) : groups.cast;
+  const overflow = groups.cast.length - visibleCast.length;
+
+  const openEntity = (kind: string, person: DetailEntityRef) => {
+    if (!person.id) return;
+    registerEntityLink(kind, person.name, person.id);
+    actions.openEntity(kind, person.name);
+  };
+
+  const chip = (kind: 'studio' | 'creator' | 'series', person: DetailEntityRef, keyPrefix: string) => {
+    const displayName = kind === 'series' ? person.name : entityDisplayName(kind, person.name, person.id);
+    const leading = kind === 'studio'
+      ? (person.has_logo
+        ? <span data-meta-chip-logo=""><ImageWithFallback src={logoUrl(person.name, 'icon', person.logo_version)} alt="" width={36} height={36} loading="lazy" decoding="async" /></span>
+        : <span data-meta-chip-icon=""><Glyph name="clapperboard" /></span>)
+      : kind === 'series'
+        ? <span data-meta-chip-icon=""><Glyph name="tags" /></span>
+        : <span data-meta-chip-icon=""><Glyph name="user-round" /></span>;
+    const inner = <>
+      {leading}
+      <span data-meta-chip-text="">{displayName}</span>
+      {person.user_created ? <UserCreatedChip className="ms-1" /> : null}
+    </>;
+    return person.id ? (
+      <button key={`${keyPrefix}:${person.name}`} type="button" data-meta-chip={kind}
+        data-entity-kind={kind} data-entity-name={person.name} title={displayName}
+        onClick={() => openEntity(kind, person)}>{inner}</button>
+    ) : (
+      <span key={`${keyPrefix}:${person.name}`} data-meta-chip={kind} title={displayName}>{inner}</span>
+    );
+  };
+
+  const studioChips = [
+    ...groups.studios.map((ref) => chip('studio', ref, 'studio')),
+    ...groups.makers.map((ref) => chip('studio', ref, 'maker')),
+  ];
+  const creatorChips = groups.creators.map((ref) => chip('creator', ref, 'creator'));
+  const seriesChips = groups.series.map((ref) => chip('series', ref, 'series'));
+  const metaRows: { key: string; label: string; nodes: ReactNode[] }[] = [];
+  if (studioChips.length) metaRows.push({ key: 'studio', label: t('catalog:shared.label'), nodes: studioChips });
+  if (creatorChips.length) metaRows.push({ key: 'creator', label: t('catalog:shared.sellers'), nodes: creatorChips });
+  if (seriesChips.length) metaRows.push({ key: 'series', label: t('shell:shared.series'), nodes: seriesChips });
+
   return (
     <div data-item-identity="">
-      {primary.length ? <div data-identity-primary="">{primary}</div> : null}
-      <IdentitySeries people={groups.series} onOpen={actions.openEntity} />
+      {groups.unowned ? (
+        <section data-id-group="unowned">
+          <h5 data-id-label="">{t('catalog:detailCredit.title')}</h5>
+          <div data-id-row="">
+            <button type="button" data-id-cell="unowned" data-open-unowned="" title={t('catalog:detailCredit.openUncredited')}
+              onClick={actions.openUnowned}>
+              <span data-id-face=""><Glyph name="user-round" /></span><span data-id-name="">{t('catalog:shared.uncredited')}</span>
+            </button>
+          </div>
+        </section>
+      ) : visibleCast.length ? (
+        <section data-id-group="performer">
+          <h5 data-id-label="">{performerLabel(item)}</h5>
+          <div data-id-row="" data-id-single-row="">
+            {visibleCast.map((ref) => (
+              <IdentityCell key={`performer:${ref.name}`} kind="performer" person={ref} onOpen={actions.openEntity} />
+            ))}
+            {overflow > 0 ? (
+              <CastPopover people={groups.cast} label={t('catalog:detailCredit.showMore', { count: overflow })} subscribe={item.is_jav} triggerButton
+                onOpenPerson={person => actions.openEntity('performer', person.name)} />
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+      {metaRows.length ? (
+        <div data-identity-chips="">
+          {metaRows.map((row) => (
+            <section key={row.key} data-meta-chip-group={row.key}>
+              <h5 data-id-label="">{row.label}</h5>
+              <div data-meta-chip-row="">{row.nodes}</div>
+            </section>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /* ── 标签 ── */
 
-/* 侧栏只读：点开标签看同标签的片；增删在标题旁的「编辑资料」里做。 */
+/* 侧栏只读：点开标签看同标签的片；增删在右上角菜单「编辑资料」里做。 */
 function Tags({ item, helpers, actions }: { item: DetailItem; helpers: ItemDetailHelpers; actions: ItemDetailActions }) {
   return <div data-item-tags="">
     <DetailTags key={item.id} id="detailTags" tags={detailTags(item, helpers)} candidates={helpers.tagCandidates()} label={helpers.tagLabel}
       onOpen={actions.openTag} />
   </div>;
-}
-
-/* ── 观看轨迹 ──
-   两条读数的 id 留给壳：Video.js 挂上之后，离开位置由 `wireTelemetry` 随播放写，真实观看在每次
-   上报之后回填。这里只画初值，之后不再改它们。 */
-function Trace({ item }: { item: DetailItem }) {
-  const real = realWatched(item);
-  return (
-    <div data-item-trace={item.id}>
-      <div data-trace-metric="">
-        <div data-trace-label=""><span>{t('catalog:detailTrace.leftOffAt')}</span><span id="ratioTxt">0%</span></div>
-        <div data-trace-bar=""><u id="watched" /><b id="mark" /></div>
-      </div>
-      <div data-trace-metric="">
-        <div data-trace-label=""><span>{t('catalog:detailTrace.actuallyWatched')}</span><span id="realTxt">{real == null ? '0%' : `${real.toFixed(0)}%`}</span></div>
-        {/* oxlint-disable-next-line shadcn/no-inline-styles -- 宽度是这一条看过的比例，之后由壳的遥测随上报改写 */}
-        <div data-trace-bar=""><u id="realBar" data-trace-real="" style={real == null ? undefined : { width: `${real.toFixed(1)}%` }} /></div>
-      </div>
-    </div>
-  );
-}
-
-/** 提交喜爱理由时键上的转圈：键名固定是「提交喜爱理由」，进行中的那一句交给转圈自己念。 */
-function PreferenceSpinner({ className }: { className?: string }) {
-  return <ActionSpinner className={className} label={t('catalog:detailFeedback.submittingReason')} />;
-}
-
-function Preference({ item, open, write }: { item: DetailItem; open: boolean; write: DetailWrite }) {
-  const [reason, setReason] = useState(item.like_reason || '');
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (open) field.current?.focus() }, [open]);
-  /* 服务端回来的理由（保存、撤销）换进输入框；正在打字时本地这一份不被覆盖，因为它只在写完才变。 */
-  useEffect(() => { setReason(item.like_reason || '') }, [item.like_reason]);
-  const saving = write.busy.has('preference');
-  return (
-    <div id="preferencePanel" data-item-preference="" hidden={!open}>
-      <Textarea ref={field} aria-label={t('catalog:detailFeedback.likeReason')} id="likeReason" maxLength={2000} placeholder={t('catalog:detailFeedback.likeReasonPlaceholder')} value={reason}
-        onChange={setReason} />
-      <div data-preference-foot="">
-        <span id="preferenceState" aria-live="polite">{write.preferenceState}</span>
-        <Button size="small" id="savePreference" data-save-preference="" title={t('catalog:detailFeedback.submitReason')} aria-label={t('catalog:detailFeedback.submitReason')}
-          leadingIcon={saving ? PreferenceSpinner : undefined}
-          {...write.busyAttrs('preference')} onClick={() => { if (!saving) write.preference({ reason }) }}>
-          {saving ? t('catalog:detailFeedback.submitting') : t('catalog:detailFeedback.submit')}
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 /* ── 接着看 ──
@@ -810,7 +902,6 @@ function useDetailWrite(item: DetailItem, actions: ItemDetailActions) {
   const key = itemKey(id);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const [sourceState, setSourceState] = useState('');
-  const [preferenceState, setPreferenceState] = useState('');
   const mark = (name: string, on: boolean) => setBusy((now) => {
     const next = new Set(now);
     if (on) next.add(name); else next.delete(name);
@@ -847,7 +938,7 @@ function useDetailWrite(item: DetailItem, actions: ItemDetailActions) {
   };
 
   return {
-    busy, sourceState, setSourceState, preferenceState,
+    busy, sourceState, setSourceState,
     busyAttrs: (name: string) => (busy.has(name) ? { 'aria-busy': true, 'aria-disabled': true } as const : {}),
 
     rate: (star: number) => start(`rate:${star}`, t('catalog:shared.rating'), async () => {
@@ -862,8 +953,7 @@ function useDetailWrite(item: DetailItem, actions: ItemDetailActions) {
       const result = await sendFeedback(kind);
       actions.toast(feedbackReceipt(kind, result), {
         undo: async () => {
-          if (kind === 'o') await sendFeedback('o-undo');
-          else if (kind === 'dispose') await sendFeedback('dispose');
+          if (kind === 'dispose') await sendFeedback('dispose');
           else {
             if (result.feedback) await sendFeedback(result.feedback);
             if (before.feedback) await sendFeedback(before.feedback);
@@ -873,50 +963,5 @@ function useDetailWrite(item: DetailItem, actions: ItemDetailActions) {
       });
       if (kind === 'dispose') await actions.trashChanged(result.disposal || null, false);
     }),
-
-    later: () => start('later', t('catalog:detailFeedback.updateWatchLater'), async () => {
-      const result = await post<{ watch_later: boolean }>(WATCH_LATER_URL, {});
-      apply({ watch_later: result.watch_later });
-      actions.toast(result.watch_later ? t('catalog:detailFeedback.addedToWatchLater') : t('catalog:detailFeedback.removedFromWatchLater'), {
-        undo: async () => { apply({ watch_later: (await post<{ watch_later: boolean }>(WATCH_LATER_URL, {})).watch_later }) },
-      });
-    }),
-
-    quality: () => start('quality', t('catalog:detailFeedback.updateBetterVersion'), async () => {
-      const before = { wanted: !!current().better_version, reason: current().better_version_reason || '' };
-      type Goal = { better_version: boolean; better_version_reason?: string };
-      const paint = (goal: Goal) => apply({ better_version: goal.better_version, better_version_reason: goal.better_version_reason || '' });
-      const result = await post<Goal>(QUALITY_GOAL_URL, { wanted: !before.wanted });
-      paint(result);
-      actions.toast(result.better_version ? t('catalog:detailFeedback.betterVersionMarked') : t('catalog:detailFeedback.betterVersionCleared'), {
-        undo: async () => { paint(await post<Goal>(QUALITY_GOAL_URL, before)) },
-      });
-    }),
-
-    /* 喜欢与理由是同一条偏好：点喜欢键只改 `liked`，提交理由时有字就算喜欢。 */
-    preference: ({ liked, reason }: { liked?: boolean; reason?: string }) => {
-      const name = liked === undefined ? 'preference' : 'like';
-      start(name, t('catalog:detailFeedback.saveLike'), async () => {
-        const before = { liked: !!current().liked, reason: current().like_reason || '' };
-        const text = reason ?? before.reason;
-        const wanted = liked ?? (before.liked || text.trim().length > 0);
-        type Preference = { liked: boolean; like_reason?: string };
-        const paint = (result: Preference) => apply({ liked: result.liked, like_reason: result.like_reason || '' });
-        setPreferenceState(t('catalog:shared.saving'));
-        try {
-          paint(await post<Preference>(PREFERENCE_URL, { liked: wanted, reason: text }));
-        } catch (error) {
-          setPreferenceState(t('catalog:detailFeedback.saveFailed'));
-          throw error;
-        }
-        const savedText = t('catalog:shared.saved');
-        setPreferenceState(savedText);
-        setTimeout(() => setPreferenceState((now) => (now === savedText ? '' : now)), 1400);
-        const saved = current();
-        actions.toast(saved.liked ? t('catalog:detailFeedback.likeSaved') : t('catalog:detailFeedback.likeRemoved'), {
-          undo: async () => { paint(await post<Preference>(PREFERENCE_URL, before)) },
-        });
-      });
-    },
   };
 }

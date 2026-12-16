@@ -641,8 +641,11 @@
   },
   "detailJavdb": {
     "label": "JavDB",
+    "moreActions": "More actions",
     "openPerformer": "Open {{name}} on JavDB",
     "openWork": "Open {{code}} on JavDB",
+    "performersCount": "Actresses ({{count, number}})",
+    "performersMenu": "Actress JavDB links",
     "searchPerformer": "Search {{name}} on JavDB",
     "searchWork": "Search {{code}} on JavDB",
     "workFallback": "Video"

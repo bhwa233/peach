@@ -268,12 +268,13 @@ function playerFrame(): Promise<Blob> {
 
 type PosterBox = NonNullable<DetailItem['poster_box']> | null;
 
-export function ItemCoverCrop({ item, labelled, onSaved }: {
-  item: DetailItem; labelled?: boolean; onSaved?(box: PosterBox): void;
+export function ItemCoverCrop({ item, labelled, open, onOpenChange, onSaved }: {
+  item: DetailItem; labelled?: boolean; open?: boolean; onOpenChange?(open: boolean): void; onSaved?(box: PosterBox): void;
 }) {
   const code = item.cover_key || item.code;
   if (!item.has_cover || !code) return null;
   return <CoverCrop code={code} coverUrl={coverUrl(item)} box={item.poster_box || null} labelled={labelled}
+    open={open} onOpenChange={onOpenChange}
     onSaved={box => {
       onSaved?.(box);
       patchCatalogItems(one => (one.cover_key || one.code) === code, { poster_box: box });

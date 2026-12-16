@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "2573b1f8-55bf-400a-a9ed-14fb02e13a63", e._sentryDebugIdIdentifier = "sentry-dbid-2573b1f8-55bf-400a-a9ed-14fb02e13a63");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "a4a0c2ab-8389-406e-9c81-24566e021031", e._sentryDebugIdIdentifier = "sentry-dbid-a4a0c2ab-8389-406e-9c81-24566e021031");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -1865,8 +1865,11 @@ var We = "peach.settings.v1", Ge = {
 	},
 	detailJavdb: {
 		label: "JavDB",
+		moreActions: "More actions",
 		openPerformer: "Open {{name}} on JavDB",
 		openWork: "Open {{code}} on JavDB",
+		performersCount: "Actresses ({{count, number}})",
+		performersMenu: "Actress JavDB links",
 		searchPerformer: "Search {{name}} on JavDB",
 		searchWork: "Search {{code}} on JavDB",
 		workFallback: "Video"
@@ -10747,8 +10750,11 @@ var We = "peach.settings.v1", Ge = {
 	},
 	detailJavdb: {
 		label: "JavDB",
+		moreActions: "更多操作",
 		openPerformer: "在 JavDB 查看 {{name}}",
 		openWork: "在 JavDB 查看 {{code}}",
+		performersCount: "女优 ({{count, number}})",
+		performersMenu: "女优 JavDB 链接",
 		searchPerformer: "在 JavDB 搜索 {{name}}",
 		searchWork: "在 JavDB 搜索 {{code}}",
 		workFallback: "作品"
@@ -63345,4 +63351,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=2573b1f8-55bf-400a-a9ed-14fb02e13a63
+//# debugId=a4a0c2ab-8389-406e-9c81-24566e021031
