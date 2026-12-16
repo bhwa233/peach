@@ -650,7 +650,7 @@ function JavdbLinks({ item }: { item: DetailItem }) {
       <span data-javdb-brand="" aria-hidden="true"><BrandGlyph name="mark-javdb" /></span>
       <div data-javdb-links="">
         {work ? (
-          <a data-javdb-link="work" data-javdb-fallback={work.fallback ? '' : undefined}
+          <a data-button-link="" data-javdb-link="work" data-javdb-fallback={work.fallback ? '' : undefined}
             href={work.url} target="_blank" rel="noopener noreferrer" title={workLabel} aria-label={workLabel}>
             <span data-javdb-link-text="" className="mono">{workText}</span>
             <RiExternalLinkLine aria-hidden="true" />
@@ -661,7 +661,7 @@ function JavdbLinks({ item }: { item: DetailItem }) {
           const label = t(person.fallback ? 'catalog:detailJavdb.searchPerformer' : 'catalog:detailJavdb.openPerformer',
             { name: displayName });
           return (
-            <a key={`${person.id ?? 'flat'}:${person.name}`} data-javdb-link="performer"
+            <a key={`${person.id ?? 'flat'}:${person.name}`} data-button-link="" data-javdb-link="performer"
               data-javdb-fallback={person.fallback ? '' : undefined}
               href={person.url} target="_blank" rel="noopener noreferrer" title={label} aria-label={label}>
               <span data-javdb-link-text="">{displayName}</span>
