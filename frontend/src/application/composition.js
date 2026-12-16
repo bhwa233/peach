@@ -17,7 +17,6 @@ import { mountBatchDock, runCatalogBatchFor, selectCardRectangle, setSelectMode 
 import { releaseHoverPreviews } from './../card-art/hover';
 import { bootEntry, peachHistory } from './../history/index';
 import { $ } from '../core';
-import { dropBars } from './../catalog-bars';
 import { isOverlayPath, overlayTarget } from './../history/overlay';
 import { navigationLinkPath } from './../history/links';
 import { isPreferencePath, preferenceSection } from './../history/settings-route';
@@ -173,11 +172,10 @@ compositionState.shellActions = {
     /* 地址上没写来源时的缺省：本地加 115，离线的那一处摘掉。 */
     defaultLoc:()=>onlineDefaultLoc('local,115'),
     /* 整页打开：筛选已由目录元素照地址写进 `state`。`retitle` 是首页 `?state=ads` 改写成垃圾文件地址的那一下：
-       改写认领了，标题、侧栏与教程状态在这里补；`entering` 是从别处回到首页，顶部三层的缓存作废。
+       改写认领了，标题、侧栏与教程状态在这里补；顶部三层沿用缓存，由服务端结果版本失效后静默刷新。
        回收站清掉搜索框，别的页把地址上的搜索词摆回框里。 */
-    open:(path,{entering=false,retitle=false}={})=>{
+    open:(path,{retitle=false}={})=>{
       if(retitle){syncRouteChrome();syncHeaderActions();paintListTitle()}
-      if(entering)dropBars();
       if(path==='/trash'){catalogState.clearSearchField()}
       else{$('#q').value=state.q;catalogState.rememberSearchValue()}
       syncNavigation();
@@ -209,8 +207,8 @@ compositionState.shellActions = {
       const count=$('#count');count.removeAttribute('aria-busy');count.removeAttribute('aria-label');
       void paintCatalogGrid(navigationState.surfaceToken(navigationState.surfacePath()));
     },
-    /* 离开目录：收起网格与首页新作行。 */
-    release:()=>{clearCatalogGrid();clearHomeFeed()},
+    /* 离开目录：收起网格。 */
+    release:()=>{clearCatalogGrid()},
   },
 };
 compositionState.routing = false;
@@ -229,12 +227,11 @@ loadRouter(compositionState.shellActions).catch(error=>console.error('客户端�
 mountManageHeader();
 mountBatchDock();
 buildManageBar();
+wireAllDrag();
+// 先用本地缓存立刻开始路由与首屏取数；远端设置和来源状态并行回来再同步。
+syncNavigation();
+compositionState.routing=true;writeShell({pageOpens:1});syncRouteChrome();
+scheduleStickySurfaces();
 Promise.all([loadSourceStatus(),loadSyncedSettings()])
-  .then(()=>{
-    if(!effects.isActive)return;
-    syncNavigation();wireAllDrag();
-    // 路由树里按匹配打开的页面等这一下才开始打开：壳的状态到这时才齐。
-    compositionState.routing=true;writeShell({pageOpens:1});syncRouteChrome();
-    scheduleStickySurfaces();
-  }).catch(error=>{if(effects.isActive)console.error('应用启动失败',error)});
+  .catch(error=>{if(effects.isActive)console.error('应用启动同步失败',error)});
 }

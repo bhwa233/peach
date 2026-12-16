@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0118-main-bundle-route-chunks.md sha256:d161d262390b -->
+<!-- translated-from: docs/zh-CN/adr/0118-main-bundle-route-chunks.md sha256:1bd4ee4af98f -->
 
 # ADR-0118: The main bundle splits out hashed chunks for low-frequency pages
 
@@ -9,6 +9,7 @@
 - Revises: [ADR-0022](0022-frontend-vite-preact-strangler.md) ("fixed file names without hashes": low-frequency pages are split into hashed chunks)
 - Revises: [ADR-0031](0031-frontend-react-boardui-tailwind.md) ("main interface modules aren't externalized or split": low-frequency pages are split into hashed chunks)
 - Revises: [ADR-0076](0076-evilcharts-recharts-charts.md) ("every page pays for the extra size" no longer holds once low-frequency pages are split out)
+- Revised by: [ADR-0193](0193-versioned-assets-and-route-chunked-heavy-pages.md) (index pages, profile pages, the follow page, the detail stage, the settings panel, immersive mode, and the video wall are also split on demand instead of staying in the entry)
 
 ## Context
 

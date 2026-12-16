@@ -48,7 +48,7 @@ export async function loadSourceStatus(throwOnError=false){
     return preferencesState.sourceOnline;
   }
   document.body.classList.toggle('offline-source',Object.values(preferencesState.sourceOnline).includes(false));
-  dropOfflineFromDefaultLoc();
+  if(dropOfflineFromDefaultLoc()&&isCatalogPath(decodeURIComponent(location.pathname)))void loadCatalog();
   return preferencesState.sourceOnline;
 }
 

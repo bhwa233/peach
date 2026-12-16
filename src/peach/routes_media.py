@@ -18,11 +18,12 @@ import logging
 import re
 import threading
 import time
+from collections import OrderedDict
 from functools import partial
 from dataclasses import replace
 from pathlib import Path
 from typing import Iterable, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 from filelock import FileLock
@@ -71,10 +72,11 @@ from .web_subtitle_tracks import _subtitle_bytes, _subtitle_rows, subtitle_track
 
 router = APIRouter()
 
-#: 生成物的缓存时长。这些端点按 asset / follow_item id 取图：内容换了 id 也就换了
-#: （封面重生成写的是新文件），所以一年也不嫌长。
-#: 不加 immutable——那会让浏览器连刷新都不再回源，真要换图就只能干等过期。
+#: 带 `?v=` 版本戳的图片长期不可变缓存：内容换了版本号就跟着换，地址本身也就换了。
+#: 没有版本号的固定地址只用短缓存，既避免局域网切页时成排的 304 复验堵住连接，
+#: 也让原地替换的图最多等这一档就更新。
 MEDIA_CACHE_SECONDS = 365 * 24 * 3600
+IMAGE_CACHE_SECONDS = 10 * 60
 
 #: 头像单独短一档：id 不变但人会换头像，作者换得还挺勤。
 AVATAR_CACHE_SECONDS = AVATAR_REFRESH_SECONDS
@@ -122,15 +124,28 @@ _FANBOX_IDENTITY_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
 LOGGER = logging.getLogger(__name__)
 
 
+def _versioned_request(request: Request) -> bool:
+    """请求地址带非空的 `v` 版本戳；测试里手工拼的 scope 可能没有 query_string。"""
+    scope = getattr(request, "scope", None)
+    query = scope.get("query_string", b"") if isinstance(scope, dict) else b""
+    if isinstance(query, bytes):
+        query = query.decode("latin-1")
+    return any(value.strip() for value in parse_qs(str(query)).get("v", ()))
+
+
 def _image_response(request: Request, path: Path, media_type: str | None = None):
-    """固定图片 URL 使用私有缓存，并按文件 ETag 复验。"""
+    """图片按版本戳分两档缓存：带 `?v=` 的长期不可变，固定地址短缓存。"""
     from .smb_media import SmbResource
     if isinstance(path, SmbResource):
         from .smb_response import SmbResponse
         return SmbResponse(path, media_type=media_type)
     response = FileResponse(path, media_type=media_type, stat_result=path.stat())
     response.headers.update(MEDIA_SECURITY_HEADERS)
-    response.headers["Cache-Control"] = "private, no-cache"
+    versioned = _versioned_request(request)
+    response.headers["Cache-Control"] = (
+        f"private, max-age={MEDIA_CACHE_SECONDS}, immutable" if versioned
+        else f"private, max-age={IMAGE_CACHE_SECONDS}"
+    )
     if StaticFiles().is_not_modified(response.headers, request.headers):
         return Response(status_code=304, headers={
             **MEDIA_SECURITY_HEADERS,
@@ -811,12 +826,39 @@ def sample_image(request: Request, code: str = "", n: int = 0,
     return _sample_response(request, code, n, thumb=False)
 
 
+#: `/poster` 切片路径的轻量 LRU：切片文件按 `(资产, 格)` 落在固定路径上，重复请求不必
+#: 每次重查账本、校验来源签名与边车；很短的寿命只兜住连续复验与重绘，不把手工换图挡住太久。
+POSTER_CACHE_TTL = 5.0
+POSTER_CACHE_KEYS = 512
+
+
+def _cached_poster_path(state, asset_id: int, cell: int) -> Path:
+    cache = getattr(state, "_poster_path_cache", None)
+    if cache is None:
+        cache = state._poster_path_cache = (threading.Lock(), OrderedDict())
+    lock, entries = cache
+    key = (asset_id, max(0, min(8, cell)))
+    now = time.monotonic()
+    with lock:
+        hit = entries.get(key)
+        if hit is not None and now < hit[0] and hit[1].is_file():
+            entries.move_to_end(key)
+            return hit[1]
+    path = state.preview_service.poster(asset_id, cell)
+    with lock:
+        entries[key] = (time.monotonic() + POSTER_CACHE_TTL, path)
+        entries.move_to_end(key)
+        while len(entries) > POSTER_CACHE_KEYS:
+            entries.popitem(last=False)
+    return path
+
+
 @router.api_route("/poster", methods=["GET", "HEAD"])
 def poster(request: Request, id: int, c: int = 4, args: dict[str, str] = Depends(require_auth)):
     """作品卡的预览格。取不到时 `reason_code` 交出卡在哪一步（`errors.previews.*`），卡片据此写原因、
     决定给哪颗按钮；`reason` 是同一步的协议值，留给还按它认的旧页面。"""
     try:
-        path = request.app.state.preview_service.poster(id, c)
+        path = _cached_poster_path(request.app.state, id, c)
     except PreviewUnavailable as exc:
         return JSONResponse({"error": "unavailable", "reason": exc.reason, "reason_code": exc.code,
                              "reason_params": exc.params}, status_code=404)
@@ -1520,9 +1562,12 @@ def logo(request: Request, studio: str = "", variant: str = "",
     except PreviewUnavailable:
         return JSONResponse({"error": "unavailable"}, status_code=404)
     response = FileResponse(path, media_type=content_type)
-    # Logo 可以缓存，但文件会在人工批准或重新归一后原地替换。固定 URL 若缓存
-    # 一整天，浏览器会继续显示旧图；no-cache 会复用本地副本并用 ETag 重验。
-    response.headers["Cache-Control"] = "public, no-cache"
+    # 带 `?v=` 版本戳的标识长期不可变；固定没有版本时用短缓存，避免每次开页都成排复验。
+    versioned = _versioned_request(request)
+    response.headers["Cache-Control"] = (
+        f"public, max-age={MEDIA_CACHE_SECONDS}, immutable" if versioned
+        else f"public, max-age={IMAGE_CACHE_SECONDS}"
+    )
     return response
 
 

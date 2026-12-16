@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/README.md sha256:39de0006b787 -->
+<!-- translated-from: docs/zh-CN/adr/README.md sha256:6ab27357fcf7 -->
 
 # Architecture decision records (ADR)
 
@@ -286,7 +286,8 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0069](0069-performer-page-header-shows-five-facts-and-grouped-names.md) | The actress page header shows five facts, and aliases are grouped by name type | Accepted | The actress page header only shows five facts (birthday, measurements, debut, career, and site tags), and aliases are grouped by name type. | — |
 | [0076](0076-evilcharts-recharts-charts.md) | Charts on the stats and taste pages move to Recharts + EvilCharts, while heatmaps and flow charts stay custom-drawn | Accepted | Charts on the stats and taste pages use Recharts + EvilCharts, while heatmaps and flow charts stay custom-drawn. | Revised by 0118 |
 | [0103](0103-jav-hub-and-settings-groups.md) | JAV hub and settings groups | Accepted | JAV becomes its own hub (Collection, Discover, Wanted), and settings are regrouped by service configuration. | Revises 0050 |
-| [0118](0118-main-bundle-route-chunks.md) | The main bundle splits out hashed chunks for low-frequency pages | Accepted | Low-frequency pages are split from the main bundle into chunks with content hashes and loaded on demand, while the entry file name stays fixed. | Revises 0022, 0031, 0076 |
+| [0118](0118-main-bundle-route-chunks.md) | The main bundle splits out hashed chunks for low-frequency pages | Accepted | Low-frequency pages are split from the main bundle into chunks with content hashes and loaded on demand, while the entry file name stays fixed. | Revises 0022, 0031, 0076; revised by 0193 |
+| [0193](0193-versioned-assets-and-route-chunked-heavy-pages.md) | Version-cached assets, with heavy pages and resident surfaces split on demand | Accepted | Fixed-name assets and images use versioned long-term caching; heavy pages, resident surfaces, and the video wall split on demand; startup and revisits show cached data first. | Revises 0118 |
 
 ### Releases, updates, and branding
 

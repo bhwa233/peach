@@ -103,6 +103,10 @@ _COVER_SIDECAR_SUFFIXES = (".face.json", jav_poster_crop.SIDECAR_SUFFIX, ".scrap
 #: `cached()` 的聚合缓存最多留这么多个键，最久没用的先淘汰。
 CACHE_KEYS = 192
 
+#: 接触印相目录索引的寿命：一次递归目录扫描收齐文件列表，列表翻页里的数十次 is_file()
+#: 改成查集合。前台写入会在 cache_bust 里清掉；后台任务新落盘的最多等这么久。
+SNAPSHOT_INDEX_TTL = 5.0
+
 
 def path_version(path: Path) -> int | None:
     """文件或目录的修改时间，缓存键拿它认「变了没有」；不存在就是 None。
@@ -205,6 +209,9 @@ class WebContract:
         self.keyed_cache: OrderedDict[str, tuple[float, object, object]] = OrderedDict()
         #: 封面索引的单档缓存：casefold(归一番号) → (文件时间与大小戳, 索引项或 None)。
         self._cover_entries: dict[str, tuple[tuple, dict | None]] = {}
+        #: 接触印相目录索引：到期 monotonic 秒与规范化路径集合。
+        self._snapshot_index: tuple[float, frozenset[str]] | None = None
+        self._snapshot_index_lock = threading.Lock()
         #: 每次 cache_bust 递增。在途计算据此判断自己出发后缓存是否失效过。
         self.cache_generation = 0
         self.revision_cache_keys: set[str] = set()
@@ -548,6 +555,8 @@ class WebContract:
             # 按版本核验的那几条留着：版本没变就还是对的，变了下一次读自然重算。
             self.keyed_cache = OrderedDict((key, value) for key, value in self.keyed_cache.items()
                                            if value[1] is not None)
+            if not writing_in_background():
+                self._snapshot_index = None
             # 在途计算靠这个数认出「我出发之后缓存失效过」，从而放弃写回。
             self.cache_generation += 1
             # 前台写入之后，出发更早的那份缓存不许再先回旧值：写的人要立刻看到自己写的。
@@ -563,8 +572,62 @@ class WebContract:
         """`notify=False` 的写入不清缓存，给只改观看进度的播放心跳用（`LedgerDatabase.write_transaction`）。"""
         return self.database.write_transaction(notify=notify)
 
+    @staticmethod
+    def _snapshot_key(path: Path) -> str:
+        return os.path.normcase(os.path.abspath(os.fspath(path)))
+
+    def _within_snapshot_root(self, path: Path) -> bool:
+        if self.snapshot_root is None:
+            return False
+        root = self._snapshot_key(self.snapshot_root).rstrip(os.sep)
+        candidate = self._snapshot_key(path)
+        return candidate == root or candidate.startswith(root + os.sep)
+
+    def _scan_snapshot_root(self) -> frozenset[str]:
+        entries: set[str] = set()
+        pending: list[Path] = [self.snapshot_root] if self.snapshot_root is not None else []
+        while pending:
+            directory = pending.pop()
+            try:
+                with os.scandir(directory) as scanned:
+                    for entry in scanned:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                pending.append(Path(entry.path))
+                            elif entry.is_file(follow_symlinks=False):
+                                entries.add(self._snapshot_key(Path(entry.path)))
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        return frozenset(entries)
+
+    def snapshot_index(self) -> frozenset[str]:
+        """接触印相目录扫一遍的文件集合；一次递归目录扫描替掉列表逐行的 is_file()。"""
+        if self.snapshot_root is None:
+            return frozenset()
+        now = time.monotonic()
+        with self.cache_lock:
+            cached = self._snapshot_index
+            if cached is not None and now < cached[0]:
+                return cached[1]
+        with self._snapshot_index_lock:
+            with self.cache_lock:
+                cached = self._snapshot_index
+                if cached is not None and time.monotonic() < cached[0]:
+                    return cached[1]
+            entries = self._scan_snapshot_root()
+            with self.cache_lock:
+                self._snapshot_index = (time.monotonic() + SNAPSHOT_INDEX_TTL, entries)
+            return entries
+
     def has_snapshot(self, raw_path: str | None) -> bool:
-        return self.snapshot_file(raw_path) is not None
+        if not raw_path:
+            return False
+        path = normalized_path(raw_path) if self.snapshot_root is not None else Path(raw_path)
+        if not self._within_snapshot_root(path):
+            return path.is_file()
+        return self._snapshot_key(path) in self.snapshot_index()
 
     def snapshot_file(self, raw_path: str | None) -> Path | None:
         """账本里那条接触印相路径在本机的文件；不在盘上是 None。"""

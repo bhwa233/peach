@@ -26,6 +26,21 @@ from support.ledger import fresh_ledger
 
 
 class PublicProtocolTests(unittest.TestCase):
+    def test_cache_key_resolves_the_snapshot_root_once(self):
+        from peach import javdb_public
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / "public-cache"
+            root.mkdir()
+            api = PublicAPI(cache_root=root, sleeper=lambda _: None)
+            javdb_public._resolved_root.cache_clear()
+            with patch.object(Path, "resolve", autospec=True, side_effect=Path.resolve) as resolve:
+                with javdb_public.public_cache_scope(root):
+                    first = api._cache_key("movie:EXM-001:One")
+                    second = api._cache_key("movie:EXM-002:Two")
+            self.assertEqual(resolve.call_count, 1)
+            self.assertIn(str(root), first)
+            self.assertIn(str(root), second)
+
     @staticmethod
     def editions():
         common = {'number': 'EXM-001', 'duration': 120, 'series_id': 'Series',

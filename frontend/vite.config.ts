@@ -46,6 +46,9 @@ export default defineConfig({
       // 首屏变成一串瀑布请求。放开扩展后共用模块留在入口，chunk 从入口导入。
       preserveEntrySignatures: 'allow-extension',
       output: {
+        // Vite 8 的库模式默认只压缩语法、反混淆标识符，codegen 阶段保留原始换行与缩进；
+        // 显式打开 codegen 压缩，入口的 15 万行源码缩进才会真正去掉。
+        minify: { codegen: true },
         // chunk 与入口同前缀、平铺在 `web/dist/`：服务端只认这一种形态，名字里没有路径分隔符。
         chunkFileNames: 'peach-app.[name]-[hash].js',
         codeSplitting: { groups: [{ name: 'main', tags: ['$initial'] }] },

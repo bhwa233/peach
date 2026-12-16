@@ -311,6 +311,8 @@ it('关注页就地推筛选与代次：代次不变、不重挂，只按新键�
 
 it('关注页：助手与动作是壳那一份，原样交给页面', async () => {
   const r = await load();
+  // 直接读 `page()` 的 props，不经首屏取数：关注页的代码先装上。
+  await (await import('../../src/react/router/route-chunk')).loadRouteChunks();
   const open = followOpen({ revision: 4 });
   const props = (r.BROWSE_ROUTES['/follow'].page(open, shellActions(), vi.fn()) as ReactElement<FollowFeedProps>).props;
   expect(props).toEqual(open);

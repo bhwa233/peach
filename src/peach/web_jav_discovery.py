@@ -367,7 +367,7 @@ def q_jav_releases(contract, args):
     except (TypeError, ValueError):
         size, page = RELEASE_PAGE_SIZE, 1
     with contract.read_connection() as connection, entities.memoized_resolution():
-        rows, shown, matches, sort, descending = _release_listing(contract, connection, args)
+        rows, shown, matches, sort, descending = _release_listing(contract, args)
         if args.get('column') == 'release':
             dates = {row["release_date"] for row in shown
                      if in_range(row.get("release_date"), {}, "date")}
@@ -379,7 +379,7 @@ def q_jav_releases(contract, args):
             query, offset, limit = web_catalog.column_page(args)
             return _release_facet(contract, rows, facet, matches, query=query, offset=offset, limit=limit, paged=True)
         facets = {facet: _release_facet(contract, rows, facet, matches) for facet in RELEASE_FACETS}
-        picked = shown[(page - 1) * size:page * size]
+        picked = [dict(row) for row in shown[(page - 1) * size:page * size]]
         wanted = wants.wanted_keys(connection, (web_catalog.normalise_code_key(row["code"]) for row in picked))
     states = feed_followup.cover_states(contract, picked)
     web_catalog.attach_studio_refs(contract, picked)
@@ -394,19 +394,33 @@ def q_jav_releases(contract, args):
             "metadata_unread": len(_release_unread(shown)), **_current_job(contract)}
 
 
-def _release_listing(contract, connection, args):
-    """新作全集（已排序）与按筛选条件留下的那些；列表与「读取资料」共用，读的是同一批。"""
+def _release_listing(contract, args):
+    """新作全集（已排序）与按筛选条件留下的那些；列表与「读取资料」共用，读的是同一批。
+
+    筛选、排序与分面只取决于参数、账本版本和来源输入；按这些输入的版本缓存，翻页与
+    切筛选不再把全部新作重算一遍。
+    """
     sort = args.get("sort") if args.get("sort") in RELEASE_SORTS else "release_date"
     descending = args.get("direction") != "asc"
+    column = bool(args.get('column'))
+    seed = str(args.get("seed") or "")
     filters = column_filters(args.get('column_filters'), {'people', 'studio', 'tags'},
                              {key: kind for key, (kind, _) in RELEASE_RANGE_COLUMNS.items()})
-    matches = _release_matcher({facet: str(args.get(facet) or "").strip() for facet in RELEASE_FACETS},
-                               str(args.get("q") or "").strip().casefold(), filters,
-                               _code_filter_key(str(args.get("code") or "")[:80]))
-    rows = _release_rows(contract, connection, taste="taste" in filters or (sort == "taste" and not args.get('column')))
-    if not args.get('column'):
-        rows = _release_order(rows, sort, descending, str(args.get("seed") or ""))
-    return rows, [row for row in rows if matches(row)], matches, sort, descending
+    chosen = {facet: str(args.get(facet) or "").strip() for facet in RELEASE_FACETS}
+    query = str(args.get("q") or "").strip().casefold()
+    code = _code_filter_key(str(args.get("code") or "")[:80])
+    matches = _release_matcher(chosen, query, filters, code)
+
+    def compute():
+        rows = _release_rows(contract, taste="taste" in filters or (sort == "taste" and not column))
+        if not column:
+            rows = _release_order(rows, sort, descending, seed)
+        return rows, [row for row in rows if matches(row)], matches, sort, descending
+
+    return contract.cached_until_changed(
+        repr(("jav-release-listing", sort, descending, column, seed if sort == "random" else "",
+              chosen, query, code, filters)), compute, *_ranking_inputs(contract, "external"),
+        tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=False)
 
 
 def _release_unread(shown):
@@ -432,32 +446,38 @@ def w_jav_release_metadata(contract, body):
     if action == "cancel":
         job = metadata.cancel(body.get("job_id") or None)
         return _job_response(job) if job else {"metadata_job": None}
-    with contract.read_connection() as connection, entities.memoized_resolution():
-        _rows, shown, _matches, _sort, _descending = _release_listing(contract, connection, body)
+    _rows, shown, _matches, _sort, _descending = _release_listing(contract, body)
     unread = _release_unread(shown)
     job = metadata.ensure(unread, refresh=True) if unread else metadata.current()
     return _job_response(job) if job else {"metadata_job": None}
 
 
-def _release_rows(contract, connection, *, taste):
+def _release_rows(contract, *, taste):
     """新作候选：「发现」那批去重，出演换成解析后的规范名、厂牌换成规范名；按口味筛选或排序时计算口味分。"""
-    unique = {}
-    for row in _external(connection, contract, new_releases=True):
-        unique.setdefault(web_catalog.normalise_code_key(row["code"]) or row["id"], row)
-    rows = list(unique.values())
-    if taste:
-        strengths, names, evidence = preference_profile(connection, contract.taste_history_store)
-        for row in rows:
-            row["taste_score"], row["reasons"] = preference_score(row, strengths, names, evidence)
-    refs = web_feeds._discovery_performers(connection, contract, rows)
-    studios = {name: web_feeds._studio_name(connection, name) for name in {row["studio"] for row in rows if row["studio"]}}
-    for row in rows:
-        row.pop("_source_actors", None)
-        row.pop("entities", None)
-        row["performer_refs"] = refs[int(row["id"])]
-        row["performers"] = "、".join(ref["name"] for ref in row["performer_refs"])
-        row["studio"] = studios.get(row["studio"], row["studio"])
-    return rows
+    def compute():
+        with contract.read_connection() as read_conn, entities.memoized_resolution():
+            unique = {}
+            for row in _external(read_conn, contract, new_releases=True):
+                unique.setdefault(web_catalog.normalise_code_key(row["code"]) or row["id"], row)
+            rows = list(unique.values())
+            if taste:
+                strengths, names, evidence = preference_profile(read_conn, contract.taste_history_store)
+                for row in rows:
+                    row["taste_score"], row["reasons"] = preference_score(row, strengths, names, evidence)
+            refs = web_feeds._discovery_performers(read_conn, contract, rows)
+            studios = {name: web_feeds._studio_name(read_conn, name)
+                       for name in {row["studio"] for row in rows if row["studio"]}}
+            for row in rows:
+                row.pop("_source_actors", None)
+                row.pop("entities", None)
+                row["performer_refs"] = refs[int(row["id"])]
+                row["performers"] = "、".join(ref["name"] for ref in row["performer_refs"])
+                row["studio"] = studios.get(row["studio"], row["studio"])
+            return rows
+
+    return contract.cached_until_changed(
+        repr(("jav-releases", bool(taste))), compute, *_ranking_inputs(contract, "external"),
+        tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=False)
 
 
 def _code_filter_key(value):

@@ -1,6 +1,8 @@
 /** 常驻媒体、面板与原生宿主适配层；内容由同一棵路由树画。 */
-import { configureBatchDock, configureGlowPicker, configureImmerse, configureManageHeader,
-  configureSettingsPanel, configureSidebar, configureStage } from '../react/entry';
+import { configureBatchDock } from '../react/batch-dock/batch-dock-island';
+import { configureGlowPicker } from '../react/glow-picker/glow-picker-island';
+import { configureManageHeader } from '../react/manage-header/manage-header-island';
+import { configureSidebar } from '../react/sidebar/sidebar-island';
 import { prefetchManagedRoute } from '../react/router/managed-routes';
 import { warmRouteChunks } from '../react/router/route-chunk';
 import { mountToaster, showToast as emitToast, unmountToaster } from '../react/toaster';
@@ -61,6 +63,7 @@ let stage: Promise<Bundle.StageApi> | null = null;
 let stageReady: Bundle.StageApi | null = null;
 export function loadStage(host: Bundle.StageHost): Promise<Bundle.StageApi> {
   stage ??= (async () => {
+    const { configureStage } = await import('../react/stage/stage');
     const api = configureStage(host), container = document.createElement('div');
     container.dataset.stageHost = '';
     await openApplicationResident('stage', container, node => { document.body.append(node); return node });
@@ -73,6 +76,7 @@ let immerse: Promise<Bundle.ImmerseApi> | null = null;
 let immerseReady: Bundle.ImmerseApi | null = null;
 export function loadImmerse(host: Bundle.ImmerseHost): Promise<Bundle.ImmerseApi> {
   immerse ??= (async () => {
+    const { configureImmerse } = await import('../react/immerse/immerse-island');
     const api = configureImmerse(host), container = document.createElement('div');
     container.dataset.immerseHost = '';
     await openApplicationResident('immerse', container, node => { document.body.append(node); return node });
@@ -85,6 +89,7 @@ let settings: Promise<Bundle.SettingsPanelApi> | null = null;
 let settingsReady: Bundle.SettingsPanelApi | null = null;
 export function loadSettingsPanel(host: Bundle.SettingsPanelHost): Promise<Bundle.SettingsPanelApi> {
   settings ??= (async () => {
+    const { configureSettingsPanel } = await import('../react/settings-panel/settings-panel');
     const api = configureSettingsPanel(host), container = document.createElement('div');
     container.dataset.settingsHost = '';
     await openApplicationResident('settings-panel', container, node => { document.body.append(node); return node });

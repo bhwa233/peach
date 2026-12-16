@@ -38,6 +38,7 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
+        minify: { codegen: true },
         codeSplitting: false,
         assetFileNames: 'peach-pages.[ext]',
       },

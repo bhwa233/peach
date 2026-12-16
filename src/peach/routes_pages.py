@@ -194,6 +194,41 @@ def _ledger_migrating(request: Request) -> bool:
     return bool(migration is not None and migration.running)
 
 
+def _asset_version(path: Path) -> str:
+    try:
+        stat = path.stat()
+    except OSError:
+        return ""
+    return f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+
+
+def _stylesheet_version(web: Path) -> str:
+    parts = css_parts(web)
+    if not parts:
+        return ""
+    stamp = "|".join(
+        f"{path.name}:{stat.st_mtime_ns:x}:{stat.st_size:x}"
+        for path, stat in ((path, path.stat()) for path in parts)
+    )
+    return hashlib.sha256(stamp.encode()).hexdigest()[:16]
+
+
+def _versioned_asset_html(html: str, web: Path) -> str:
+    """给主页面引用的固定名资产补上版本查询串，让页面重开时这些大文件直接命中强缓存。"""
+    versions = {
+        "/dist/peach-app.js": _asset_version(web / "dist" / "peach-app.js"),
+        "/dist/peach-app.css": _asset_version(web / "dist" / "peach-app.css"),
+        "/app.css": _stylesheet_version(web),
+        "/board.css": _asset_version(web / "board.css"),
+    }
+    versions = {url: version for url, version in versions.items() if version}
+    if not versions:
+        return html
+    pattern = re.compile(r'(?P<attr>href|src)="(?P<url>/dist/peach-app\.(?:js|css)|/app\.css|/board\.css)"')
+    return pattern.sub(lambda match: f'{match["attr"]}="{match["url"]}?v={versions.get(match["url"], "")}"'
+                       if match["url"] in versions else match[0], html)
+
+
 def asset_response(request: Request, path: Path, media: str, *, immutable: bool = False) -> Response:
     """页面资产与图标用 ETag 复验，`/board.css`、`/dist/`、图标共用。
 
@@ -229,7 +264,9 @@ def asset_response(request: Request, path: Path, media: str, *, immutable: bool 
     if media.startswith(_COMPRESSIBLE_MEDIA):
         response.headers["Vary"] = "Accept-Encoding"
     response.headers["ETag"] = etag
-    response.headers["Cache-Control"] = "private, max-age=31536000, immutable" if immutable else "no-cache"
+    versioned = (request.query_params.get("v") or "") == f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+    response.headers["Cache-Control"] = (
+        "private, max-age=31536000, immutable" if immutable or versioned else "no-cache")
     return response
 
 
@@ -268,7 +305,7 @@ def _gzipped(path: Path, stat: os.stat_result) -> bytes:
         if hit and hit[:2] == (stat.st_mtime_ns, stat.st_size):
             _GZIPPED.move_to_end(key)
             return hit[2]
-    body = gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
+    body = gzip.compress(path.read_bytes(), compresslevel=5, mtime=0)
     with _GZIP_LOCK:
         _GZIPPED[key] = (stat.st_mtime_ns, stat.st_size, body)
         _GZIPPED.move_to_end(key)
@@ -312,7 +349,9 @@ def stylesheet_response(request: Request, web: Path) -> Response:
         response = Response(b"".join(path.read_bytes() for path in parts),
                             media_type="text/css; charset=utf-8")
     response.headers["ETag"] = etag
-    response.headers["Cache-Control"] = "no-cache"
+    versioned = (request.query_params.get("v") or "") == hashlib.sha256(stamp.encode()).hexdigest()[:16]
+    response.headers["Cache-Control"] = (
+        "private, max-age=31536000, immutable" if versioned else "no-cache")
     return response
 
 
@@ -338,6 +377,7 @@ def index(request: Request, args: dict[str, str] = Depends(require_page_auth)):
     editor = "edit" in request.query_params and _copy_editor_available() and loopback_client(request)
     from .client_updates import runtime_identity
     html = settings.page_path.read_text(encoding="utf-8")
+    html = _versioned_asset_html(html, settings.page_path.parent)
     from .web_tutorial import q_tutorial_progress
     try:
         # 启动迁移期间不读账本：页面壳照给，教程入口按未完成显示。

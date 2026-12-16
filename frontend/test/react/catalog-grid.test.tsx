@@ -14,7 +14,7 @@ import {
 } from '../../src/react/catalog-grid/catalog-grid';
 import type { MediaCardActions, MediaCardHelpers, MediaCardLayout, MediaItem } from '../../src/react/catalog-grid/types';
 
-import { buttonNamed, click, fetchMock, mount, sentBody, settle } from './render';
+import { buttonNamed, click, fetchMock, mount, mountRoot, sentBody, settle } from './render';
 import { missingArtwork } from '../../src/react/components/artwork-gap';
 import { queryClient } from '../../src/react/query';
 import { peachHistory } from '../../src/history';
@@ -188,6 +188,30 @@ describe('续页', () => {
     expect(server.offsets().filter((offset) => offset === '6')).toHaveLength(1);
     server.release();
     await settle();
+    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
+  });
+
+  it('切回目录先画缓存；被结果版本失效的那一份在挂载后重取', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const server = catalogServer();
+    const filters = { sort: 'seed', q: '回切先出缓存' };
+    const view = () => <QueryClientProvider client={queryClient}><CatalogGridPage {...props(filters)} /></QueryClientProvider>;
+    const reads = () => server.offsets().filter((offset) => offset === '0').length;
+    const first = await mountRoot(view());
+    await until(() => cards(first.host) === 3, '第一页');
+    expect(reads()).toBe(1);
+    await first.unmount();
+    const second = await mountRoot(view());
+    expect(cards(second.host), '未失效的缓存直接画出').toBe(3);
+    await settle();
+    expect(reads(), '未失效的缓存回切不重取').toBe(1);
+    await second.unmount();
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ['catalog-grid'] }, { cancelRefetch: false }) });
+    const third = await mountRoot(view());
+    expect(cards(third.host), '失效后仍先画旧缓存').toBe(3);
+    await until(() => reads() === 2, '失效的缓存在挂载后重取');
+    await settle();
+    expect(reads()).toBe(2);
     queryClient.removeQueries({ queryKey: ['catalog-grid'] });
   });
 

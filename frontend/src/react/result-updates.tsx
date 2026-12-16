@@ -16,7 +16,7 @@ import { t } from '../i18n';
 import { appSettingsStore } from '../appearance/settings';
 import { browserNoticePermission, deliverBrowserNotices, type BrowserNotice } from './browser-notifications';
 
-const CATALOG = ['catalog-grid', 'catalog-folders', 'item', 'item-related', 'item-queue',
+const CATALOG = ['catalog-grid', 'catalog-summary', 'catalog-folders', 'facets', 'tops', 'item', 'item-related', 'item-queue',
   'entity', 'entity-items', 'entity-photos', 'entity-route', 'index', 'stats',
   'quality-goals', 'duplicates', 'orphan-records', 'trash-summary', 'junk-summary', 'immerse-list'];
 const FOLLOW = ['follow-feed', 'follow-item', 'follow-manage', 'follow', 'entity', 'index'];

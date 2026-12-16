@@ -66,7 +66,7 @@ Application（bootstrap.tsx → application.tsx）
 - **已开着的面用补丁，不重挂**。壳手里的状态变了（选择模式、换筛选、换版式），用 `updateManagedRoute(container, patch)` 合进当前 props：代次不变，页面里打了一半的字和滚动位置都留着。还没画上时这是空操作。`managedTaken(el)` 回答容器是否已归路由树（画着或在取），`managedEntry(el)` 只认已画上的那一面。
 - **页内状态以地址栏为准**。索引页、资料页、关注页与目录页在页内改筛选、排序、页签时，经 `ShellActions` 交给壳，由 `shellNavigate` 写地址并认领。不认领就会派发成一次重开，每敲一个字页面重挂一次。壳要整页重开当前页时把 `@peach/shell` 的 `pageOpens` 加一，不写地址。
 - **effect 里写地址排进微任务**，并带存活守卫：路由根同步提交，提交阶段里同步写地址会触发 `flushSync` 告警。
-- **离场由壳的公共点负责**，不逐页判断：`claimSurface` 收 `#stats` 与 `#index`，`showHomeSurfaces` 收 `#index`，`#grid` 只由 `clearCatalogGrid` 收，首页新作行由 `clearHomeFeed` 收；`releaseManagedRoute` 中止在途取数并撤掉宿主。还没画就收起时，容器里壳的骨架原样留着。
+- **离场由壳的公共点负责**，不逐页判断：`claimSurface` 收 `#stats` 与 `#index`，`showHomeSurfaces` 收 `#index`，`#grid` 只由 `clearCatalogGrid` 收；`releaseManagedRoute` 中止在途取数并撤掉宿主。还没画就收起时，容器里壳的骨架原样留着。
 - **常驻组件经命令式句柄说话**。`application-residents.ts` 的 `loadXxx(host)` 经 `openResidentSurface` 打开一次，画上之后才交出句柄；句柄写组件模块里的 store 再 `flushSync`，返回时已经画好。在路由树的提交阶段里调句柄画不出来，要排到微任务。
 - **错误只带走抛错的那一面**。每一面套一层错误边界 `SurfaceBoundary`，按代次挂 key；根上不套。页面抛错时 `failManagedRoute` 撤掉登记与宿主，壳下次打开就重开；常驻组件抛错时只卸组件、宿主留着，空到刷新为止。错误经根的 `onCaughtError` 上报，每次一条。
 - **低频页按路由拆包，不用 `React.lazy`**。路由表里用 `routeChunk(() => import(...))`（`react/router/route-chunk.ts`），首屏取数时并行装载，`page()` 只在 `preload()` 落地后调用；lazy 组件首次渲染总会多一帧空白（[ADR-0118](../adr/0118-main-bundle-route-chunks.md)）。
@@ -185,7 +185,7 @@ Application（bootstrap.tsx → application.tsx）
 
 ### 产物缓存
 
-`/dist/` 下固定文件名的入口与 `/app.css` 返回 `Cache-Control: no-cache` 和按修改时间加字节数算的 ETag，浏览器每次复验，没变时回 304。带哈希的 chunk 长期缓存。`index.html` 用 `no-store`，保证入口总能看到当前产物。
+`/dist/` 下固定文件名的入口与 `/app.css`、`/board.css` 仍带 ETag，主页面 `index()` 给这四处地址补上当前文件版本的 `?v=`：版本匹配时回 `private, max-age=31536000, immutable`，没有版本或版本过期回 `no-cache`。带哈希的 chunk 长期缓存。`index.html` 用 `no-store`，换版后新页面自然拿到新的版本串。图片同样按版本分两档：带 `?v=` 的私有长期不可变缓存，固定无版本地址用 10 分钟短缓存（厂牌标识为公开缓存）。入口脚本与样式在服务端 gzip，级别 5。
 
 ## 开发循环
 

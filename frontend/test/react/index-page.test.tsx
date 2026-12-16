@@ -12,7 +12,7 @@ import { registerNameWritings, setNameLanguage } from '../../src/core/entity-nam
 import { refitNativeImages } from '@peach/card-art';
 import { tagLabel } from '@peach/legacy/tags';
 
-import { indexKey, indexRoute, type IndexProps, type IndexRoute } from '../../src/react/index/index-data';
+import { indexKey, indexRoute, prefetchIndex, type IndexProps, type IndexRoute } from '../../src/react/index/index-data';
 import { IndexPage } from '../../src/react/index/index-page';
 import { onlineAuthorsKey, onlineTagsKey } from '../../src/react/follow/online-vocab';
 import { queryClient } from '../../src/react/query';
@@ -398,6 +398,27 @@ describe('过滤框', () => {
 });
 
 describe('标签', () => {
+  it('预取命中缓存不重复取数；失效的那一份先返回旧值，后台重取写回', async () => {
+    const key = indexKey('performers', '');
+    seed(key, [person('旧人')]);
+    const route: IndexRoute = { kind: 'performers', q: '', scope: 'local', view: 'alphabet', category: 'all' };
+    const waiting = pending<{ ok: boolean; status: number; json(): Promise<unknown> }>();
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.startsWith('/api/index')) return waiting.answer;
+      return { ok: true, status: 200, json: async () => ({ items: [], has_more: false }) };
+    });
+    vi.stubGlobal('fetch', fetcher);
+    await prefetchIndex(route, new AbortController().signal);
+    expect(fetcher).not.toHaveBeenCalled();
+    await queryClient.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+    await expect(prefetchIndex(route, new AbortController().signal)).resolves.toBeUndefined();
+    expect(queryClient.getQueryData<{ pages: Array<{ items: unknown[] }> }>(key)?.pages[0]?.items).toEqual([person('旧人')]);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    await waiting.release({ ok: true, status: 200, json: async () => ({ items: [person('新人')], has_more: false }) });
+    await vi.waitFor(() => expect(queryClient.getQueryData<{ pages: Array<{ items: unknown[] }> }>(key)?.pages[0]?.items)
+      .toEqual([person('新人')]));
+  });
+
   it('在线标签浏览页可直接添加标签规则，本地标签不显示该入口', async () => {
     seed(indexKey('tags', '', 'all'), [tag('眼镜')]);
     seed(onlineTagsKey('', 'all'), [tag('glasses', 'general')]);

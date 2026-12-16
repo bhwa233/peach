@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import threading
@@ -201,7 +202,13 @@ class PageAssetDeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.css_parts[1].write_text(".card{display:grid}\n", encoding="utf-8")
         (root / "board.css").write_text(".ptoggle{width:42px}\n", encoding="utf-8")
         page = root / "index.html"
-        page.write_text("<!doctype html><title>Peach test</title>", encoding="utf-8")
+        page.write_text(
+            '<!doctype html><title>Peach test</title>'
+            '<link rel="stylesheet" href="/dist/peach-app.css">'
+            '<link rel="stylesheet" href="/app.css">'
+            '<link rel="stylesheet" href="/board.css">'
+            '<script type="module" src="/dist/peach-app.js"></script>',
+            encoding="utf-8")
         (root / "dist" / "peach-app.css").write_text(
             ".peach-react{display:block}\n" + "/* filler */\n" * 200, encoding="utf-8")
         (root / "dist" / "peach-pages.js").write_text("export const ok=1;", encoding="utf-8")
@@ -273,6 +280,18 @@ class PageAssetDeliveryTests(unittest.IsolatedAsyncioTestCase):
         """资产 URL 全部由 index.html 给出，它自己被缓存住就没人看得到新资产。"""
         response = await self.client.get("/")
         self.assertEqual(response.headers["cache-control"], "no-store")
+
+    async def test_the_page_versions_fixed_assets_for_long_term_caching(self):
+        page = await self.client.get("/")
+        for url in ("/dist/peach-app.js", "/dist/peach-app.css", "/app.css", "/board.css"):
+            match = re.search(re.escape(url) + r'\?v=([^"]+)', page.text)
+            self.assertIsNotNone(match, url)
+            versioned = await self.client.get(f"{url}?v={match[1]}")
+            self.assertEqual(versioned.status_code, 200, url)
+            self.assertEqual(versioned.headers["cache-control"],
+                             "private, max-age=31536000, immutable", url)
+            stale = await self.client.get(f"{url}?v=stale")
+            self.assertEqual(stale.headers["cache-control"], "no-cache", url)
 
     async def test_the_real_app_compresses_its_scripts_and_styles(self):
         for path in ("/dist/peach-app.js", "/dist/peach-app.css", "/app.css"):
@@ -767,6 +786,52 @@ class CoverIndexTests(unittest.TestCase):
         mismatched.unlink()
         self._bump_dir(settled + 1_000_000)
         self.assertFalse((self.contract.cover_frame("ABC-001") or {}).get("front"))
+
+
+class SnapshotIndexTests(unittest.TestCase):
+    """接触印相存在性走目录索引：整屏列表一次扫描，不再逐行触发磁盘 stat。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.snapshots = self.root / "snapshots"
+        self.snapshots.mkdir()
+        self.contract = WebContract(self.root / "ledger.db", snapshot_root=self.snapshots)
+
+    def test_nested_snapshots_share_one_index_scan_until_cache_bust(self):
+        paths = []
+        for index in range(24):
+            folder = self.snapshots / "local" / f"{index:02x}"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / f"{index}.jpg"
+            path.write_bytes(b"sheet")
+            paths.append(str(path))
+        missing = str(self.snapshots / "local" / "ff" / "missing.jpg")
+        scans = []
+        original = self.contract._scan_snapshot_root
+
+        def counted():
+            scans.append(1)
+            return original()
+
+        with patch.object(self.contract, "_scan_snapshot_root", side_effect=counted):
+            self.assertTrue(all(self.contract.has_snapshot(path) for path in paths))
+            self.assertFalse(self.contract.has_snapshot(missing))
+            self.assertTrue(self.contract.has_snapshot(paths[-1]))
+            self.assertEqual(scans, [1])
+            added = self.snapshots / "local" / "aa" / "new.jpg"
+            added.parent.mkdir(parents=True, exist_ok=True)
+            added.write_bytes(b"sheet")
+            self.contract.cache_bust()
+            self.assertTrue(self.contract.has_snapshot(str(added)))
+            self.assertEqual(scans, [1, 1])
+
+    def test_a_snapshot_outside_the_configured_root_still_checks_the_file(self):
+        outside = self.root / "elsewhere.jpg"
+        outside.write_bytes(b"sheet")
+        self.assertTrue(self.contract.has_snapshot(str(outside)))
+        self.assertFalse(self.contract.has_snapshot(str(self.root / "missing.jpg")))
 
 
 if __name__ == "__main__":

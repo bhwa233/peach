@@ -24,10 +24,9 @@ import { cardRatio, MediaCard, type MediaCardVariant } from '../components/media
 import { MIX_FLIP_FACES, MixCard } from '../components/mix-card';
 import {
   arrangeTiles, catalogCardProps, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages, mixHasPicture,
-  replaceCatalogItem, type GridPage, type Tile,
+  replaceCatalogItem, videoWallChunk, type GridPage, type Tile,
 } from './catalog-grid';
 import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem } from './types';
-import { VideoWall } from '../video-wall/video-wall';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
 import { wallEmpty } from '../video-wall/wall-empty';
 import { EmptyStateView } from '../components/empty-state';
@@ -139,8 +138,8 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     initialPageParam: 0,
     getNextPageParam: query.getNextPageParam,
     initialData,
-    staleTime: entity || props.restoreNavigation ? Infinity : 0,
-    refetchOnMount: entity && retained ? 'always' : false,
+    staleTime: Infinity,
+    refetchOnMount: entity && retained ? 'always' : query => query.state.isInvalidated,
     subscribed: !covered,
   });
   usePlaybackProgress();
@@ -150,6 +149,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     queryKey: ['catalog-summary', summaryParams, props.revision || 0],
     queryFn: ({ signal }) => catalogSummary(summaryParams, signal),
     enabled: progressive && !!result.data,
+    staleTime: Infinity,
   });
 
   /* 一次取数落定就告诉壳一次，成功、为空、失败都算：壳里 `await` 这次重读的调用方据此放行。 */
@@ -218,18 +218,21 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     { selecting: props.selectMode, cacheGeometry: true,
       items: ':scope > [data-media-grid] > [data-media-card][data-id]', start: '[data-media-grid]' });
   const content = () => {
-    if (wallAvailable && props.wall) return <VideoWall
-      key={finiteWall ? 'finite' : 'explore'}
-      sessionKey={entity ? `entity:${props.entityKey || ''}` : `catalog:${catalogParams(props.filters || {}, !!props.excludeVertical)}`}
-      items={wallPool} finite={finiteWall} hasMore={!!result.hasNextPage} busy={result.isFetchingNextPage}
-      loading={result.isPending || (!result.data && result.isFetching)}
-      error={!result.data && !result.isPending ? requestErrorMessage(result.error) : ''}
-      retry={() => void result.refetch()}
-      empty={result.data && !wallPool.length ? wallEmpty({
-        libraryEmpty: !!result.data.pages[0]?.libraryEmpty, matches: total, hasMore: !!result.hasNextPage,
-        catalogEmpty: props.empty?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty }) ?? undefined,
-      }) : null}
-      loadMore={loadNext} actions={actions} helpers={helpers} javImage={layout.javImage} />;
+    if (wallAvailable && props.wall) {
+      const { VideoWall } = videoWallChunk.get();
+      return <VideoWall
+        key={finiteWall ? 'finite' : 'explore'}
+        sessionKey={entity ? `entity:${props.entityKey || ''}` : `catalog:${catalogParams(props.filters || {}, !!props.excludeVertical)}`}
+        items={wallPool} finite={finiteWall} hasMore={!!result.hasNextPage} busy={result.isFetchingNextPage}
+        loading={result.isPending || (!result.data && result.isFetching)}
+        error={!result.data && !result.isPending ? requestErrorMessage(result.error) : ''}
+        retry={() => void result.refetch()}
+        empty={result.data && !wallPool.length ? wallEmpty({
+          libraryEmpty: !!result.data.pages[0]?.libraryEmpty, matches: total, hasMore: !!result.hasNextPage,
+          catalogEmpty: props.empty?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty }) ?? undefined,
+        }) : null}
+        loadMore={loadNext} actions={actions} helpers={helpers} javImage={layout.javImage} />;
+    }
     if (result.isPending) return null;
     if (!result.data) {
       return <RetryNote message={requestErrorMessage(result.error)} onRetry={() => void result.refetch()} />;

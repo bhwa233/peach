@@ -3721,7 +3721,7 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"clear-jpeg")
         self.assertEqual(response.headers["cache-control"],
-                         "private, no-cache")
+                         "private, max-age=600")
         cover.fail = True
         fallback = await self.client.get(
             "/follow-cover?id=7&t=secret", follow_redirects=False)
@@ -4339,6 +4339,7 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cached_visual_assets_and_thumbnail(self):
         headers = {"X-Token": "secret"}
+        (self.cover_root / "ABC-001.jpg").write_bytes(b"cover")
         poster = await self.client.get("/poster?id=1&c=4", headers=headers)
         avatar = await self.client.get("/avatar?id=1", headers=headers)
         logo = await self.client.get("/logo?studio=Studio_A", headers=headers)
@@ -4346,9 +4347,15 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((poster.content, avatar.content, logo.content, thumb.content),
                          (b"poster", b"avatar", b"logo", b"snapshot"))
         self.assertEqual(logo.headers["content-type"], "image/png")
-        self.assertEqual(logo.headers["cache-control"], "public, no-cache")
+        self.assertEqual(logo.headers["cache-control"], "public, max-age=600")
         self.assertEqual(poster.headers["cache-control"],
-                         "private, no-cache")
+                         "private, max-age=600")
+        versioned_logo = await self.client.get("/logo?studio=Studio_A&v=1", headers=headers)
+        self.assertEqual(versioned_logo.headers["cache-control"],
+                         "public, max-age=31536000, immutable")
+        versioned_cover = await self.client.get("/cover?code=ABC-001&v=1", headers=headers)
+        self.assertEqual(versioned_cover.headers["cache-control"],
+                         "private, max-age=31536000, immutable")
         fresh = await self.client.get("/poster?id=1&c=4", headers={
             **headers, "If-None-Match": poster.headers["etag"],
         })
@@ -4358,6 +4365,18 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
             "If-None-Match": poster.headers["etag"],
         })
         self.assertEqual(denied.status_code, 401)
+
+    async def test_poster_path_lookup_is_cached_between_repeated_requests(self):
+        headers = {"X-Token": "secret"}
+        state = self.app.state
+        if hasattr(state, "_poster_path_cache"):
+            del state._poster_path_cache
+        with patch.object(state.preview_service, "poster", wraps=state.preview_service.poster) as poster:
+            first = await self.client.get("/poster?id=1&c=4", headers=headers)
+            second = await self.client.get("/poster?id=1&c=4", headers=headers)
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(first.content, b"poster")
+        self.assertEqual(poster.call_count, 1)
 
     async def test_missing_poster_reports_which_step_failed(self):
         """卡片按 `reason_code` 写缺图原因：没有接触印相时说的是缺印相，不是笼统的不可用。"""

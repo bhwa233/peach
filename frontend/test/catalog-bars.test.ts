@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import {
-  dropBars, facetsKey, fetchBars, fetchTopsPage, loadTops, topsKey, topsPageKey,
+  dropBars, facetsKey, fetchBars, fetchTopsPage, loadTops, onBarsRefreshed, topsKey, topsPageKey,
 } from '../src/catalog-bars';
 import { queryClient } from '../src/query';
 
@@ -119,4 +119,23 @@ it('续页复用，dropBars 之后重取，状态页空页照样退回全库口�
   dropBars();
   expect(await fetchTopsPage('n=60&page=2&state=flagged')).toEqual(FULL);
   expect(net.fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('缓存被失效时先返回旧值，后台取回新值后再通知重画', async () => {
+  serve(answer(FULL));
+  await fetchBars('', 'n=60&seed=s');
+  await queryClient.invalidateQueries({ queryKey: ['facets'] }, { cancelRefetch: false });
+  await queryClient.invalidateQueries({ queryKey: ['tops'] }, { cancelRefetch: false });
+  const refreshed = vi.fn();
+  onBarsRefreshed(refreshed);
+  const updated = { performers: [{ k: '新人' }], studios: [] };
+  const net = serve(answer(updated), true);
+  const [facets, tops] = await fetchBars('', 'n=60&seed=s');
+  expect([facets, tops]).toEqual([FACETS, FULL]);
+  await vi.waitFor(() => expect(net.fetcher).toHaveBeenCalledTimes(2));
+  expect(net.urls().sort()).toEqual(['/api/facets', '/api/tops?n=60&seed=s']);
+  expect(refreshed).not.toHaveBeenCalled();
+  net.release();
+  await vi.waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+  expect(queryClient.getQueryData(topsKey('n=60&seed=s', ''))).toEqual(updated);
 });

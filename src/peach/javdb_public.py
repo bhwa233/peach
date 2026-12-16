@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from functools import lru_cache
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -54,6 +55,11 @@ _UNAVAILABLE = "errors.javdbPublic.unavailable"
 _JS_IDENTIFIER = r'[A-Za-z_$][A-Za-z0-9_$]*'
 _CACHE_ROOT = ContextVar('jav_public_cache_root', default=None)
 _CACHE_READS = ContextVar('jav_public_cache_reads', default=None)
+
+
+@lru_cache(maxsize=64)
+def _resolved_root(root) -> str:
+    return str(root.resolve())
 
 
 def public_signature_parts(script: str) -> tuple[str, str] | None:
@@ -473,7 +479,7 @@ class PublicAPI:
     def _cache_key(self, key):
         root = self._store().root
         key = identity_cache_key(key)
-        return f'{root.resolve()}\0{key}' if root is not None else key
+        return f'{_resolved_root(root)}\0{key}' if root is not None else key
 
     def _memory(self, cache_key, *, image, refresh):
         """持有缓存锁时读取内存命中或失败冷却，返回内容及实际来源状态。"""

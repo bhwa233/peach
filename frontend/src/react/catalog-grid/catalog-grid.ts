@@ -15,7 +15,11 @@ import { readColumnFilters } from '../../column-filters';
 import { javImageKind } from '../../jav-artwork';
 import type { CatalogGridProps, MediaItem, MediaPage } from './types';
 import { queryClient } from '../query';
+import { routeChunk } from '../router/route-chunk';
 import { getCatalogListPosition } from './catalog-list-position';
+
+/** 独立播放墙按需装载：它的相机、投影与打包模块不参与首屏解析。 */
+export const videoWallChunk = routeChunk(() => import('../video-wall/video-wall'));
 
 /** Mix 卡插在每一页的这一位，也就是第 8 张。 */
 export const MIX_SLOT = 7;
@@ -136,6 +140,7 @@ export function catalogQuery(props: CatalogGridProps) {
  *  与 `GridBody` 的初值一致。列表视图与资料页各有自己的取数。 */
 export async function prefetchCatalogGrid(props: CatalogGridProps, view: string, signal: AbortSignal): Promise<void> {
   if (props.mode === 'items' || props.mode === 'entity' || (view === 'list' && !props.wall)) return;
+  if (props.wall) await videoWallChunk.preload();
   const scope = catalogListScope(props);
   const query = catalogQuery(catalogCardProps(props, getCatalogListPosition(scope).filters.column_filters));
   if (queryClient.getQueryData(query.queryKey) !== undefined) return;

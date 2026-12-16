@@ -9,7 +9,7 @@ import { censorOn, preferencesState, refreshAll, replaceCatalogAddress, sidebarF
 import { $, STATE_ROUTES, api, isCatalogPath, leadingGraphemes } from '../core';
 import { barsContext, detailReturnBarsContext, notifyShell, pageOpens, selectMode, selected, state, writeShell } from './../shell/index';
 import { receiptsState } from './receipts.js';
-import { fetchBars, fetchTopsPage } from './../catalog-bars';
+import { fetchBars, fetchTopsPage, onBarsRefreshed } from './../catalog-bars';
 import { confirmModal, dissolveValue, fitSkeleton, wireHorizontalScroller } from '../ui-kit';
 import { navigationState, paintSidebar, syncNavigation } from './navigation.js';
 import { disposeStage, mediaState, openEditions, openItem, openMix, openParts } from './media.js';
@@ -42,8 +42,11 @@ import { confirmBody } from '../react/components/bulk-action';
 export const catalogState = { barsRequestSeq: undefined, barsPendingSeq: undefined, barsRendered: undefined, catalogFilterProps: undefined, catalogFilterMounting: undefined, lastCount: undefined, catalogTagRows: undefined, catalogTopsPages: undefined, initialParams: undefined, resolveSort: undefined, initialCatalogUrl: undefined, initialParam: undefined, HOME_QUERY_KEYS: undefined, searchValueSnapshot: undefined, cancelSearchDissolve: undefined, rememberSearchValue: undefined, clearSearchField: undefined, mixRelatedCache: undefined, reduceMotion: undefined, tagList: undefined, tagPressed: undefined, withTagToggled: undefined, gridHelpers: undefined, gridActions: undefined, topsQueryParams: undefined, facetCountsSeq: undefined, VIEW_PILLS: undefined, catalogViews: undefined, TAGS_FIRST: undefined, catalogOnScreen: undefined, COMBO_LABELS: undefined, hideCatalogCombo: undefined, junkQueueHelpers: undefined, junkQueueActions: undefined };
 
 export function dropOfflineFromDefaultLoc(){
-  if(catalogState.initialParams.has('loc'))return;
-  state.loc=onlineDefaultLoc(state.loc);notifyShell();
+  if(catalogState.initialParams.has('loc'))return false;
+  const next=onlineDefaultLoc(state.loc);
+  if(next===state.loc)return false;
+  state.loc=next;notifyShell();
+  return true;
 }
 
 export function onlineDefaultLoc(loc) { return defaultLocations(loc,preferencesState.sourceOnline) }
@@ -399,6 +402,8 @@ export async function buildBars(){
   layoutState.sidebarCatalog={kind:'catalog',key:String(++layoutState.sidebarContentSeq),facets:sidebarFacets(facetData,context)};
   paintSidebar({content:layoutState.sidebarCatalog,filters:{...filterState},latest:null,columns:sidebarColumns(context,filterState)});
 }
+
+onBarsRefreshed(()=>{void buildBars().catch(error=>console.error('首页横条刷新失败',error))});
 
 export function paintCatalogCount(nextTotal,n){
   mediaState.total=nextTotal;

@@ -102,4 +102,7 @@ class RuntimeConsistencyTests(unittest.TestCase):
                 updated = client.get("/image", headers=headers)
                 self.assertEqual(updated.status_code, 200)
                 self.assertEqual(updated.content, b"replacement")
-                self.assertEqual(updated.headers["cache-control"], "private, no-cache")
+                self.assertEqual(updated.headers["cache-control"], "private, max-age=600")
+                versioned = client.get("/image?v=1")
+                self.assertEqual(versioned.headers["cache-control"],
+                                 "private, max-age=31536000, immutable")

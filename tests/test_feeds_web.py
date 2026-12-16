@@ -2399,6 +2399,22 @@ class JavDiscoveryTest(FeedWebFixture):
         self.assertEqual(order(sort="duration"), ["SSIS-950", "HMN-071"])
         self.assertEqual(order(sort="random", seed="a"), order(sort="random", seed="a"), "同一个种子翻页时顺序不变")
 
+    def test_release_listing_is_cached_until_ledger_changes(self):
+        from peach import web_jav_discovery
+        self._add()
+        self._check()
+        with patch.object(web_jav_discovery, "_release_rows", wraps=web_jav_discovery._release_rows) as rows:
+            first = web_jav_discovery.q_jav_releases(self.contract, {"size": "1", "page": "1"})
+            second = web_jav_discovery.q_jav_releases(self.contract, {"size": "1", "page": "2"})
+            self.assertEqual(rows.call_count, 1)
+            self.assertEqual(first["candidate_total"], second["candidate_total"])
+        with self.contract.database.write_transaction() as connection:
+            connection.execute("UPDATE feed_discovery SET title = '新标题'")
+        with patch.object(web_jav_discovery, "_release_rows", wraps=web_jav_discovery._release_rows) as rows:
+            changed = web_jav_discovery.q_jav_releases(self.contract, {"size": "1"})
+            self.assertEqual(rows.call_count, 1)
+            self.assertNotEqual(changed["items"][0]["title"], first["items"][0]["title"])
+
     def _discover(self, scope="external", rankings=None, metadata=None, args=None):
         from peach import web_jav_discovery
         # 口味与来源资料在这里是换掉的函数，不经它们的版本；每次从头算，不读上一次的打分缓存。

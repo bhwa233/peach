@@ -26,6 +26,13 @@ export const topsPageKey = (params: string, generation = revision) => ['tops', p
 export interface TopsData { performers: unknown[]; studios: unknown[]; [field: string]: unknown }
 export type FacetsData = Record<string, unknown>;
 
+let barsRefreshed: (() => void) | null = null;
+
+/** 注册静默刷新完成后的重画：后台重取不让调用方等，取回后再画一次。 */
+export function onBarsRefreshed(listener: () => void): void {
+  barsRefreshed = listener;
+}
+
 /* 状态页把顶部两排收窄到本页口径，为的是不列出「在这一页一个作品都没有」的人和厂牌。但集合窄到聚合
    结果为空时（「已标记」常年只有几条），收窄就把整排一并收走了：同一条筛选条上换一格，页面顶上凭空少两层，
    读起来是跳去了另一个页面而不是换了筛选。空了就退回全库口径。这一排点开的是实体页，本来就要离开当前
@@ -39,20 +46,31 @@ export async function loadTops(params: string | URLSearchParams): Promise<TopsDa
   return await api(`/api/tops?${wide}`) as TopsData;
 }
 
-/** 两份一起取，各自命中各自的缓存；壳等两份都到了再一次画完。 */
+/** 两份一起取，各自命中各自的缓存；缓存已失效时先把旧的一份秒出，后台再取新的一份。 */
 export function fetchBars(scope: string, topsParams: string): Promise<[FacetsData, TopsData]> {
-  return Promise.all([
-    queryClient.fetchQuery({
-      queryKey: facetsKey(scope),
-      queryFn: () => api(`/api/facets${scope ? `?${scope}` : ''}`) as Promise<FacetsData>,
-      staleTime: BARS_STALE_MS,
-    }),
-    queryClient.fetchQuery({
-      queryKey: topsKey(topsParams, scope),
-      queryFn: () => loadTops(topsParams),
-      staleTime: BARS_STALE_MS,
-    }),
-  ]);
+  const facets = facetsKey(scope);
+  const tops = topsKey(topsParams, scope);
+  const cachedFacets = queryClient.getQueryData<FacetsData>(facets);
+  const cachedTops = queryClient.getQueryData<TopsData>(tops);
+  const fetchFacets = () => queryClient.fetchQuery({
+    queryKey: facets,
+    queryFn: () => api(`/api/facets${scope ? `?${scope}` : ''}`) as Promise<FacetsData>,
+    staleTime: BARS_STALE_MS,
+  });
+  const fetchTops = () => queryClient.fetchQuery({
+    queryKey: tops,
+    queryFn: () => loadTops(topsParams),
+    staleTime: BARS_STALE_MS,
+  });
+  if (cachedFacets !== undefined && cachedTops !== undefined) {
+    const stale = queryClient.getQueryState(facets)?.isInvalidated
+      || queryClient.getQueryState(tops)?.isInvalidated;
+    if (stale) {
+      void Promise.all([fetchFacets(), fetchTops()]).then(() => barsRefreshed?.(), () => {});
+    }
+    return Promise.resolve([cachedFacets, cachedTops]);
+  }
+  return Promise.all([fetchFacets(), fetchTops()]);
 }
 
 /** 顶部一排的下一页。两排各记各的页号，翻到同一页时参数串相同，共用一次请求。 */

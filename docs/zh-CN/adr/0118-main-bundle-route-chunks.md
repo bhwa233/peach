@@ -7,6 +7,7 @@
 - 修订：[ADR-0022](0022-frontend-vite-preact-strangler.md)（「文件名固定不带哈希」：低频页面拆出带哈希的 chunk）
 - 修订：[ADR-0031](0031-frontend-react-boardui-tailwind.md)（「主界面模块不外置、不分割」：低频页面拆出带哈希的 chunk）
 - 修订：[ADR-0076](0076-evilcharts-recharts-charts.md)（「多出来的体积每个页面都要付」随低频页面拆包不再成立）
+- 被修订：[ADR-0193](0193-versioned-assets-and-route-chunked-heavy-pages.md)（索引页、资料页、关注页、详情舞台、设置面板、沉浸面与视频墙也按需拆包，不再留在入口）
 
 ## 背景
 

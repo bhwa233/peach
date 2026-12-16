@@ -26,17 +26,13 @@ import { catalogView } from '../catalog-grid/catalog-view';
 import { prefetchDataCleanup, prefetchDataCleanupTool } from '../data-cleanup/data-cleanup';
 import { CLEANUP_TOOLS, type CleanupToolPath } from '../../cleanup-tools';
 import { prefetchEntityPage, type EntityPageProps } from '../entity-page/entity-page';
-import { EntityPage } from '../entity-page/entity-page-view';
 import { prefetchDuplicates } from '../duplicates/duplicates';
 import { prefetchRepairs } from '../settings/repair-center-data';
 import { prefetchDiagnostics } from '../diagnostics/diagnostics';
 import { prefetchFollowFeed } from '../follow-feed/follow-feed';
-import { FollowFeedPage } from '../follow-feed/follow-feed-page';
 import { prefetchFollowManage } from '../follow-manage/follow-manage';
 import { GlowPickerSurface } from '../glow-picker/glow-picker-island';
-import { ImmerseSurface } from '../immerse/immerse-island';
 import { prefetchIndex } from '../index/index-data';
-import { IndexPage } from '../index/index-page';
 import { JunkQueuePage } from '../junk-queue/junk-queue-page';
 import { prefetchJav } from '../jav/jav';
 import { prefetchLibraryProcessing } from '../library-processing/library-processing';
@@ -49,9 +45,7 @@ import { prefetchReview } from '../review/review';
 import { prefetchScraping } from '../scraping/scraping';
 import { SearchPage } from '../search/search-page';
 import { prefetchConfiguration } from '../settings/configuration';
-import { SettingsPanelSurface } from '../settings-panel/settings-panel';
 import { SidebarSurface } from '../sidebar/sidebar-island';
-import { StageSurface } from '../stage/stage';
 import { prefetchStats } from '../stats/stats';
 import { DEFAULT_WINDOW, prefetchTaste } from '../taste/taste';
 import { CatalogMatch } from './pages/catalog';
@@ -111,6 +105,12 @@ const activityPage = routeChunk(() => import('../activity/activity-page'));
 const followManagePage = routeChunk(() => import('../follow-manage/follow-manage-page'));
 const playlistsPage = routeChunk(() => import('../playlists/playlists-page'));
 const repairCenterPage = routeChunk(() => import('../settings/repair-center'));
+const settingsPanelChunk = routeChunk(() => import('../settings-panel/settings-panel'));
+const stageChunk = routeChunk(() => import('../stage/stage'));
+const immerseChunk = routeChunk(() => import('../immerse/immerse-island'));
+const entityPageChunk = routeChunk(() => import('../entity-page/entity-page-view'));
+const followFeedPageChunk = routeChunk(() => import('../follow-feed/follow-feed-page'));
+const indexPageChunk = routeChunk(() => import('../index/index-page'));
 
 /* 数据管理页读数卡的去处里，只有重复文件不按管理区身份找：它报的是数据管理的身份。 */
 function openCleanupSection(section: DataCleanupSection, actions: ShellActions, go: (path: string) => void) {
@@ -302,8 +302,11 @@ export const BROWSE_ROUTES: BrowseRouteTable = {
   },
   '/follow': {
     element: <FollowMatch />,
-    prefetch: (open, signal) => prefetchFollowFeed(open, signal),
-    page: (open) => <FollowFeedPage {...open} />,
+    prefetch: (open, signal) => withPage(followFeedPageChunk, prefetchFollowFeed(open, signal)),
+    page: (open) => {
+      const { FollowFeedPage } = followFeedPageChunk.get();
+      return <FollowFeedPage {...open} />;
+    },
   },
 };
 const isBrowsePath = (path: string): path is BrowseRoutePath => Object.hasOwn(BROWSE_ROUTES, path);
@@ -312,13 +315,14 @@ const isBrowsePath = (path: string): path is BrowseRoutePath => Object.hasOwn(BR
    不重挂（后退前进到同一页的另一份 search 时领新的页面打开序号，元素按地址重开一次）。首屏只取第一页。 */
 const indexRoute: ManagedRoute<IndexOpenProps> = {
   element: <IndexMatch />,
-  prefetch: (open, signal) => prefetchIndex(open, signal),
-  page: (open, actions) => (
-    <IndexPage {...open} route={actions.routeIndex} savePreference={actions.savePeopleLayout}
+  prefetch: (open, signal) => withPage(indexPageChunk, prefetchIndex(open, signal)),
+  page: (open, actions) => {
+    const { IndexPage } = indexPageChunk.get();
+    return <IndexPage {...open} route={actions.routeIndex} savePreference={actions.savePeopleLayout}
       exitSelectMode={actions.exitSelectMode} enterSelectMode={actions.enterSelectMode} personAvatar={actions.personAvatar} authorAvatar={actions.authorAvatar}
       tagLabel={tagLabel} openEntity={actions.openEntity} showTags={actions.showIndexTags}
-      openFollowAuthor={actions.openFollowAuthor} openFollowTag={actions.openFollowTag} />
-  ),
+      openFollowAuthor={actions.openFollowAuthor} openFollowTag={actions.openFollowTag} />;
+  },
 };
 export const INDEX_ROUTES: IndexRouteTable = {
   '/performers': indexRoute, '/creators': indexRoute, '/studios': indexRoute, '/agencies': indexRoute, '/tags': indexRoute,
@@ -332,8 +336,11 @@ export const INDEX_ROUTES: IndexRouteTable = {
    遗留层拼的 HTML（头像、新作那一行、源文件键）都是壳的那一份，跟着打开走。 */
 const entityRoute: ManagedRoute<EntityPageProps> = {
   element: <EntityMatch />,
-  prefetch: (open) => prefetchEntityPage(open),
-  page: (open) => <EntityPage {...open} />,
+  prefetch: (open) => withPage(entityPageChunk, prefetchEntityPage(open)),
+  page: (open) => {
+    const { EntityPage } = entityPageChunk.get();
+    return <EntityPage {...open} />;
+  },
 };
 export const ENTITY_ROUTES: EntityRouteTable = {
   '/performers/*': entityRoute, '/studios/*': entityRoute, '/creators/*': entityRoute, '/series/*': entityRoute,
@@ -409,20 +416,29 @@ export const RESIDENT_ROUTES: ResidentRouteTable = {
     page: () => <ManageHeaderSurface />,
   },
   immerse: {
-    prefetch: async () => {},
-    page: () => <ImmerseSurface />,
+    prefetch: () => withPage(immerseChunk, Promise.resolve()),
+    page: () => {
+      const { ImmerseSurface } = immerseChunk.get();
+      return <ImmerseSurface />;
+    },
   },
   'settings-panel': {
-    prefetch: async () => {},
-    page: () => <SettingsPanelSurface />,
+    prefetch: () => withPage(settingsPanelChunk, Promise.resolve()),
+    page: () => {
+      const { SettingsPanelSurface } = settingsPanelChunk.get();
+      return <SettingsPanelSurface />;
+    },
   },
   sidebar: {
     prefetch: async () => {},
     page: () => <SidebarSurface />,
   },
   stage: {
-    prefetch: async () => {},
-    page: () => <StageSurface />,
+    prefetch: () => withPage(stageChunk, Promise.resolve()),
+    page: () => {
+      const { StageSurface } = stageChunk.get();
+      return <StageSurface />;
+    },
   },
 };
 const isResidentName = (key: string): key is ResidentName => Object.hasOwn(RESIDENT_ROUTES, key);

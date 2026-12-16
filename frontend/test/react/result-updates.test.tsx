@@ -59,6 +59,18 @@ it('关注结果变了，统计与口味也重取：两页的服务端缓存都�
   expect(queryClient.getQueryState(['catalog-grid'])?.isInvalidated).toBe(false);
 });
 
+it('馆藏结果变了，目录摘要、筛选与顶部聚合一起失效', async () => {
+  const keys = [
+    ['catalog-summary', 'sort=seed', 0],
+    ['facets', '', 0],
+    ['tops', 'n=60&seed=s', '', 0],
+    ['catalog-grid', 'catalog', 'sort=seed', 0],
+  ];
+  for (const key of keys) queryClient.setQueryData(key, '旧');
+  await createResultRefresher()({ catalog: '1' }, { catalog: '2' });
+  for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+});
+
 it('版本到达前已发出的读取结束后再核查一次，旧响应不能盖住确认结果', async () => {
   const old = pending<string>();
   let reads = 0;

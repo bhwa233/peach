@@ -229,9 +229,22 @@ export function indexQuery(source: IndexSource, pageSize: number = PAGE_SIZE.tag
   }
 }
 
-/** 首屏在页面提交前预取，已访问的集合沿用同一标签页里的分页。 */
+/** 首屏在页面提交前预取，已访问的集合沿用同一标签页里的分页。
+ *  已有旧缓存时先直接交回去秒开，被结果版本作废的那份在后台静默重取。 */
 export async function prefetchIndex(props: IndexRoute, signal: AbortSignal) {
   const query = indexQuery(indexSource(indexRoute(props)));
+  if (queryClient.getQueryData(query.queryKey) !== undefined) {
+    if (queryClient.getQueryState(query.queryKey)?.isInvalidated) {
+      void queryClient.prefetchInfiniteQuery({
+        queryKey: query.queryKey,
+        queryFn: ({ pageParam }) => query.queryFn({ pageParam: pageParam as number }),
+        initialPageParam: 0,
+        getNextPageParam: query.getNextPageParam,
+        staleTime: 0,
+      });
+    }
+    return;
+  }
   await queryClient.fetchInfiniteQuery({
     queryKey: query.queryKey,
     queryFn: ({ pageParam }) => query.queryFn({ pageParam: pageParam as number, signal }),
