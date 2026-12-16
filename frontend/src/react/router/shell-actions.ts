@@ -12,7 +12,6 @@ import type { LibraryProcessingProps } from '../bundle';
 import type { CatalogFilterProps } from '../catalog-filter/catalog-filter';
 import type { CatalogGridProps, MediaCardActions, MediaCardHelpers } from '../catalog-grid/types';
 import type { EntityPageProps } from '../entity-page/entity-page';
-import type { FeedNewProps } from '../feed-new/feed-new';
 import type { OnlineAuthor } from '../follow/online-vocab';
 import type { FollowFeedProps } from '../follow-feed/follow-feed';
 import type { IndexKind, IndexPerson, IndexRoute, PeopleLayout, PersonAvatar } from '../index/index-data';
@@ -238,12 +237,11 @@ export type IndexOpenPropsTable = { [Path in IndexRoutePath]: IndexOpenProps };
  *  名字是壳从地址解码出来的那一份。 */
 export type EntityRoutePath = '/performers/*' | '/studios/*' | '/creators/*' | '/series/*' | '/agencies/*' | '/tags/*';
 
-/** 页面里的页面内组件，按名字登记、各画进壳的一个容器：首页筛选条（`#catalogFilter`）、首页新作行（`#feedNew`）、
+/** 页面里的页面内组件，按名字登记、各画进壳的一个容器：首页筛选条（`#catalogFilter`）、
  *  顶栏搜索下拉（`#searchMenu`）。props 由壳算好、整份交进来，
  *  之后经 `updateManagedRoute` 推补丁。 */
 export interface SurfaceOpenProps {
   'catalog-filter': CatalogFilterProps;
-  'feed-new': FeedNewProps;
   'library-processing': LibraryProcessingProps;
   search: SearchProps;
 }

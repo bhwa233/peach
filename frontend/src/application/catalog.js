@@ -1,4 +1,4 @@
-import { CATALOG_ANY_FIELDS, CATALOG_ANY_KEYS, initialCatalogFilters, resetCatalogFilters, homeCatalogState, homePath as pathForCatalog, onlineDefaultLoc as defaultLocations, resolveSort, verticalRouting } from '../react/catalog-grid/catalog-state';
+import { CATALOG_ANY_FIELDS, CATALOG_ANY_KEYS, initialCatalogFilters, resetCatalogFilters, homeCatalogState, homePath as pathForCatalog, onlineDefaultLoc as defaultLocations, resolveSort } from '../react/catalog-grid/catalog-state';
 import { isColumnRange, readColumnFilters } from '../column-filters';
 import { CatalogController } from '../react/catalog-grid/catalog-controller';
 import { catalogListScope, entityWorksListKey } from '../react/catalog-grid/catalog-grid';
@@ -12,13 +12,12 @@ import { receiptsState } from './receipts.js';
 import { fetchBars, fetchTopsPage } from './../catalog-bars';
 import { confirmModal, dissolveValue, fitSkeleton, wireHorizontalScroller } from '../ui-kit';
 import { navigationState, paintSidebar, syncNavigation } from './navigation.js';
-import { disposeStage, mediaState, openEditions, openItem, openMix, openParts, openTok } from './media.js';
+import { disposeStage, mediaState, openEditions, openItem, openMix, openParts } from './media.js';
 import { cardLayout, homeLayoutActive, javActive, layoutState, setHomeLayout, setJavLayout, showHomeSurfaces } from './layout.js';
 import { selectCardRectangle, selectionState, setSelectMode, toggleSelection } from './selection.js';
 import { javDisplayName, javTitleHtml } from '../core/jav-title';
 import { tagLabel } from '../core/tags';
 import { errorMessage } from '../api';
-import { PORTRAIT } from '../core/stored-values';
 import { loadStage, stageApi } from '../react/application-residents';
 import { currentBarsContext, entityPageEntry, entityState, openEntity, pushEntityPage, routeEntityPage, sortKeys } from './entity.js';
 import { applicationEffects } from './effects';
@@ -31,7 +30,6 @@ import { JAV_LAYOUTS, cardRatio, gridLayout, javLayout } from './../appearance/l
 import { avatarInner, logoUrl } from './../card-art/markup';
 import { sidebarHasCatalogContent } from './../sidebar';
 import { rememberRepresentatives } from './../card-art/representatives';
-import { clearHomeFeed, isFeedNewPath, renderHomeFeed } from './feed.js';
 import { renderCatalogLoading } from './loading.js';
 import { releaseHoverPreviews } from './../card-art/hover';
 import { revealRoutedPage } from './follow.js';
@@ -41,7 +39,7 @@ import { wallAddress } from '../react/video-wall/wall-route';
 import { restoringPage } from '../history/page-navigation';
 import { joinList, t as tr } from '../i18n';
 import { confirmBody } from '../react/components/bulk-action';
-export const catalogState = { homeHasFeed: undefined, barsRequestSeq: undefined, barsPendingSeq: undefined, barsRendered: undefined, catalogFilterProps: undefined, catalogFilterMounting: undefined, lastCount: undefined, catalogTagRows: undefined, catalogTopsPages: undefined, initialParams: undefined, resolveSort: undefined, initialCatalogUrl: undefined, initialParam: undefined, HOME_QUERY_KEYS: undefined, searchValueSnapshot: undefined, cancelSearchDissolve: undefined, rememberSearchValue: undefined, clearSearchField: undefined, mixRelatedCache: undefined, reduceMotion: undefined, tagList: undefined, tagPressed: undefined, withTagToggled: undefined, gridHelpers: undefined, gridActions: undefined, topsQueryParams: undefined, facetCountsSeq: undefined, VIEW_PILLS: undefined, catalogViews: undefined, TAGS_FIRST: undefined, catalogOnScreen: undefined, COMBO_LABELS: undefined, hideCatalogCombo: undefined, junkQueueHelpers: undefined, junkQueueActions: undefined };
+export const catalogState = { barsRequestSeq: undefined, barsPendingSeq: undefined, barsRendered: undefined, catalogFilterProps: undefined, catalogFilterMounting: undefined, lastCount: undefined, catalogTagRows: undefined, catalogTopsPages: undefined, initialParams: undefined, resolveSort: undefined, initialCatalogUrl: undefined, initialParam: undefined, HOME_QUERY_KEYS: undefined, searchValueSnapshot: undefined, cancelSearchDissolve: undefined, rememberSearchValue: undefined, clearSearchField: undefined, mixRelatedCache: undefined, reduceMotion: undefined, tagList: undefined, tagPressed: undefined, withTagToggled: undefined, gridHelpers: undefined, gridActions: undefined, topsQueryParams: undefined, facetCountsSeq: undefined, VIEW_PILLS: undefined, catalogViews: undefined, TAGS_FIRST: undefined, catalogOnScreen: undefined, COMBO_LABELS: undefined, hideCatalogCombo: undefined, junkQueueHelpers: undefined, junkQueueActions: undefined };
 
 export function dropOfflineFromDefaultLoc(){
   if(catalogState.initialParams.has('loc'))return;
@@ -470,9 +468,6 @@ export async function loadCatalog(){
   renderCatalogLoading();
   showHomeSurfaces();
   const painting=paintCatalogGrid(surface);
-  if(isFeedNewPath(location.pathname)&&state.browse!=='folders'){
-    renderHomeFeed();
-  }else clearHomeFeed();
   renderCombo();
   $('#count').classList.remove('manage-static','junkcount');
   return painting;
@@ -514,7 +509,7 @@ export function paintGridPage(page,propsFor,surface,options={}) {
 
 export function catalogGridLayout(){
   const home=homeLayoutActive();
-  return gridLayout({active:javActive()||home,home,portrait:state.orient===PORTRAIT});
+  return gridLayout({active:javActive()||home,home});
 }
 
 /* 垃圾文件按自己的卡片／列表画；回收站的卡片是探索卡排法（卡底一颗「还原」），列表同首页。 */
@@ -550,16 +545,8 @@ export function catalogGridProps(){
     wireDrag,settled:settleCatalog,
     skeletonHtml:()=>catalogSkeletonHtml(),
     filters:{...state},batchSize:preferencesState.appSettings.batchSize,groupCollapse:preferencesState.appSettings.groupCollapse,
-    /* 只有首页默认列表排除竖屏——那里另有独立的竖屏带承接它们。搜索必须能搜到竖屏作品，
-       否则按名字找一条竖屏视频会得到 0 结果。JAV 模式恒不含竖屏：番号发行物本身就是横版。
-       设置里关掉首页竖屏带时两样一起撤：不插带子，主网格也不再排除竖屏。 */
-    ...verticalRouting({
-      homeDefault:home&&path!=='/wall'&&!state.q&&!state.q_any&&!state.orient&&state.browse!=='folders'&&state.exclude_vertical!=='0',
-      javOnly:state.jav==='1',
-      /* JAV 模式不插竖屏带：主列表的 exclude_vertical 管不到它，它是独立请求、独立插入的。 */
-      stripAllowed:home&&path!=='/wall'&&!javActive()&&state.orient!==PORTRAIT&&!trash&&state.browse!=='folders'&&state.exclude_vertical!=='0',
-      shortsLimit:preferencesState.appSettings.homeShortsLimit,
-    }),
+    /* JAV 模式恒不含竖屏：番号发行物本身就是横版；首页主网格包含全部视频，不单独抽竖屏带。 */
+    excludeVertical:state.jav==='1',
     mix:home&&path!=='/wall'&&!trash&&state.browse!=='folders',
     countRow:$('#count'),onCount:paintCatalogCount,onCountFailed:()=>paintCatalogFilter({count:false}),
     empty:({trash:inTrash,libraryEmpty})=>inTrash
@@ -676,8 +663,6 @@ catalogState.gridActions = {
   wallDetails:openCardDetails,
   open:(it,anchor)=>openGridCard(it,anchor),
   openResource:(it,anchor)=>stageApi()?.miniplayerTakesCard(it)?stageApi().miniplayerPlay(it.id):openResourceCard(it,anchor),
-  openShort:it=>stageApi()?.miniplayerTakesCard(it)?stageApi().miniplayerPlay(it.id):openTok(it.id),
-  openShorts:()=>openTok(),
   openMix:(seedId,anchor)=>openMix(seedId,seedId,true,anchor),
   openEntity:(kind,name)=>openEntity(kind,name),
   openUnowned:()=>goHome({owner:'none'}),

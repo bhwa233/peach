@@ -9,7 +9,6 @@
  * 从 DOM 里摘掉、人脸放大（`avatarFrame`）往图上写内联尺寸、等待微光挂在图的父元素上，这几样
  * 都直接改节点，所以那几格用 `dangerouslySetInnerHTML`，React 不拥有里面的节点。 */
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { Button as AriaButton } from 'react-aria-components';
 import { entityFaceImg, facePos } from '@peach/card-art';
 import { entityPath, esc, firstGrapheme, icon } from '@peach/legacy/core';
@@ -26,7 +25,6 @@ import { PendingWork } from '../components/pending-work';
 import { ProfileEditButton, FavoriteButton } from '../library-shortcuts/shortcut-controls';
 import { AvatarPicker } from '../avatar-picker/avatar-picker-page';
 import { busyProps } from '../settings/busy-props';
-import { FeedNewRow } from '../feed-new/feed-new-row';
 import { AddCatalogVideos, isMembershipKind } from '../index/catalog-membership';
 import { Glyph } from './glyph';
 import { FeedSwitch, MorePop } from './hero-pop';
@@ -59,7 +57,7 @@ function costarImg(person: HeroCostar): string {
   });
 }
 
-export function EntityHeroPage({ kind, name, entity, feedNew, feedHost, feedError, retryFeed, actions, helpers }: EntityHeroProps) {
+export function EntityHeroPage({ kind, name, entity, actions, helpers }: EntityHeroProps) {
   useEntityNames();
   const displayName = entityDisplayName(kind, entity.canonical_name, Number(entity.id));
   const people = isPersonEntity(kind);
@@ -157,9 +155,6 @@ export function EntityHeroPage({ kind, name, entity, feedNew, feedHost, feedErro
       </section>
       {editingProfile ? <ProfileEditor kind={kind} entity={entity} portrait={helpers.portraitImg()} shownPortrait={editingProfile.portrait}
         actions={actions} receipt={helpers.receipt} close={() => setEditingProfile(null)} /> : null}
-      {/* 新作那一行摆在壳留好的 `section.feednew[data-feed-new]` 里，与首页那一行同一个组件。 */}
-      {feedHost ? createPortal(<FeedNewRow feedNew={feedNew} host={feedHost} wire={helpers.wireFeedRow}
-        act={(feedId, action) => actions.feedAction(feedId, action)} error={feedError} retry={retryFeed} />, feedHost) : null}
     </>
   );
 }
@@ -436,7 +431,6 @@ function EntryMarks({ entity, actions, helpers, findFeed }: {
   const toggle = async (on: boolean) => {
     if (!await write(on)) return;
     helpers.receipt(on ? t('catalog:entityHero.newReleasesOn') : t('catalog:entityHero.newReleasesOff'), { undo: async () => { await write(!on) } });
-    if (on) actions.refreshFeedAfterCheck();
   };
   return (
     <div data-entry-marks="">

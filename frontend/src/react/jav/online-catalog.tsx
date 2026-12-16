@@ -183,7 +183,7 @@ export function OnlineCatalog({ navigate, query: keyword = '' }: { navigate(path
   useSyncExternalStore(settings.subscribe, settings.version, settings.version);
   const view = useCatalogView();
   const layout = javLayout();
-  const ratio = cardRatio(gridLayout({ active: true, home: false, portrait: false }));
+  const ratio = cardRatio(gridLayout({ active: true, home: false }));
   const label = t('catalog:javTabs.online');
   const performerLabel = t('catalog:shared.performers');
   const studioLabel = t('catalog:shared.label');

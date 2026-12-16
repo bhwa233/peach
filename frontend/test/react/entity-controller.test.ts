@@ -13,8 +13,8 @@ const followHelpers: FollowFeedHelpers = { workMark: () => '', tagLabel: tag => 
 const followActions: FollowFeedActions = { route: vi.fn(), shuffle: vi.fn(), loaded: vi.fn(), openDetail: vi.fn(), openAuthor: vi.fn(),
   toggleSelection: vi.fn(), setImagesOnly: vi.fn(), setPhotoLayout: vi.fn(), canFlip: () => true, toast: vi.fn(),
   failure: vi.fn(), checkReport: vi.fn() };
-const helpers: EntityPageHelpers = { portraitImg: entityPortraitImg, wireDrag: vi.fn(), wireScroller: vi.fn(), wireFeedRow: vi.fn(),
-  feedRowHtml: () => '', receipt: vi.fn(), failure: vi.fn(), sourceToolsHtml: () => '',
+const helpers: EntityPageHelpers = { portraitImg: entityPortraitImg, wireDrag: vi.fn(), wireScroller: vi.fn(),
+  receipt: vi.fn(), failure: vi.fn(), sourceToolsHtml: () => '',
   wireSourceTools: vi.fn(), comboItems: () => [], sortKeys: () => [] };
 const preference = { sort: 'rating', dir: 'asc' };
 
@@ -24,9 +24,9 @@ function setup() {
   const ports: EntityControllerPorts = {
     context: () => context, live: () => live, current: () => current, route: vi.fn(), suffix: () => '?media=online#works',
     restoreHomeContext: vi.fn(), releaseBodyPreviews: vi.fn(), push: vi.fn(), state: () => ({ seed, jav: false }),
-    preferences: () => ({ revision: 3, feedRevision: 2, photoSize: 'small', photoLayout: 'fixed', followImagesOnly: false,
+    preferences: () => ({ revision: 3, photoSize: 'small', photoLayout: 'fixed', followImagesOnly: false,
       javLayout: 'cover', javLayouts: [], photoLayouts: [], states: [], peopleLayout: 'compact',
-      layout: { active: true, size: 'small', portrait: false, javImage: 'cover' }, selectMode: true, selected: new Set([11]),
+      layout: { active: true, size: 'small', javImage: 'cover' }, selectMode: true, selected: new Set([11]),
       seekSeconds: 6, groupCollapse: false, wireDrag: vi.fn(), skeletonHtml: () => '', canLoadMore: () => true,
       follow: { helpers: followHelpers, actions: followActions } }),
     changeFilter: change => { const filters = { ...context?.filters }; change(filters); if (context) context = { ...context, filters } },

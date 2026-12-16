@@ -24,7 +24,7 @@
     "src/react/batch-dock/batch-dock-island.tsx": 1,
     "src/react/catalog-filter/catalog-tiles.tsx": 2,
     "src/react/catalog-folders/media-directory.tsx": 1,
-    "src/react/catalog-grid/catalog-grid-page.tsx": 2,
+    "src/react/catalog-grid/catalog-grid-page.tsx": 1,
     "src/react/catalog-grid/catalog-list-page.tsx": 1,
     "src/react/components/board-tabs.tsx": 1,
     "src/react/components/card-meta.tsx": 1,

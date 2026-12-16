@@ -9,7 +9,6 @@
  *
  * 首屏由壳铺骨架，身份资料就绪后挂载页面；作品、照片与新作各自替换对应区域的骨架。 */
 import { api } from '@peach/legacy/core';
-import { appSettingsStore } from '@peach/appearance';
 import { errorMessage } from '../../api';
 
 import type { CatalogGridProps, MediaPage, MediaPageOptions } from '../catalog-grid/types';
@@ -17,7 +16,6 @@ import type { EntityBodyActions, EntityBodyHelpers, EntityCodeSet, EntityLocalPh
 import type { EntityComboItem, EntitySortKey, EntityView, SegmentOption } from '../entity-filter/entity-filter';
 import type { FollowFeedActions, FollowFeedHelpers } from '../follow-feed/follow-feed';
 import type { EntityHeroData, HeroCostar } from '../entity-hero/entity-hero';
-import { feedNewKey, feedNewOptions, type FeedRowHtml } from '../feed-new/feed-new';
 import type { IndexPerson, PeopleLayout } from '../index/index-data';
 import { queryClient } from '../query';
 import { pendingRefetch } from '../components/pending-work';
@@ -124,10 +122,6 @@ export interface EntityPageHelpers {
   wireDrag(row: Element | null): void;
   /** 只接滚轮与两端渐隐（`wireHorizontalScroller`）。 */
   wireScroller(row: Element | null): void;
-  /** 新作那一行：拖动、滚轮，按设置接自动滚动。 */
-  wireFeedRow(row: Element | null): void;
-  /** 新作那一行的整段 HTML：连不上图片主机时的 Note 与一排卡（`feedNewCardHtml`）。 */
-  feedRowHtml: FeedRowHtml;
   /** 操作回执（`actionReceipt`），给了 `undo` 就带一颗撤销键。 */
   receipt(message: string, options?: { undo?: () => Promise<void> }): void;
   /** 失败回执（`actionFailure`）。 */
@@ -146,9 +140,8 @@ type SharedGridProps = Pick<CatalogGridProps,
   'layout' | 'selectMode' | 'selected' | 'seekSeconds' | 'wireDrag' | 'skeletonHtml'
   | 'groupCollapse' | 'canLoadMore'>;
 
-/** 壳在 `#index` 里排好的四块宿主（页面画进资料卡那一格）。筛选浮层与正文各带一层
- *  `.peach-react`，新作那一行是遗留层的卡片，宿主不在 React 子树的样式范围里。 */
-export interface EntityPageHosts { filter: Element; feed: HTMLElement; body: Element }
+/** 壳在 `#index` 里排好的三块宿主（页面画进资料卡那一格）。筛选浮层与正文各带一层 `.peach-react`。 */
+export interface EntityPageHosts { filter: Element; body: Element }
 
 export interface EntityPageProps extends SharedGridProps {
   kind: string;
@@ -164,8 +157,6 @@ export interface EntityPageProps extends SharedGridProps {
   seed: string;
   /** 批量操作后要求重读作品的代次：加一就换键重取。 */
   revision: number;
-  /** 合集开关改了要求重取新作的代次。 */
-  feedRevision: number;
   photoSize: PhotoSize;
   photoLayout: PhotoLayout;
   /** 关注图片墙的「仅显示图片」（`followImagesOnly`），在线视图与关注页共用这一个设置。 */
@@ -313,8 +304,4 @@ export async function prefetchEntityPage(props: EntityPageProps): Promise<void> 
   }
   const entity = await queryClient.fetchQuery(entityOptions(kind, name));
   if (!entity || entity.error || !entity.id) return;
-  if (!props.restoreNavigation) queryClient.removeQueries({ queryKey: feedNewKey(Number(entity.id)) });
-  /* 设置关掉了新作行就不预取。 */
-  if (appSettingsStore().value.feedNewRows === false) return;
-  void queryClient.prefetchQuery(feedNewOptions(Number(entity.id), props.helpers.feedRowHtml));
 }

@@ -27,7 +27,6 @@ import { apiGet } from '../../../api';
 import { queryClient } from '../../query';
 import type { EntityPageData } from '../../entity-page/entity-page';
 import { pageOpens, selectMode, subscribeShell, writeShell } from '@peach/shell';
-import { t } from '../../../i18n';
 
 import { indexParams, paintIndexSkeleton, peopleLayoutOf, type IndexPageKind } from '../../../index-skeleton';
 import type { EntityPageProps } from '../../entity-page/entity-page';
@@ -189,20 +188,16 @@ async function openEntity(
   const { segment, kind, name } = target;
   if (!live()) return;
   writeShell({ entityJavLayout: false });
-  /* 卡外面依次是交集条与玻璃浮层、新作和正文，顶到底一条线。身份资料就绪时将四块宿主放进页面；
-     其余区域独立加载。资料卡、浮层与正文各带一层 `.peach-react`（React 子树的样式
-     范围）；新作那一行是遗留层的卡片，宿主不进这个范围。 */
+  /* 卡外面依次是交集条与玻璃浮层、正文，顶到底一条线。身份资料就绪时将三块宿主放进页面；
+     其余区域独立加载。资料卡、浮层与正文各带一层 `.peach-react`（React 子树的样式范围）。 */
   const frame = document.createElement('template');
-  const reserveFeed = !!host.querySelector('.feednew');
   frame.innerHTML = `<div data-entity-hero><div class="peach-react"></div></div>
     <div data-entity-filter><div class="peach-react"></div></div>
-    <section class="feednew" data-feed-new aria-label="${t('shell:feedNew.sectionLabel')}"${reserveFeed ? 'aria-busy="true"' : 'hidden'}></section>
     <div data-entity-body><div class="peach-react"></div></div>`;
   const parts = [...frame.content.childNodes];
   const hero = frame.content.querySelector('[data-entity-hero]')!;
   const hosts = {
     filter: frame.content.querySelector('[data-entity-filter]>.peach-react')!,
-    feed: frame.content.querySelector<HTMLElement>('[data-feed-new]')!,
     body: frame.content.querySelector('[data-entity-body]>.peach-react')!,
   };
   const open = { ...shell.props(kind, name, search), ...restoredPageState<Pick<EntityPageProps, 'seed' | 'revision' | 'jav'>>('entity') };

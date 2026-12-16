@@ -261,8 +261,6 @@ if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-
 <main id="main" tabindex="-1">
   <aside id="catalogFoldersTree" class="peach-react" hidden></aside>
   <div id="catalogFolderHeader" class="peach-react" hidden></div>
-  <!-- 订阅源发现的新作（ADR-0042）。只在首页那几条目录路径上出现，由应用控制器按路径开合。 -->
-  <section class="feednew" id="feedNew" aria-label="未入库的新作" data-i18n-aria-label="shell:feedNew.sectionLabel" hidden></section>
   <div id="combo"></div>
   <section class="index" id="index" hidden></section>
   <!-- 管理条、面包屑、标题与说明行是常驻组件 manage-header（`frontend/src/react/manage-header/`），由路由树画进这个节点。 -->

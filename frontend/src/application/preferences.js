@@ -17,7 +17,7 @@ import { preferredDirection } from './../sort-preferences';
 import { releaseHoverPreviews, setHoverState } from './../card-art/hover';
 import { reloadCurrentSurface } from './layout.js';
 import { refreshPageNavigation } from '../history/page-navigation';
-import { refreshFeedRows, syncFeedAutoScroll, syncHomeFeedSetting } from './feed.js';
+import { queryClient } from '@peach/query';
 import { stageApi } from '../react/application-residents';
 import { syncJavImages } from './../jav-artwork';
 import { coverAnchor } from './../card-art/framing';
@@ -194,12 +194,10 @@ preferencesState.settingsEffects = {
     if(has('homeGlow')){applyHomeGlow();applyGlassFaces()}
     if(has('photoLayout'))syncPhotoWalls();
     if(has('homeTiers'))syncCatalogFilterScreen();
-    if(has('feedNewRows'))syncHomeFeedSetting(state.browse==='folders');
-    else if(has('feedLimit'))refreshFeedRows();
     if(has('homePreviewOnly'))preferencesState.settingsEffects.homePreviewOnly();
     if((has('defaultSort')||has('defaultSortDirection'))&&!new URLSearchParams(location.search).has('sort')&&location.pathname==='/'){
       preferencesState.settingsEffects.defaultSort();
-    }else if((has('homeShortsLimit')||has('batchSize'))&&isCatalogPath(location.pathname))loadCatalog();
+    }else if(has('batchSize')&&isCatalogPath(location.pathname))loadCatalog();
     if(has('followLayout')||has('followPageSize')||has('queueSort'))notifyShell();
   },
   performerNameLanguage:()=>{
@@ -238,9 +236,7 @@ preferencesState.settingsEffects = {
   seekSeconds:()=>repaintCatalogGrid(),
   /* 折叠是在渲染时做的，不重取的话已经被跳过的那些卡不会自己冒出来。 */
   groupCollapse:()=>reloadCurrentSurface(),
-  feedAutoScroll:()=>syncFeedAutoScroll(),
-  feedLimit:()=>refreshFeedRows(),
-  feedCompilations:()=>refreshFeedRows(),
+  feedCompilations:()=>{ void queryClient.invalidateQueries({ queryKey: ['jav-releases'] }) },
   /* 设置说的是「离开详情不再进小窗」，已经开着的那个小窗留着反而像没生效。 */
   miniplayer:()=>{if(!preferencesState.appSettings.miniplayer)stageApi()?.closeMiniplayer()},
   javImage:()=>{
@@ -250,9 +246,6 @@ preferencesState.settingsEffects = {
   },
   searchHistoryLimit:()=>updateManagedRoute($('#searchMenu'),{historyLimit:preferencesState.appSettings.searchHistoryLimit}),
   searchRecommendations:()=>updateManagedRoute($('#searchMenu'),{recommend:preferencesState.appSettings.searchRecommendations}),
-  feedNewRows:()=>syncHomeFeedSetting(state.browse==='folders'),
-  /* 竖屏带的开关与张数都改了目录的请求口径（排不排除竖屏、一条取几张），按新口径重取一遍。 */
-  homeShorts:()=>{if(isCatalogPath(location.pathname))loadCatalog()},
   homeTiers:()=>syncCatalogFilterScreen(),
   /* 首页当场换到新的默认档；地址上带着 `thumb` 的、不在首页的，下次回首页时生效。 */
   homePreviewOnly:()=>{

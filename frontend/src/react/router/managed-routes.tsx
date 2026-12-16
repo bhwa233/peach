@@ -30,8 +30,6 @@ import { EntityPage } from '../entity-page/entity-page-view';
 import { prefetchDuplicates } from '../duplicates/duplicates';
 import { prefetchRepairs } from '../settings/repair-center-data';
 import { prefetchDiagnostics } from '../diagnostics/diagnostics';
-import { prefetchFeedNew } from '../feed-new/feed-new';
-import { FeedNewPage } from '../feed-new/feed-new-page';
 import { prefetchFollowFeed } from '../follow-feed/follow-feed';
 import { FollowFeedPage } from '../follow-feed/follow-feed-page';
 import { prefetchFollowManage } from '../follow-manage/follow-manage';
@@ -378,10 +376,6 @@ export const SURFACE_ROUTES: SurfaceRouteTable = {
   'catalog-filter': {
     prefetch: async () => {},
     page: (open) => <CatalogFilterPage {...open} />,
-  },
-  'feed-new': {
-    prefetch: (open) => prefetchFeedNew(open),
-    page: (open) => <FeedNewPage {...open} />,
   },
   'library-processing': {
     prefetch: (_open, signal) => prefetchLibraryProcessing(signal),

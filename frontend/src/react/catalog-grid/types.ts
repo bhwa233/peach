@@ -72,8 +72,8 @@ export interface MediaPage { items: MediaItem[]; total?: number; work_total?: nu
 export interface MediaPageOptions { limit?: number; sort?: string; dir?: string; filters?: Readonly<Record<string, string>> }
 
 /** 这一屏卡片的版式。`active` 是番号版式开关生效（JAV 模式或首页版式），`size` 是大图／小图，
- *  `portrait` 是这一屏整列都是竖屏（显式筛了竖屏），`javImage` 是「JAV 默认封面」设置。 */
-export interface MediaCardLayout { active: boolean; size: 'big' | 'small'; portrait: boolean; javImage: string }
+ *  `javImage` 是「JAV 默认封面」设置。 */
+export interface MediaCardLayout { active: boolean; size: 'big' | 'small'; javImage: string }
 
 /** 卡片上仍由遗留层拼的几段 HTML。封面、头像与悬停预览直接取 `@peach/card-art`。 */
 export interface MediaCardHelpers {
@@ -97,10 +97,6 @@ export interface MediaCardActions {
   open(item: MediaItem, anchor: HTMLElement): void;
   /** 回收站里的一张：视频打开详情，本地图片在新标签页看原图，其余切换选中。 */
   openResource(item: MediaItem, anchor: HTMLElement): void;
-  /** 竖屏带里的一张：从它开始进沉浸模式。 */
-  openShort(item: MediaItem): void;
-  /** 竖屏带标题上那枚键：进沉浸模式。 */
-  openShorts(): void;
   /** 打开以这一条为种子的 Mix。 */
   openMix(seedId: number, anchor: HTMLElement): void;
   openEntity(kind: string, name: string): void;
@@ -154,15 +150,11 @@ export interface CatalogGridProps {
   facetScope?: Readonly<Record<string, string>>;
   batchSize?: number;
   groupCollapse?: boolean;
-  /** 首页默认列表排除竖屏（另有竖屏带承接）；判据归壳。 */
+  /** 仅 JAV 模式排除竖屏；判据归壳。 */
   excludeVertical?: boolean;
   /** 每一页第 8 位插一张 Mix。 */
   mix?: boolean;
-  /** 每接一页插一条竖屏带。 */
-  shorts?: boolean;
-  /** 竖屏带一条放几张（设置页那一项）；缺省 `SHORTS_BATCH`。 */
-  shortsLimit?: number;
-  /** 每接一页报一次：总数与此刻显示的卡数（Mix 与竖屏带不算）。壳据此推筛选条的读数、重画批量条，
+  /** 每接一页报一次：总数与此刻显示的卡数（Mix 不算）。壳据此推筛选条的读数、重画批量条，
    *  回收站把读数写在说明行上。 */
   onCount?(total: number, shown: number): void;
   /** 首屏取数失败：没有读数可报，壳据此把筛选条那条读数微光收起。 */

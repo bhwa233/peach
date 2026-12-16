@@ -11,9 +11,7 @@ import { navigationState, openRoutedPage, paintSidebar, syncNavigation } from '.
 import { paintManagementPlaceholder } from './../management-placeholder';
 import { hideDiscoveryBars } from './loading.js';
 import { releaseManagedRoute } from './../history/managed';
-import { clearHomeFeed, isFeedNewPath } from './feed.js';
 import { tagLabel } from '../core/tags';
-import { PORTRAIT } from '../core/stored-values';
 import { followFeedLive, followState, followView, followViewPath, routeFollowFeed } from './follow.js';
 import { applicationEffects } from './effects';
 import { entityJavLayout, notifyShell, pageOpens, runtimeConfigurable, selectMode, selectSurface, state, writeShell } from './../shell/index';
@@ -68,7 +66,6 @@ export function showHomeSurfaces(){
      `#stats` 那一页不动（资料页压在它上面时它藏着继续活）。 */
   releaseManagedRoute($('#index'));
   $('#stats').hidden=true;$('#index').hidden=true;
-  if(!isFeedNewPath(location.pathname))clearHomeFeed();
   $('#catalogFilter').style.display='';syncCatalogFilterScreen();
   buildManageBar();paintListTitle();   // 放在最后：管理区要盖掉上面刚恢复的首页横条
 }
@@ -376,21 +373,18 @@ export function navOn(k){
     const current=manageSection();
     return !!current&&!preferencesState.appSettings.sidebarOrder.some(key=>layoutState.DIRECT_MANAGE_NAV[key]===current);
   }
-  // JAV 分区及馆藏 JAV 筛选共用导航状态；竖屏由内存里的筛选开关判定。
+  // JAV 分区及馆藏 JAV 筛选共用导航状态。
   if(k==='jav')return path==='/jav'||javActive();
-  if(k==='shorts')return state.orient===PORTRAIT;
   // 首页只在真的停在首页列表上时亮：管理区、索引页、实体页都不算，
   // 否则它会和当前所在的入口同时高亮。
-  if(k==='')return path==='/'&&!manageSection()&&!state.state&&!javActive()&&state.orient!==PORTRAIT;
-  // 目录页的四个筛选态共用一屏，竖屏是压在它们之上的另一层筛选。
-  if(STATE_ROUTES[k])return nav===k&&state.orient!==PORTRAIT;
+  if(k==='')return path==='/'&&!manageSection()&&!state.state&&!javActive();
+  if(STATE_ROUTES[k])return nav===k;
   if((nav==='series'||nav==='agencies')&&!preferencesState.appSettings.sidebarOrder.includes(nav))return k==='studios';
   if(nav)return nav===k;
-  return path==='/'&&state.state===k&&state.orient!==PORTRAIT;
+  return path==='/'&&state.state===k;
 }
 
 function navHref(k){
-  if(k==='shorts')return '';
   const remembered=rememberedSidebarPath(k);
   if(remembered)return remembered;
   if(layoutState.DIRECT_MANAGE_NAV[k])return manageHref(layoutState.DIRECT_MANAGE_NAV[k]);
@@ -416,7 +410,7 @@ export function navTo(k){
   // 有自己路径的入口（追更、播放列表、沉浸模式、索引页）按路由元数据的 `nav` 找路径进。
   const path=STATE_ROUTES[k]?null:navigationState.routePathOf('nav',k);
   if(path){navigationState.openRoutePath(path);return}
-  if(k==='shorts'){state.orient=PORTRAIT;state.state=''}else{state.orient='';state.state=k}
+  state.orient='';state.state=k;
   notifyShell();
   navigationState.route(homePath());
   syncNavigation();buildBars();

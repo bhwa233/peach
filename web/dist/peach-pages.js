@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "a4a0c2ab-8389-406e-9c81-24566e021031", e._sentryDebugIdIdentifier = "sentry-dbid-a4a0c2ab-8389-406e-9c81-24566e021031");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "94351734-10d3-458c-9382-3bfd4c2796b1", e._sentryDebugIdIdentifier = "sentry-dbid-94351734-10d3-458c-9382-3bfd4c2796b1");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -49107,9 +49107,6 @@ var $x = [
 	"defaultSortDirection",
 	"batchSize",
 	"followPageSize",
-	"feedNewRows",
-	"feedLimit",
-	"homeShortsLimit",
 	"homeTiers",
 	"homePreviewOnly",
 	"autoChineseSubtitles",
@@ -49227,7 +49224,6 @@ var d5 = [
 	seekSeconds: 10,
 	searchHistoryLimit: 10,
 	relatedLimit: 20,
-	feedLimit: 12,
 	javLayout: "big",
 	homeLayout: "small",
 	javImage: "cover",
@@ -49258,8 +49254,6 @@ var d5 = [
 	queueSort: {},
 	pageSizes: {},
 	localAppearance: !1,
-	feedNewRows: !0,
-	homeShortsLimit: 18,
 	homeTiers: !0,
 	homePreviewOnly: !1,
 	autoChineseSubtitles: !1
@@ -49281,10 +49275,10 @@ function g5(e) {
 		"desc"
 	], ""), n.hoverDelaySeconds = bx(+n.hoverDelaySeconds, 0, 60, 5), n.hoverPreview = n.hoverPreview !== !1;
 	let o = Qx(n);
-	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = bx(+n.seekSeconds, 1, 300, 10), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.playbackLoudness = n.playbackLoudness === !0, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = h5(n.afterPlayback, $x, "next"), n.resumeRestartPercent = bx(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = h5(n.pictureInPictureMode, e5, "auto"), n.uiSounds = n.uiSounds !== !1, n.feedAutoScroll = n.feedAutoScroll !== !1, n.feedNewRows = n.feedNewRows !== !1, n.homeShortsLimit = n.homeShortsLimit === 0 ? 0 : bx(+n.homeShortsLimit, 6, 60, 18), n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
+	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = bx(+n.seekSeconds, 1, 300, 10), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.playbackLoudness = n.playbackLoudness === !0, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = h5(n.afterPlayback, $x, "next"), n.resumeRestartPercent = bx(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = h5(n.pictureInPictureMode, e5, "auto"), n.uiSounds = n.uiSounds !== !1, n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
 	let s = t.notificationLimits, c = { ...p5 };
 	for (let e of Object.keys(p5)) c[e] = bx(s?.[e] ?? NaN, 0, 10, p5[e]);
-	return n.notificationLimits = c, n.showFeedbackButton = n.showFeedbackButton !== !1, n.topToolbar = u5(n.topToolbar), n.feedHideGroupCompilations = n.feedHideGroupCompilations !== !1, n.feedHideSoloCompilations = n.feedHideSoloCompilations === !0, n.feedHideExcerpts = n.feedHideExcerpts !== !1, n.searchHistoryLimit = bx(+n.searchHistoryLimit, 0, 50, 10), n.relatedLimit = bx(+n.relatedLimit, 0, 60, 20), n.feedLimit = bx(+n.feedLimit, 1, 100, 12), Object.assign(n, vx(n)), n.theme = h5(n.theme, d5, "system"), n.localAppearance = n.localAppearance === !0, n.catalogView = n.catalogView === "list" ? "list" : "cards", n.followLayout = n.followLayout === "table" ? "table" : "default", n.photoLayout = n.photoLayout === "fixed" ? "fixed" : "masonry", n.followPageSize = bx(+n.followPageSize, 1, 200, 20), n.recentTags = Array.isArray(n.recentTags) ? n.recentTags.filter((e) => typeof e == "string" && e.trim() && e.length <= 512).slice(0, 12) : [], n.queueSort = Object.fromEntries(Object.entries({
+	return n.notificationLimits = c, n.showFeedbackButton = n.showFeedbackButton !== !1, n.topToolbar = u5(n.topToolbar), n.feedHideGroupCompilations = n.feedHideGroupCompilations !== !1, n.feedHideSoloCompilations = n.feedHideSoloCompilations === !0, n.feedHideExcerpts = n.feedHideExcerpts !== !1, n.searchHistoryLimit = bx(+n.searchHistoryLimit, 0, 50, 10), n.relatedLimit = bx(+n.relatedLimit, 0, 60, 20), Object.assign(n, vx(n)), n.theme = h5(n.theme, d5, "system"), n.localAppearance = n.localAppearance === !0, n.catalogView = n.catalogView === "list" ? "list" : "cards", n.followLayout = n.followLayout === "table" ? "table" : "default", n.photoLayout = n.photoLayout === "fixed" ? "fixed" : "masonry", n.followPageSize = bx(+n.followPageSize, 1, 200, 20), n.recentTags = Array.isArray(n.recentTags) ? n.recentTags.filter((e) => typeof e == "string" && e.trim() && e.length <= 512).slice(0, 12) : [], n.queueSort = Object.fromEntries(Object.entries({
 		"junk-files": ["size", "new"],
 		"quality-goals": [
 			"size",
@@ -63351,4 +63345,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=a4a0c2ab-8389-406e-9c81-24566e021031
+//# debugId=94351734-10d3-458c-9382-3bfd4c2796b1

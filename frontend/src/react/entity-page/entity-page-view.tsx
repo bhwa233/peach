@@ -5,8 +5,7 @@
  * 守自己的宿主。页内状态都在这里：当前视图、名册还是作品、照片墙的种子与翻页；筛选与媒体视图读
  * 地址栏（壳推进来的 `filters`／`media`），改它们只调 `actions.route`。 */
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { appSettingsStore } from '@peach/appearance';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@peach/legacy/core';
 import { tagLabel } from '@peach/legacy/tags';
@@ -32,7 +31,6 @@ import type {
 import { EntityFilterPage } from '../entity-filter/entity-filter-page';
 import type { EntityHeroActions, EntityHeroHelpers } from '../entity-hero/entity-hero';
 import { EntityHeroPage } from '../entity-hero/entity-hero-page';
-import { feedNewKey, feedNewOptions, postFeedAction } from '../feed-new/feed-new';
 import { queryClient } from '../query';
 import { pageNavigationReady, rememberPageState } from '../../history/page-navigation';
 import {
@@ -44,13 +42,8 @@ import { MergeDialog } from './merge-dialog';
 import { NameContributionDialog } from './name-contribution-dialog';
 import { useEntityOnline } from './use-entity-online';
 import { PENDING_REFETCH_MS, usePendingWorkRefetch } from '../components/pending-work';
-import { pollUntil } from '../../polling';
 import { t } from '../../i18n';
 import { codedText } from '../../core/server-text';
-
-/** 订上新作后等服务端那一轮拉取：几秒问一次，最多等两分钟。 */
-const FEED_CHECK_POLL_MS = 3000;
-const FEED_CHECK_LIMIT_MS = 120_000;
 
 /** 能两两合并的种类，与服务端 `web_entity.MERGE_KINDS` 一致；标签走标签管理里的合并。 */
 const MERGE_KINDS = new Set(['performer', 'studio', 'creator', 'series', 'agency']);
@@ -155,7 +148,6 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
     setAvatarEpoch((epoch) => epoch + 1);
     void queryClient.invalidateQueries({ queryKey: ['entity-items', kind, name] });
     void queryClient.invalidateQueries({ queryKey: ['entity-photos', kind, name] });
-    if (entityId) void queryClient.invalidateQueries({ queryKey: feedNewKey(entityId) });
     if (pendingCount) return;
     /* 全部补完、轮询停下之后再取一次：最后一项结算与它顺手写进的别名、外链可能差一两秒才落地。 */
     const settle = window.setTimeout(() => {
@@ -205,19 +197,6 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
   }, [wall.data, wallRevision]);
   const wallRefetch = wall.refetch;
   const fetchNextPhotos = wall.fetchNextPage;
-
-  /* ── 新作 ── */
-  /* 设置「首页与人物页显示新作」关掉时不取这一行、宿主收起；在这一页上切换当场跟上。 */
-  const settings = appSettingsStore();
-  const feedRows = useSyncExternalStore(settings.subscribe, () => settings.value.feedNewRows !== false);
-  const feed = useQuery({ ...feedNewOptions(entityId, helpers.feedRowHtml), enabled: !!entityId && feedRows });
-  useLayoutEffect(() => { if (!feedRows) hosts.feed.hidden = true }, [feedRows, hosts.feed]);
-  const feedRevision = useRef(props.feedRevision);
-  useEffect(() => {
-    if (feedRevision.current === props.feedRevision) return;
-    feedRevision.current = props.feedRevision;
-    void queryClient.invalidateQueries({ queryKey: feedNewKey(entityId) });
-  }, [entityId, props.feedRevision]);
 
   /* 换了视图、换了一批内容之后吸顶要重算一次。 */
   const hasItems = !!items.data;
@@ -292,18 +271,6 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
     },
     /* 「订阅新作」打开时服务端当场在后台拉一轮：等那一轮跑完再把新作那一行重取一次。三秒问一次，
        读失败退避，页面不可见时暂停；等的上限是那一轮自己的时长量级，页面换走了就不再等。 */
-    refreshFeedAfterCheck: () => {
-      lifetime.current ??= new AbortController();
-      void pollUntil<{ status?: string }>({
-        signal: lifetime.current.signal, everyMs: FEED_CHECK_POLL_MS, limitMs: FEED_CHECK_LIMIT_MS,
-        read: () => api('/api/feeds/check') as Promise<{ status?: string }>,
-        apply: () => {},
-        done: (job) => job.status !== 'running',
-      }).then(() => {
-        if (alive.current) void queryClient.invalidateQueries({ queryKey: feedNewKey(entityId) });
-      });
-    },
-    feedAction: postFeedAction,
     /* 圆框角上那个加号：头像索引在服务端已经换过。资料与作品列表一起重取（作品卡署名里也是
        这张脸），回来后资料卡与作品网格都按新数据重建；壳缓存着的顶部三条也一并作废。 */
     avatarPicked: () => {
@@ -311,7 +278,6 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
       void refreshEntity().then(() => {
         if (alive.current) setAvatarEpoch((epoch) => epoch + 1);
       });
-      void queryClient.invalidateQueries({ queryKey: feedNewKey(entityId) });
     },
     /* 资料卡那句「N 项更新」：这位名下的就在这一页的在线视图里，不离开；别的作者键才去关注页。 */
     openFollowAuthor: (key) => {
@@ -333,7 +299,6 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
   const heroHelpers = useMemo<EntityHeroHelpers>(() => ({
     portraitImg: () => helpers.portraitImg(kind, entity),
     wireScroller: helpers.wireDrag,
-    wireFeedRow: helpers.wireFeedRow,
     receipt: helpers.receipt,
   }), [entity, helpers, kind]);
 
@@ -446,9 +411,8 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
 
   return (
     <>
-      <EntityHeroPage key={avatarEpoch} kind={kind} name={name} entity={entity} feedNew={feed.data ?? null}
-        feedError={!feed.data && feed.isError ? errorMessage(feed.error) : undefined} retryFeed={() => { void feed.refetch() }}
-        feedHost={entityId && feedRows ? hosts.feed : null} jav={javPage} actions={heroActions} helpers={heroHelpers} />
+      <EntityHeroPage key={avatarEpoch} kind={kind} name={name} entity={entity}
+        jav={javPage} actions={heroActions} helpers={heroHelpers} />
       {merging && entityId ? <MergeDialog kind={kind} currentId={Number(entityId)} close={() => setMerging(false)} onMerged={merged} /> : null}
       {contributingName && entityId ? <NameContributionDialog entityId={Number(entityId)} close={() => setContributingName(false)}
         saved={() => helpers.receipt(t('catalog:seedName.saved'))} /> : null}

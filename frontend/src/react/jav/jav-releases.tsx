@@ -142,7 +142,7 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
   const layout = javLayout();
   /* 卡片／列表与馆藏同一个开关（`peach.catalog-view.v1`）：JAV 页的馆藏与新作一起切。 */
   const view = useCatalogView();
-  const ratio = cardRatio(gridLayout({ active: true, home: false, portrait: false }));
+  const ratio = cardRatio(gridLayout({ active: true, home: false }));
   /* 新作列表只读：每问一次都把全部候选重算一遍，不拿它当进度轮询，自己也不轮询。还没读过来源资料的
      那几部由「读取资料」起一轮（与「发现」共用一个任务），进度单独轮询；读的期间读到的标签与评分由
      全站那一处的 `discoveries` 版本作废列表带上来，跑完再取一次，标签与筛选项补全。 */

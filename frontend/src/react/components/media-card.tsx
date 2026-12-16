@@ -22,7 +22,7 @@ import { memo, useCallback, useRef, useState, type CSSProperties, type MouseEven
 import { hasSelectionModifier } from '../../selection';
 import { cardRatio as layoutRatio } from '@peach/appearance';
 import {
-  cardArtwork, cardIdentity, entityAvatar, frameArtwork, relayoutCovers, releaseHover, wireHover, type IdentityItem,
+  cardArtwork, cardIdentity, entityAvatar, relayoutCovers, releaseHover, wireHover, type IdentityItem,
 } from '@peach/card-art';
 import { esc, fmtDur, fmtSize } from '@peach/legacy/core';
 import { Button } from '@/components/base/buttons/button';
@@ -46,10 +46,7 @@ import { useMediaContextMenu } from './media-actions';
 import { MediaAvatarStack } from './media-avatar-stack';
 import { Note } from './note';
 
-/** 竖屏一律同一个比例，不按每条视频的实际宽高：竖屏条与竖屏网格才高低一致。 */
-const PORTRAIT_RATIO = 9 / 16;
-
-export type MediaCardVariant = 'grid' | 'short' | 'next' | 'resource';
+export type MediaCardVariant = 'grid' | 'next' | 'resource';
 
 /** 片名空着时卡片标题与读屏名的兜底，资源卡那一档是「未命名资源」。 */
 const UNNAMED = t('shell:mediaCard.untitledVideo');
@@ -104,10 +101,9 @@ function TrashActions({ item, actions }: { item: MediaItem; actions: MediaCardAc
   </div>;
 }
 
-/** 一个列表里的画面框等高：竖屏带一律竖屏比例，其余按版式取外观应用层那一份（`@peach/appearance`
- *  的 `cardRatio`，骨架读的也是它）。 */
-export function cardRatio(_item: MediaItem, variant: MediaCardVariant, layout: MediaCardLayout): number {
-  return variant === 'short' ? PORTRAIT_RATIO : layoutRatio(layout);
+/** 一个列表里的画面框等高：按版式取外观应用层那一份（`@peach/appearance` 的 `cardRatio`，骨架读的也是它）。 */
+export function cardRatio(_item: MediaItem, _variant: MediaCardVariant, layout: MediaCardLayout): number {
+  return layoutRatio(layout);
 }
 
 export interface MediaCardProps {
@@ -226,12 +222,8 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   const jav = layout.active && !!item.is_jav;
   const ratio = cardRatio(item, variant, layout);
   const size = jav ? layout.size : 'small';
-  /* 竖屏格（竖屏带与筛竖屏的网格）只展示竖屏比例的视频，卡面只用视频自己的帧图；番号作品也
-     不走官方封面，「JAV 默认封面」设置在这里不起作用：那张封面是整部作品的宣传图，多是横图，
-     和这一卷竖屏视频不是同一个画面。没有图时写缺的是什么、为什么缺（`./artwork-gap.tsx`）。 */
-  const frameOnly = ratio === PORTRAIT_RATIO && !!item.is_jav;
-  const drawn = frameOnly ? frameArtwork(item, false) : cardArtwork(item, size, false, layout.javImage);
-  const identity = frameOnly || size === 'small' ? drawn.html : cardArtwork(item, 'small', false, layout.javImage).html;
+  const drawn = cardArtwork(item, size, false, layout.javImage);
+  const identity = size === 'small' ? drawn.html : cardArtwork(item, 'small', false, layout.javImage).html;
   /* 取失败记在当时那段片段上：换了图（补到封面、改了「JAV 默认封面」）就不再算失败。重试给地址
      添一个序号，身份跟着变，`ArtSlot` 才会换一个新元素重新取。 */
   const [failure, setFailure] = useState<{ html: string; gap: ArtworkGap | null } | null>(null);
@@ -246,7 +238,7 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
       setFailure(current => current?.html === html ? { html, gap } : current));
   }, [drawn.html]);
   const retry = useCallback(() => { setFailure(null); setAttempt(count => count + 1) }, []);
-  const gap = !artwork.html ? missingArtwork(item, frameOnly) : failed
+  const gap = !artwork.html ? missingArtwork(item, false) : failed
     ? failed.gap || { key: 'checking', reason: t('shell:mediaCard.checkingCause'), fix: '' as const }
     : null;
   const rawName = (parts ? codedText(parts, 'title') : '') || item.name || '';
@@ -286,8 +278,7 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   };
 
   const pic = (
-    <div data-media-pic="" data-pic-portrait={ratio === PORTRAIT_RATIO ? '' : undefined}
-      style={{ '--card-ratio': String(ratio) } as CSSProperties}>
+    <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>
       {gap
         ? <ArtworkGapView gap={gap} item={item} onRetry={retry} />
         : <ArtSlot artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}

@@ -16,7 +16,7 @@ import { navigationState, openRoutedPage } from './navigation.js';
 import { releaseHoverPreviews } from './../card-art/hover';
 import { preferencesState, wireDrag } from './preferences.js';
 import { fitSkeleton, indexSkeletonHtml, wireHorizontalScroller } from '../ui-kit';
-import { feedRowHtml, feedState, loadEntityShapes, wireFeedNewRow } from './feed.js';
+import { feedState, loadEntityShapes } from './feed.js';
 import { receiptsState } from './receipts.js';
 import { JAV_LAYOUTS, PHOTO_LAYOUTS, javLayout, photoLayout, photoSize, storePhotoLayout, storePhotoSize } from './../appearance/layout';
 import { dropBars } from './../catalog-bars';
@@ -134,7 +134,7 @@ export function showEntityLoading(kind,name){
   const top=kind==='agency'?'':`<div data-entity-media><button type="button" data-media-view="videos" aria-label="${t('catalog:shared.videos')}" aria-pressed="true" ${FILTER_WAITING}>${icon('play')}</button><button type="button" data-media-view="photos" data-media-icon="image" aria-label="${t('catalog:entityFilter.photos')}" ${FILTER_WAITING}>${icon('pics')}</button></div><span data-entity-sep></span><div data-entity-scroll><div data-entity-states>${catalogState.catalogViews().map(view=>`<button type="button" data-entity-state="${esc(view.k)}" aria-pressed="${state.state===view.k}" ${FILTER_WAITING}>${esc(view.label)}</button>`).join('')}<span data-entity-sep></span></div>`;
   const body=kind==='agency'
     ?indexSkeletonHtml({kind:'performers',layout:indexState.peopleIndexLayout()})
-    :catalogContentSkeletonHtml(t('shell:skeleton.loadingVideos'),cardRatio(gridLayout({active:jav,home:false,portrait:false})));
+    :catalogContentSkeletonHtml(t('shell:skeleton.loadingVideos'),cardRatio(gridLayout({active:jav,home:false})));
   const placeholder=entitySkeletonHtml(kind,head,body,top);
   if($('#index').firstElementChild?.dataset.skeleton!==`entity/${kind}`){
     $('#index').innerHTML=placeholder;
@@ -149,9 +149,6 @@ export function syncEntitySkeletonParts(kind,name){
   const sync=(present,wanted,insert)=>{if(wanted&&!present)insert();else if(!wanted&&present)present.remove()};
   sync(skeleton.querySelector('.entityfoot'),kind!=='agency'&&feedState.hasEntityPart(kind,name,'costars'),
     ()=>skeleton.querySelector('.entityhero')?.insertAdjacentHTML('beforeend',feedState.costarSkeletonFoot()));
-  /* 设置关掉了新作行，骨架也不给它留位。 */
-  sync(skeleton.querySelector('.feednew'),preferencesState.appSettings.feedNewRows!==false&&feedState.hasEntityPart(kind,name,'feed'),
-    ()=>skeleton.querySelector('.entitysection')?.insertAdjacentHTML('beforebegin',feedState.feedNewSkeletonSection()));
   sync(skeleton.querySelector('.entityfacts'),kind==='performer'&&feedState.hasEntityPart(kind,name,'facts'),
     ()=>skeleton.querySelector('.entityprofile')?.insertAdjacentHTML('beforeend',feedState.factsSkeleton()));
 }
@@ -195,8 +192,6 @@ entityState.entityBodySkeleton = ()=>catalogSkeletonHtml();
 entityState.entityPageHelpers = {
   wireDrag:row=>{if(row)wireDrag(row)},
   wireScroller:row=>{if(row)wireHorizontalScroller(row)},
-  wireFeedRow:row=>wireFeedNewRow(row),
-  feedRowHtml,
   receipt:(message,options)=>receiptsState.actionReceipt(message,options),
   failure:(label,error)=>receiptsState.actionFailure(label,error),
   sourceToolsHtml:id=>sourceTools(id),
@@ -234,7 +229,7 @@ export function connectPhotoController(){
       restoreHomeContext:()=>writeShell({barsContext:{type:'home',filters:state}}),
       releaseBodyPreviews:()=>releaseHoverPreviews($('#index [data-entity-body]')),push:pushEntityPage,
       state:()=>({seed:String(state.seed||''),jav:state.jav==='1'}),
-      preferences:()=>({revision:entityState.entityPageRevision,feedRevision:feedState.feedRevision,
+      preferences:()=>({revision:entityState.entityPageRevision,
         photoSize:photoSize(),photoLayout:photoLayout(),photoLayouts:PHOTO_LAYOUTS,
         followImagesOnly:!!preferencesState.appSettings.followImagesOnly,
         javLayout:javLayout(),javLayouts:JAV_LAYOUTS,states:catalogState.VIEW_PILLS,peopleLayout:indexState.peopleIndexLayout(),

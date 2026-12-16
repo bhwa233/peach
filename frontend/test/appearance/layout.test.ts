@@ -20,19 +20,19 @@ describe('卡片版式', () => {
 
   it('版式对象只在真变了的时候换新：卡片按引用比较', () => {
     const settings = settingsWith();
-    const context = { active: true, home: true, portrait: false };
+    const context = { active: true, home: true };
     const first = gridLayout(context, settings);
     expect(gridLayout({ ...context }, settings)).toBe(first);
     settings.homeLayout = 'big';
     const changed = gridLayout(context, settings);
     expect(changed).not.toBe(first);
-    expect(changed).toEqual({ active: true, size: 'big', portrait: false, javImage: 'cover' });
+    expect(changed).toEqual({ active: true, size: 'big', javImage: 'cover' });
   });
 
-  it('骨架与真卡同一个比例：竖屏 9:16，分大小图的路径上大图取正封比例，其余 16:9', () => {
-    const at = (active: boolean, size: 'big' | 'small', portrait: boolean) => cardRatio({ active, size, portrait, javImage: 'cover' });
-    expect([at(true, 'big', true), at(true, 'big', false), at(false, 'big', false), at(true, 'small', false)])
-      .toEqual([9 / 16, COVER_FRONT_RATIO, 16 / 9, 16 / 9]);
+  it('骨架与真卡同一个比例：分大小图的路径上大图取正封比例，其余 16:9', () => {
+    const at = (active: boolean, size: 'big' | 'small') => cardRatio({ active, size, javImage: 'cover' });
+    expect([at(true, 'big'), at(false, 'big'), at(true, 'small')])
+      .toEqual([COVER_FRONT_RATIO, 16 / 9, 16 / 9]);
     /* 比本机最宽的正封（0.749）还宽一点：大图只留正封、一张都不从左边切。 */
     expect(COVER_FRONT_RATIO).toBe(0.75);
   });

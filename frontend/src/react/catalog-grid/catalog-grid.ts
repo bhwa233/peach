@@ -15,11 +15,8 @@ import { readColumnFilters } from '../../column-filters';
 import { javImageKind } from '../../jav-artwork';
 import type { CatalogGridProps, MediaItem, MediaPage } from './types';
 import { queryClient } from '../query';
-import { PORTRAIT } from '../../core/stored-values';
 import { getCatalogListPosition } from './catalog-list-position';
 
-/** 竖屏带一条默认放几张；设置里可改（`shortsLimit`），默认值同 `appearance/settings.ts`。 */
-export const SHORTS_BATCH = 18;
 /** Mix 卡插在每一页的这一位，也就是第 8 张。 */
 export const MIX_SLOT = 7;
 
@@ -58,7 +55,7 @@ export function entityWorksListKey(kind: string, name: string, filters: Readonly
 export function catalogCardProps(props: CatalogGridProps, columnFilters: string | undefined): CatalogGridProps {
   if (!columnFilters || props.wall) return props;
   return { ...props, filters: { ...props.filters, column_filters: mergeCatalogColumns(props.filters?.column_filters, columnFilters) },
-    initial: null, excludeVertical: false, mix: false, shorts: false };
+    initial: null, excludeVertical: false, mix: false };
 }
 
 export function mergeCatalogColumns(address: string | undefined, local: string): string {
@@ -243,46 +240,6 @@ export function arrangeTiles(
   return { tiles, pageStarts };
 }
 
-/** 竖屏带的落点候选：从这一页新增的那几行开始，每个行边界一个；两端各留至少一行，剪在
- *  头尾就成了「置顶」或「垫底」，不是穿插。`addedFrom` 与 `count` 都按最后一段计。 */
-export function shortsBoundaries(count: number, addedFrom: number, columns: number): number[] {
-  const step = Math.max(1, columns);
-  const boundaries: number[] = [];
-  for (let at = Math.max(step, Math.ceil(Math.max(0, addedFrom) / step) * step); at < count; at += step) {
-    boundaries.push(at);
-  }
-  return boundaries;
-}
-
-/** 已经插进网格的一条竖屏带：`at` 是它下面那一段在整列格子里的起点。 */
-export interface ShortsCut {
-  at: number;
-  total: number;
-  items: MediaItem[];
-}
-
-/** 竖屏带的查询串：跟着主列表的筛选与排序走，换一批时它也一起换；一条取 `limit` 张。 */
-export function shortsParams(filters: Readonly<Record<string, string>>, offset: number, limit = SHORTS_BATCH): string {
-  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
-  params.set('orient', PORTRAIT);
-  params.set('limit', String(limit));
-  params.set('offset', String(offset));
-  return params.toString();
-}
-
-/** 把一列格子按竖屏带切成几段，段与段之间插带子。 */
-export function splitSections(tiles: readonly Tile[], cuts: readonly ShortsCut[]) {
-  const ordered = [...cuts].sort((a, b) => a.at - b.at);
-  const sections: { start: number; tiles: Tile[]; strip: ShortsCut | null }[] = [];
-  let start = 0;
-  for (const cut of ordered) {
-    sections.push({ start, tiles: tiles.slice(start, cut.at), strip: cut });
-    start = cut.at;
-  }
-  sections.push({ start, tiles: tiles.slice(start), strip: null });
-  return sections;
-}
-
 /** 每一版已缓存的目录与作品区里的同一张卡换上 `patch`（详情里评分、反馈、稍后看之后）。
  *  只改字段不增删卡：详情不知道每一版筛着哪一档，移出与否等下次取数。 */
 export function replaceCatalogItem(id: number, patch: Partial<MediaItem>): void {
@@ -291,12 +248,6 @@ export function replaceCatalogItem(id: number, patch: Partial<MediaItem>): void 
 
 /** 同上，换的是 `match` 认出来的每一张：一个番号的几段、几个版本共用同一张封面。 */
 export function patchCatalogItems(match: (item: MediaItem) => boolean, patch: Partial<MediaItem>): void {
-  queryClient.setQueriesData<{ cuts: ShortsCut[] }>({ queryKey: ['catalog-short-layout'] }, data => {
-    if (!data || !data.cuts.some(cut => cut.items.some(match))) return data;
-    return { ...data, cuts: data.cuts.map(cut => ({ ...cut,
-      items: cut.items.map(item => match(item) ? { ...item, ...patch } : item),
-    })) };
-  });
   queryClient.setQueriesData<MediaPage>({ queryKey: ['catalog-grid', 'table'] }, data => {
     if (!data?.items.some(match)) return data;
     return { ...data, items: data.items.map(item => match(item) ? { ...item, ...patch } : item) };
