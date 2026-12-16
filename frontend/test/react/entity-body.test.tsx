@@ -34,7 +34,7 @@ function helpers(): EntityBodyHelpers {
 
 function actions(): EntityBodyActions {
   return {
-    open: vi.fn(), openResource: vi.fn(), openShort: vi.fn(), openShorts: vi.fn(), openMix: vi.fn(),
+    open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
     openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
     watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}), mixRelated: vi.fn(async () => []),
     canFlip: () => true, revealSource: vi.fn(async () => ''), loadMorePhotos: vi.fn(async () => {}),
@@ -46,7 +46,7 @@ function props(patch: Partial<EntityBodyProps> = {}): EntityBodyProps {
     kind: 'performer', name: '篠田ゆう', view: 'videos', roster: null, items: page([1, 2, 3]), revision: 1,
     fetchPage: vi.fn(async () => page([])), photos: null, photoSize: 'small', photoLayout: 'masonry',
     helpers: helpers(), actions: actions(),
-    layout: { active: false, size: 'small', portrait: false, javImage: 'cover' },
+    layout: { active: false, size: 'small', javImage: 'cover' },
     selectMode: false, selected: new Set(), seekSeconds: 10, wireDrag: vi.fn(),
     skeletonHtml: () => '<div data-test-skeleton>骨架</div>', groupCollapse: true, canLoadMore: () => false,
     ...patch,

@@ -131,17 +131,14 @@ function serve(plan: Plan = {}) {
 
 function shellProps(patch: Partial<EntityPageProps> = {}): EntityPageProps {
   const host = () => { const el = document.createElement('div'); el.className = 'peach-react'; document.body.append(el); return el };
-  const feed = document.createElement('section');
-  feed.hidden = true;
-  document.body.append(feed);
   return {
     kind: 'performer', name: NAME, filters: {}, media: { media: 'videos', set: 0 }, jav: false, seed: '42',
-    revision: 0, feedRevision: 0, photoSize: 'small', photoLayout: 'masonry', followImagesOnly: false,
+    revision: 0, photoSize: 'small', photoLayout: 'masonry', followImagesOnly: false,
     javLayout: 'small', javLayouts: [['big', '大图', 'maximize'], ['small', '小图', 'layout-grid']],
     photoLayouts: [['fixed', '固定比例', 'layout-grid'], ['masonry', '瀑布流', 'columns-2']],
     states: [{ k: '', label: '全部' }, { k: 'fresh', label: '没看过' }], peopleLayout: 'big',
-    hosts: { filter: host(), feed, body: host() },
-    layout: { active: false, size: 'small', portrait: false, javImage: 'cover' },
+    hosts: { filter: host(), body: host() },
+    layout: { active: false, size: 'small', javImage: 'cover' },
     selectMode: false, selected: new Set(), seekSeconds: 10, wireDrag: vi.fn(),
     skeletonHtml: () => '<div data-test-skeleton></div>', groupCollapse: true, canLoadMore: () => true,
     card: {
@@ -151,7 +148,7 @@ function shellProps(patch: Partial<EntityPageProps> = {}): EntityPageProps {
         personAvatar: vi.fn(() => ({ html: '', face: '' })),
       },
       actions: {
-        open: vi.fn(), openResource: vi.fn(), openShort: vi.fn(), openShorts: vi.fn(), openMix: vi.fn(),
+        open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
         openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
         watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}), mixRelated: vi.fn(async () => []),
         canFlip: () => true, revealSource: vi.fn(async () => ''),
@@ -165,8 +162,7 @@ function shellProps(patch: Partial<EntityPageProps> = {}): EntityPageProps {
         failure: vi.fn(), checkReport: vi.fn() },
     },
     helpers: {
-      portraitImg: () => '', wireDrag: vi.fn(), wireScroller: vi.fn(), wireFeedRow: vi.fn(),
-      feedRowHtml: (data) => `<div class="feednewrow">${(data?.items || []).map((one) => `<div data-feed-id="${one.id}"></div>`).join('')}</div>`,
+      portraitImg: () => '', wireDrag: vi.fn(), wireScroller: vi.fn(),
       receipt: vi.fn(), failure: vi.fn(),
       sourceToolsHtml: () => '', wireSourceTools: vi.fn(), comboItems: () => [],
       sortKeys: vi.fn((sort: string) => [{ key: 'new', label: '入库时间', pressed: sort === 'new', dir: '' as const, ariaLabel: '' }]),
@@ -262,28 +258,14 @@ describe('首屏', () => {
   });
 
   it('资料、作品第一页、整组照片与新作在挂载前取齐，挂上之后不再补请求', async () => {
-    const page = await open({ feed: { items: [{ id: 31, has_cover: true }] } });
+    const page = await open();
     expect(page.calls('/api/entity')).toHaveLength(1);
     expect(page.calls('/api/items')).toHaveLength(1);
     expect(page.calls('/api/photos')).toHaveLength(1);
-    expect(page.calls('/api/feeds/discoveries')[0]?.searchParams.get('entity')).toBe('7001');
+    expect(page.calls('/api/feeds/discoveries')).toHaveLength(0);
     expect(page.fetcher.mock.calls).toHaveLength(page.requestsBeforeMount);
     expect(cards(page.props)).toEqual(['1', '2', '3']);
     expect(readout(page.props)).toBe('视频 · 3');
-    expect(page.props.hosts.feed.querySelector('[data-feed-id="31"]')).not.toBeNull();
-  });
-
-  it('设置关掉了新作行：不预取、不取数，宿主收着', async () => {
-    const { appSettingsStore } = await import('@peach/appearance');
-    appSettingsStore().value.feedNewRows = false;
-    try {
-      const page = await open({ feed: { items: [{ id: 31, has_cover: true }] } });
-      expect(page.calls('/api/feeds/discoveries')).toHaveLength(0);
-      expect(page.props.hosts.feed.hidden).toBe(true);
-      expect(page.props.hosts.feed.querySelector('[data-feed-id]')).toBeNull();
-    } finally {
-      appSettingsStore().value.feedNewRows = true;
-    }
   });
 
   it('路由已经取得的实体资料直接用于首屏，作品和照片仍并行取齐', async () => {
@@ -646,7 +628,6 @@ describe('写操作', () => {
     const portrait = () => page.props.hosts.filter.ownerDocument.querySelector('[data-test-portrait]')?.getAttribute('src');
     expect(portrait()).toBe('/entity-image?v=old');
     expect(cards(page.props)).toEqual(['1', '2', '3']);
-    const feedBefore = page.calls('/api/feeds/discoveries').length;
     await click(page.host.querySelector('[data-profile-edit-open]'));
     await click(document.querySelector('[data-profile-avatar]'));
     await settle();
@@ -663,7 +644,7 @@ describe('写操作', () => {
     const avatars = [...page.props.hosts.body.querySelectorAll<HTMLImageElement>('[data-media-avatar] img')];
     expect(avatars).toHaveLength(3);
     expect(avatars.every(image => new URL(image.src).searchParams.get('v') === 'new')).toBe(true);
-    expect(page.calls('/api/feeds/discoveries').length).toBeGreaterThan(feedBefore);
+    expect(page.calls('/api/feeds/discoveries')).toHaveLength(0);
     // 首页顶栏那排头像是壳缓存着的，也得告诉它作废。
     expect(page.props.actions.avatarChanged).toHaveBeenCalledOnce();
   });
@@ -700,26 +681,5 @@ describe('写操作', () => {
     await settle();
     expect(page.props.helpers.failure).toHaveBeenCalledWith('取消订阅新作', expect.any(Error));
     expect(toggle().checked).toBe(true);
-  });
-
-  it('刚订上：等服务端这一轮拉取跑完，再把新作那一行重取一遍；跑着的时候不重取', async () => {
-    const page = await open({ checks: ['running', 'idle'] });
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
-    await click(page.host.querySelector<HTMLInputElement>('[data-entry-feed] input[role="switch"]'));
-    await settle();
-    const step = async () => { await act(async () => { vi.advanceTimersByTime(3000) }); await settle() };
-    await step();
-    expect(page.calls('/api/feeds/check')).toHaveLength(1);
-    expect(page.calls('/api/feeds/discoveries')).toHaveLength(1);
-    await step();
-    expect(page.calls('/api/feeds/check')).toHaveLength(2);
-    expect(page.calls('/api/feeds/discoveries')).toHaveLength(2);
-  });
-
-  it('合集开关改了换一个代次，新作那一行重取', async () => {
-    const page = await open();
-    await push({ feedRevision: 1 });
-    await settle();
-    expect(page.calls('/api/feeds/discoveries')).toHaveLength(2);
   });
 });

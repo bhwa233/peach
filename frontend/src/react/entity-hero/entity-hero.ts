@@ -5,7 +5,6 @@
  * 右边的资料表、外链、外部入口和同台艺人。 */
 import { brandIcon, foldName, linkMarkUrl, officialLinkText } from '@peach/legacy/core';
 
-import type { FeedNew } from '../feed-new/feed-new';
 import type { PendingWorkItem } from '../components/pending-work';
 import { t } from '../../i18n';
 import { isPersonEntity } from '../../core/entity-links';
@@ -130,10 +129,6 @@ export interface EntityHeroActions {
   deleteProfile?: () => void;
   /** 订阅或取消订阅新作。失败时壳已发过失败回执，这里会收到抛出的错误。 */
   follow(on: boolean): Promise<void>;
-  /** 刚订上：等服务端这一轮拉取跑完，再把新作那一行重取一遍。 */
-  refreshFeedAfterCheck(): void;
-  /** 新作卡上的「不想看」「标为已看过」。 */
-  feedAction(id: number, action: string): Promise<void>;
   /** 换完头像：重进这一页，头像索引在服务端已经换过。 */
   avatarPicked(): void;
   /** 看这一位名下来源的更新：本人的切到这一页的在线视图，别的作者键去关注页只看那一位。 */
@@ -148,8 +143,6 @@ export interface EntityHeroHelpers {
   portraitImg(): string;
   /** 横滚行接上拖动与滚轮（`wireDrag`）。 */
   wireScroller(row: Element | null): void;
-  /** 新作那一行：拖动、滚轮，按设置接自动滚动。 */
-  wireFeedRow(row: Element | null): void;
   /** 操作回执（`actionReceipt`），给了 `undo` 就带一颗撤销键。 */
   receipt(message: string, options?: { undo?: () => Promise<void> }): void;
 }
@@ -159,12 +152,6 @@ export interface EntityHeroProps {
   /** 地址栏上的那个名字：首字母垫底取它，和骨架同一个字。 */
   name: string;
   entity: EntityHeroData;
-  /** 这一页的新作（`feed-new/feed-new.ts` 取回来的条目与壳拼好的整行 HTML）。 */
-  feedNew: FeedNew | null;
-  feedError?: string;
-  retryFeed?(): void;
-  /** 壳在 `#index` 里留给新作那一行的 `section.feednew[data-feed-new]`。 */
-  feedHost: HTMLElement | null;
   /** 这一页是不是 JAV 语境（`entityJavLayout`）。 */
   jav: boolean;
   actions: EntityHeroActions;

@@ -39,14 +39,19 @@ function CropIcon({ className }: { className: string }) {
   );
 }
 
-export function CoverCrop({ code, coverUrl, box, onSaved, labelled = false }: CoverCropProps & { labelled?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function CoverCrop({ code, coverUrl, box, onSaved, labelled = false, open: controlledOpen, onOpenChange }: CoverCropProps & {
+  labelled?: boolean; open?: boolean; onOpenChange?(open: boolean): void;
+}) {
+  const [innerOpen, setInnerOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : innerOpen;
+  const setOpen = (next: boolean) => { if (!controlled) setInnerOpen(next); onOpenChange?.(next) };
   const trigger = { type: 'button' as const, 'aria-haspopup': 'dialog' as const, 'data-cover-crop': '',
     'aria-label': t('catalog:coverCrop.cropFor', { code }), title: t('catalog:coverCrop.buttonTip'),
     onClick: () => setOpen(true) };
   return (
     <>
-      {labelled ? <Button variant="secondary" size="small" {...trigger}>
+      {controlled ? null : labelled ? <Button variant="secondary" size="small" {...trigger}>
         <span data-copy-key="catalog.coverCrop.title">{t('catalog:coverCrop.title')}</span>
       </Button> : <button {...trigger}
         className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary outline-none transition-colors hover:bg-background-primary-hover hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">

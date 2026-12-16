@@ -31,20 +31,20 @@ const performer = (extra: Partial<EntityHeroData> = {}): EntityHeroData => ({
 function actions(patch: Partial<EntityHeroActions> = {}): EntityHeroActions {
   return {
     openEntity: vi.fn(), follow: vi.fn(async () => {}),
-    refreshFeedAfterCheck: vi.fn(), feedAction: vi.fn(async () => {}), avatarPicked: vi.fn(),
+    avatarPicked: vi.fn(),
     openFollowAuthor: vi.fn(), confirmFollowAuthor: vi.fn(async () => {}), ...patch,
   };
 }
 
 function helpers(patch: Partial<EntityHeroHelpers> = {}): EntityHeroHelpers {
   return {
-    portraitImg: () => '', wireScroller: vi.fn(), wireFeedRow: vi.fn(), receipt: vi.fn(), ...patch,
+    portraitImg: () => '', wireScroller: vi.fn(), receipt: vi.fn(), ...patch,
   };
 }
 
 function props(patch: Partial<EntityHeroProps> = {}): EntityHeroProps {
   return {
-    kind: 'performer', name: '葵つかさ', entity: performer(), feedNew: null, feedHost: null, jav: true,
+    kind: 'performer', name: '葵つかさ', entity: performer(), jav: true,
     actions: actions(), helpers: helpers(), ...patch,
   };
 }
@@ -432,7 +432,7 @@ describe('关注里的来源', () => {
 describe('订阅新作', () => {
   const toggle = (host: HTMLElement) => host.querySelector<HTMLInputElement>('[data-entry-feed] input[role="switch"]')!;
 
-  it('写回成功才拨过去，发带撤销的回执并等这一轮拉取；撤销是另一次写回', async () => {
+  it('写回成功才拨过去，发带撤销的回执；撤销是另一次写回', async () => {
     const acts = actions();
     const help = helpers();
     const host = await open(props({ actions: acts, helpers: help }));
@@ -440,7 +440,6 @@ describe('订阅新作', () => {
     await settle();
     expect(acts.follow).toHaveBeenCalledWith(true);
     expect(toggle(host).checked).toBe(true);
-    expect(acts.refreshFeedAfterCheck).toHaveBeenCalledTimes(1);
     const [message, options] = vi.mocked(help.receipt).mock.calls[0]!;
     expect(message).toBe('已订阅新作');
     await act(async () => { await options?.undo?.() });
@@ -456,7 +455,6 @@ describe('订阅新作', () => {
     await settle();
     expect(toggle(host).checked).toBe(false);
     expect(help.receipt).not.toHaveBeenCalled();
-    expect(acts.refreshFeedAfterCheck).not.toHaveBeenCalled();
   });
 
   it('悬停出说明，读屏描述只在说明开着时挂；Escape 收起', async () => {
@@ -482,65 +480,6 @@ describe('订阅新作', () => {
     await act(async () => { finish() });
     await settle();
     expect(toggle(host).getAttribute('aria-busy')).toBeNull();
-  });
-});
-
-describe('新作那一行', () => {
-  const row = '<div class="feednewrow">'
-    + '<div data-feed-id="11"><button data-feed-action="ignore">不想看</button></div>'
-    + '<div data-feed-id="12"><button data-feed-action="read">已看过</button></div></div>';
-
-  it('一条都没有就整块不出', async () => {
-    const feedHost = document.createElement('section');
-    document.body.append(feedHost);
-    await open(props({ feedHost, feedNew: { items: [], html: '' } }));
-    expect(feedHost.hidden).toBe(true);
-    expect(feedHost.querySelector('[data-feed-id]')).toBeNull();
-  });
-
-  it('忽略的当场消失，已看过的留在原位变淡，全部收完整块藏起', async () => {
-    const feedHost = document.createElement('section');
-    feedHost.hidden = true;
-    document.body.append(feedHost);
-    const acts = actions();
-    const help = helpers();
-    await open(props({ feedHost, actions: acts, helpers: help, feedNew: { items: [{ id: 11 }, { id: 12 }], html: row } }));
-    expect(feedHost.hidden).toBe(false);
-    expect(help.wireFeedRow).toHaveBeenCalledWith(feedHost.querySelector('.feednewrow'));
-    await click(feedHost.querySelector('[data-feed-action="read"]'));
-    await settle();
-    expect(acts.feedAction).toHaveBeenLastCalledWith(12, 'read');
-    expect(feedHost.querySelector('[data-feed-id="12"]')?.classList.contains('isread')).toBe(true);
-    await click(feedHost.querySelector('[data-feed-action="ignore"]'));
-    await settle();
-    expect(acts.feedAction).toHaveBeenLastCalledWith(11, 'ignore');
-    expect(feedHost.querySelector('[data-feed-id="11"]')).toBeNull();
-    expect(feedHost.hidden).toBe(false);
-    feedHost.querySelector<HTMLElement>('[data-feed-id="12"] button')!.dataset.feedAction = 'ignore';
-    await click(feedHost.querySelector('[data-feed-id="12"] button'));
-    await settle();
-    expect(feedHost.querySelector('[data-feed-id]')).toBeNull();
-    expect(feedHost.hidden).toBe(true);
-  });
-
-  it('单击加入与取消想要，卡片保留原位置和样式', async () => {
-    const feedHost = document.createElement('section');
-    document.body.append(feedHost);
-    const acts = actions();
-    const html = '<div class="feednewrow"><div data-feed-id="13">'
-      + '<button data-feed-action="want" aria-pressed="false" title="想要">想要</button></div></div>';
-    await open(props({ feedHost, actions: acts, feedNew: { items: [{ id: 13 }], html } }));
-    const key = () => feedHost.querySelector<HTMLElement>('[data-feed-id="13"] button')!;
-    await click(key());
-    await settle();
-    expect(acts.feedAction).toHaveBeenLastCalledWith(13, 'want');
-    expect([key().dataset.feedAction, key().getAttribute('aria-pressed'), key().title.split('\n')[0]]).toEqual(['unwant', 'true', '取消想要']);
-    await click(key());
-    expect(acts.feedAction).toHaveBeenCalledTimes(2);
-    expect(acts.feedAction).toHaveBeenLastCalledWith(13, 'unwant');
-    expect([key().dataset.feedAction, key().getAttribute('aria-pressed'), key().title]).toEqual(['want', 'false', '想要']);
-    expect(feedHost.querySelector('[data-feed-id="13"]')?.classList.contains('isread')).toBe(false);
-    expect(feedHost.hidden).toBe(false);
   });
 });
 

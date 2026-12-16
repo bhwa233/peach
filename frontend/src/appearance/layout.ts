@@ -39,24 +39,23 @@ export const photoLayout = (settings: LayoutSettings = current()): string =>
   allowedSetting(settings.photoLayout, PHOTO_LAYOUT_KEYS, 'masonry');
 
 /** 一屏卡片的版式。`active` 为假的路径（标签页、搜索结果…）卡片不分大小图。 */
-export interface GridLayout { active: boolean; size: JavLayout; portrait: boolean; javImage: string }
+export interface GridLayout { active: boolean; size: JavLayout; javImage: string }
 
 /* 只在真变了的时候换新对象：卡片按引用比较，版式对象每次都新建的话，选一张卡也会让整屏每一张都重画一遍。 */
 let gridLayoutValue: GridLayout | null = null;
 export function gridLayout(
-  context: { active: boolean; home: boolean; portrait: boolean }, settings: LayoutSettings = current(),
+  context: { active: boolean; home: boolean }, settings: LayoutSettings = current(),
 ): GridLayout {
   const next: GridLayout = {
-    active: context.active, size: cardLayoutFor(context.home, settings), portrait: context.portrait, javImage: settings.javImage,
+    active: context.active, size: cardLayoutFor(context.home, settings), javImage: settings.javImage,
   };
   const previous = gridLayoutValue;
   if (!previous || (Object.keys(next) as (keyof GridLayout)[]).some((key) => next[key] !== previous[key])) gridLayoutValue = next;
   return gridLayoutValue!;
 }
 
-/** 作品网格的骨架与真卡共享比例：显式竖屏为 9:16，大图为正封比例，其余为 16:9。 */
+/** 作品网格的骨架与真卡共享比例：大图为正封比例，其余为 16:9。 */
 export function cardRatio(layout: GridLayout): number {
-  if (layout.portrait) return 9 / 16;
   return layout.active && layout.size === 'big' ? COVER_FRONT_RATIO : 16 / 9;
 }
 

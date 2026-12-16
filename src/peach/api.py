@@ -594,6 +594,7 @@ class _LedgerActivation:
         self.stopping = asyncio.Event()
         self.lock = asyncio.Lock()
         self.automatic_started = False
+        self.startup_sync_started = False
         self.task = None
 
     async def start(self):
@@ -643,6 +644,15 @@ class _LedgerActivation:
                 repairs = getattr(self.app.state, 'upgrade_repairs', None)
                 if reclaim is not None and getattr(repairs, 'available', False):
                     reclaim.prime()
+                if not self.startup_sync_started:
+                    self.startup_sync_started = True
+                    push_discovery = getattr(self.app.state, 'push_discovery', None)
+                    enabled = bool(getattr(push_discovery, 'available', False)
+                                   and getattr(getattr(push_discovery, 'config', None), 'enabled', False))
+                    if enabled:
+                        from .web_library_processing import sync_new_files_on_startup
+                        await asyncio.to_thread(sync_new_files_on_startup, self.contract,
+                                                getattr(self.app.state, 'sync', None), enabled=True)
             return ready
 
     async def _wait_for_installation(self):

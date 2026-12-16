@@ -111,13 +111,11 @@ function entityFrame() {
   const frame = document.createElement('template');
   frame.innerHTML = `<div data-entity-hero><div class="peach-react"></div></div>
     <div data-entity-filter><div class="peach-react"></div></div>
-    <section class="feednew" data-feed-new aria-label="未入库的新作" hidden></section>
     <div data-entity-body><div class="peach-react"></div></div>`;
   const parts = [...frame.content.childNodes];
   const hero = frame.content.querySelector<HTMLElement>('[data-entity-hero]')!;
   const hosts = {
     filter: frame.content.querySelector<HTMLElement>('[data-entity-filter]>.peach-react')!,
-    feed: frame.content.querySelector<HTMLElement>('[data-feed-new]')!,
     body: frame.content.querySelector<HTMLElement>('[data-entity-body]>.peach-react')!,
   };
   const place = (container: Element) => { container.replaceChildren(...parts); return hero.firstElementChild as HTMLElement };
@@ -127,10 +125,10 @@ function entityFrame() {
 function entityProps(name: string, hosts: EntityPageProps['hosts']): EntityPageProps {
   return {
     kind: 'performer', name, filters: {}, media: { media: 'videos', set: 0 }, jav: false, seed: '42',
-    revision: 0, feedRevision: 0, photoSize: 'small', photoLayout: 'masonry', followImagesOnly: false,
+    revision: 0, photoSize: 'small', photoLayout: 'masonry', followImagesOnly: false,
     javLayout: 'small', javLayouts: [['small', '小图', 'layout-grid']], photoLayouts: [['masonry', '瀑布流', 'columns-2']],
     states: [{ k: '', label: '全部' }], peopleLayout: 'big', hosts,
-    layout: { active: false, size: 'small', portrait: false, javImage: 'cover' },
+    layout: { active: false, size: 'small', javImage: 'cover' },
     selectMode: false, selected: new Set(), seekSeconds: 10, wireDrag: vi.fn(),
     skeletonHtml: () => '<div data-test-skeleton></div>', groupCollapse: true, canLoadMore: () => true,
     card: {
@@ -139,7 +137,7 @@ function entityProps(name: string, hosts: EntityPageProps['hosts']): EntityPageP
         personAvatar: vi.fn(() => ({ html: '', face: '' })),
       },
       actions: {
-        open: vi.fn(), openResource: vi.fn(), openShort: vi.fn(), openShorts: vi.fn(), openMix: vi.fn(),
+        open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
         openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
         watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}), mixRelated: vi.fn(async () => []),
         canFlip: () => true, revealSource: vi.fn(async () => ''),
@@ -153,8 +151,8 @@ function entityProps(name: string, hosts: EntityPageProps['hosts']): EntityPageP
         failure: vi.fn(), checkReport: vi.fn() },
     },
     helpers: {
-      portraitImg: () => '', wireDrag: vi.fn(), wireScroller: vi.fn(), wireFeedRow: vi.fn(),
-      feedRowHtml: () => '<div class="feednewrow"></div>', receipt: vi.fn(), failure: vi.fn(),
+      portraitImg: () => '', wireDrag: vi.fn(), wireScroller: vi.fn(),
+      receipt: vi.fn(), failure: vi.fn(),
       sourceToolsHtml: () => '', wireSourceTools: vi.fn(), comboItems: () => [],
       sortKeys: vi.fn(() => [{ key: 'new', label: '入库时间', pressed: true, dir: '' as const, ariaLabel: '' }]),
     },
@@ -196,7 +194,7 @@ it('冷启动深链资料页：骨架留到首屏取齐，元素排的框架与�
   await act(async () => { expect(await opened).toBe(true) });
   expect(batches[0], '骨架撤下的那一批变化里资料卡已经画好').toEqual({ skeleton: false, painted: true });
   expect([...index.children].map((el) => el.getAttribute('data-entity-hero') ?? el.getAttribute('data-entity-filter')
-    ?? el.getAttribute('data-feed-new') ?? el.getAttribute('data-entity-body'))).toEqual(['', '', '', '']);
+    ?? el.getAttribute('data-entity-body'))).toEqual(['', '', '']);
   expect(hosts.filter.childElementCount, '浮层经 portal 画进元素排的那一块').toBeGreaterThan(0);
   expect(hosts.body.querySelectorAll('[data-media-card]')).toHaveLength(2);
   expect(r.managedEntry(index)).toMatchObject({ path: '/performers/*', host: index.querySelector('[data-entity-hero] > .peach-react') });

@@ -11,9 +11,7 @@ import { cx } from '@/utils/cx';
 import { ActionSpinner } from '../components/action-spinner';
 
 import { boundedPreference } from '../../number-setting';
-import {
-  HOME_SHORTS_DEFAULT, HOME_SHORTS_MAX, HOME_SHORTS_MIN, NOTIFICATION_DEFAULTS, NOTIFICATION_LIMIT_MAX,
-} from '../../appearance/settings';
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_LIMIT_MAX } from '../../appearance/settings';
 import { t } from '../../i18n';
 
 export type NumberUnit = 'items' | 'seconds' | 'videos' | 'entries' | 'minutes' | 'percent';
@@ -35,11 +33,7 @@ export const NUMBER_SPECS = {
   doubleTapPercentSetting: { min: 15, max: 45, unit: 'percent', fallback: 35 },
   resumeRestartSetting: { min: 1, max: 20, unit: 'percent', optional: true, fallback: 5 },
   relatedLimitSetting: { min: 1, max: 60, unit: 'items', optional: true, fallback: 20 },
-  /* 上限跟 `/api/feeds/discoveries` 一致，服务端多于 100 也只回 100 部。 */
-  feedLimitSetting: { min: 1, max: 100, unit: 'videos', fallback: 12 },
   searchHistoryLimitSetting: { min: 1, max: 50, unit: 'entries', optional: true, fallback: 10 },
-  /* 关掉是 0：首页不插竖屏带，竖屏回主网格。上下限同 `appearance/settings.ts` 的归一化。 */
-  homeShortsSetting: { min: HOME_SHORTS_MIN, max: HOME_SHORTS_MAX, unit: 'items', optional: true, fallback: HOME_SHORTS_DEFAULT },
   followScheduleSetting: { min: 15, max: 10080, unit: 'minutes', optional: true, fallback: 60 },
   /* 订阅源拉取的定时，默认档同 `settings-data.ts` 的 `SCHEDULES.feed`。 */
   feedScheduleSetting: { min: 15, max: 10080, unit: 'minutes', optional: true, fallback: 360 },

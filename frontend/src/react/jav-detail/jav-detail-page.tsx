@@ -79,7 +79,6 @@ function Work({ code, item, actions, readOnly, cardCover }: WorkProps & { item: 
     queryClient.setQueryData<JavDetail>(javDetailKey(code), current => current ? { ...current, wanted: !!id, want_id: id } : current);
     actions.receipt(id ? t('catalog:javWant.added') : t('catalog:javWant.removed'));
     void invalidateWants();
-    void queryClient.invalidateQueries({ queryKey: ['feed-new'] });
     void queryClient.invalidateQueries({ queryKey: ['jav-discoveries'] });
   }) };
   return <>

@@ -479,5 +479,187 @@ class MissavDirectoryTests(unittest.TestCase):
         self.assertEqual(next(row["url"] for row in rows if row["site"] == "missav"),
                          "https://missav.ai/dm102/cn/actresses/A")
 
+
+class JavdbPlayerLinksTests(unittest.TestCase):
+    def test_work_link_prefers_direct_javdb_url_and_applies_mirror(self):
+        settings = entry_links.defaults()
+        settings["javdb"]["host"] = "javdb521.com"
+        link = entry_links.javdb_work_link(
+            settings,
+            "SSIS-001",
+            source_urls=["https://example.com/v/wrong", "https://javdb.com/v/Ab12C?locale=zh"],
+            video_id="IgnoredId",
+        )
+        self.assertEqual(link, {
+            "code": "SSIS-001",
+            "url": "https://javdb521.com/v/Ab12C",
+            "fallback": False,
+        })
+
+    def test_work_link_uses_video_id_then_falls_back_to_code_search(self):
+        settings = entry_links.defaults()
+        direct = entry_links.javdb_work_link(settings, "SSIS-001", video_id="Xy98Z")
+        self.assertEqual(direct, {
+            "code": "SSIS-001",
+            "url": "https://javdb.com/v/Xy98Z",
+            "fallback": False,
+        })
+        fallback = entry_links.javdb_work_link(settings, "FC2-PPV-1234567")
+        self.assertEqual(fallback, {
+            "code": "FC2-PPV-1234567",
+            "url": "https://javdb.com/search?q=FC2-PPV-1234567&f=all",
+            "fallback": True,
+        })
+
+    def test_performer_link_picks_primary_actor_id_and_falls_back_to_japanese_name_search(self):
+        settings = entry_links.defaults()
+        settings["javdb"]["host"] = "javdb521.com"
+        backfilled = ref("javdb", "MmbDR") | {"metadata_json": json.dumps({"source": "backfill"})}
+        credited = ref("javdb", "bkxd") | {"metadata_json": json.dumps({"source": "javdb", "provider_id": "NNPJ-466"})}
+        direct = entry_links.javdb_performer_link(settings, "森日向子", [backfilled, credited], entity_id=7)
+        self.assertEqual(direct, {
+            "id": 7,
+            "name": "森日向子",
+            "url": "https://javdb521.com/actors/bkxd",
+            "fallback": False,
+        })
+        fallback = entry_links.javdb_performer_link(
+            settings, "三上悠亚", (), [alias("三上悠亜", "javdb")], entity_id=8,
+        )
+        self.assertEqual(fallback, {
+            "id": 8,
+            "name": "三上悠亚",
+            "url": f"https://javdb521.com/search?f=actor&q={quote('三上悠亜', safe='')}",
+            "fallback": True,
+        })
+
+
+class ItemDetailJavdbLinksTests(unittest.TestCase):
+    def setUp(self):
+        from peach import migrations
+        from peach.repository import LedgerDatabase
+        from peach.web_state import WebContract
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        db_path = root / "ledger.db"
+        migrations.upgrade(db_path, Path(__file__).resolve().parents[1] / "migrations")
+        self.db = LedgerDatabase(db_path)
+        self.entry_root = root / "state"
+        self.sources_root = root / "sources"
+        self.contract = WebContract(
+            self.db.db_path,
+            cover_root=root / "generated" / "covers",
+            entry_links_root=self.entry_root,
+            follow_sources_root=self.sources_root,
+        )
+
+    def _insert_asset(self, conn, *, path: str, name: str, code: str | None, studio: str = "", region: str = ""):
+        cur = conn.execute(
+            "INSERT INTO asset(location,path,name,medium,code,studio,region,size,duration) "
+            "VALUES('local',?,?, 'video', ?, ?, ?, 1024, 3600)",
+            (path, name, code, studio, region),
+        )
+        return int(cur.lastrowid)
+
+    def _insert_entity(self, conn, kind: str, name: str) -> int:
+        from peach.entities import normalize_entity_name
+
+        now = "2026-12-15T00:00:00Z"
+        cur = conn.execute(
+            "INSERT INTO entity(kind,canonical_name,normalized_name,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (kind, name, normalize_entity_name(name), now, now),
+        )
+        return int(cur.lastrowid)
+
+    def test_q_item_builds_javdb_work_and_performer_links_with_mirror_and_fallback(self):
+        from peach import web_catalog
+
+        entry_links.save(self.entry_root, {"sites": {"javdb": {"host": "javdb521.com"}, "missav": {"host": ""}}})
+        snap_dir = self.sources_root / "library-metadata"
+        snap_dir.mkdir(parents=True, exist_ok=True)
+        (snap_dir / "SSIS-001-javdb.json").write_text(
+            json.dumps({"source": "javdb", "source_url": "https://javdb.com/v/Ab12C"}),
+            encoding="utf-8",
+        )
+        with self.db.write_transaction() as conn:
+            aid = self._insert_asset(conn, path=r"D:\JAV\SSIS-001.mp4", name="SSIS-001.mp4",
+                                     code="SSIS-001", studio="S1")
+            p1 = self._insert_entity(conn, "performer", "森日向子")
+            p2 = self._insert_entity(conn, "performer", "三上悠亚")
+            conn.execute("INSERT INTO asset_entity(asset_id,entity_id,role,source) VALUES(?,?,'performer','test')", (aid, p1))
+            conn.execute("INSERT INTO asset_entity(asset_id,entity_id,role,source) VALUES(?,?,'performer','test')", (aid, p2))
+            conn.execute(
+                "INSERT INTO entity_external_ref(entity_id,provider,external_kind,external_id,metadata_json) "
+                "VALUES(?,'javdb','performer','MmbDR',?)",
+                (p1, json.dumps({"source": "backfill"})),
+            )
+            conn.execute(
+                "INSERT INTO entity_external_ref(entity_id,provider,external_kind,external_id,metadata_json) "
+                "VALUES(?,'javdb','performer','bkxd',?)",
+                (p1, json.dumps({"source": "javdb", "provider_id": "SSIS-001"})),
+            )
+            conn.execute(
+                "INSERT INTO entity_alias(entity_id,alias,normalized_alias,source) VALUES(?,?,?,'javdb')",
+                (p2, "三上悠亜", "三上悠亜"),
+            )
+
+        payload = web_catalog.q_item(self.contract, aid)
+        self.assertEqual(payload["javdb_links"]["work"], {
+            "code": "SSIS-001",
+            "url": "https://javdb521.com/v/Ab12C",
+            "fallback": False,
+        })
+        by_name = {row["name"]: row for row in payload["javdb_links"]["performers"]}
+        self.assertEqual(by_name["森日向子"]["url"], "https://javdb521.com/actors/bkxd")
+        self.assertFalse(by_name["森日向子"]["fallback"])
+        self.assertEqual(by_name["三上悠亚"]["url"], f"https://javdb521.com/search?f=actor&q={quote('三上悠亜', safe='')}")
+        self.assertTrue(by_name["三上悠亚"]["fallback"])
+        ref_urls = {row["name"]: row.get("source_url") for row in payload["entity_refs"]["performer"]}
+        self.assertEqual(ref_urls["森日向子"], "https://javdb521.com/actors/bkxd")
+        self.assertEqual(ref_urls["三上悠亚"], f"https://javdb521.com/search?f=actor&q={quote('三上悠亜', safe='')}")
+
+    def test_q_item_handles_fc2_work_only_and_omits_non_jav(self):
+        from peach import web_catalog
+
+        with self.db.write_transaction() as conn:
+            fc2_id = self._insert_asset(conn, path=r"D:\FC2\FC2-PPV-1234567.mp4",
+                                        name="FC2-PPV-1234567.mp4", code=None)
+            seller_id = self._insert_entity(conn, "creator", "fc2seller")
+            conn.execute("INSERT INTO asset_entity(asset_id,entity_id,role,source) VALUES(?,?,'creator','test')", (fc2_id, seller_id))
+            plain_id = self._insert_asset(conn, path=r"D:\Clips\home.mp4",
+                                          name="home.mp4", code=None, region="west")
+
+        fc2_payload = web_catalog.q_item(self.contract, fc2_id)
+        self.assertEqual(fc2_payload["javdb_links"], {
+            "work": {
+                "code": "FC2-PPV-1234567",
+                "url": "https://javdb.com/search?q=FC2-PPV-1234567&f=all",
+                "fallback": True,
+            },
+            "performers": [],
+        })
+        plain_payload = web_catalog.q_item(self.contract, plain_id)
+        self.assertNotIn("javdb_links", plain_payload)
+
+    def test_q_item_resolves_direct_work_link_from_feed_discovery(self):
+        from peach import web_catalog
+
+        with self.db.write_transaction() as conn:
+            aid = self._insert_asset(conn, path=r"D:\JAV\ABP-123.mp4", name="ABP-123.mp4",
+                                     code="ABP-123", studio="Prestige")
+            conn.execute(
+                "INSERT INTO feed_discovery(code,title,link,discovered_at) VALUES('ABP-123','t',?,'2026-12-15T00:00:00Z')",
+                ("https://javdb.com/v/Feed99",),
+            )
+        payload = web_catalog.q_item(self.contract, aid)
+        self.assertEqual(payload["javdb_links"]["work"], {
+            "code": "ABP-123",
+            "url": "https://javdb.com/v/Feed99",
+            "fallback": False,
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

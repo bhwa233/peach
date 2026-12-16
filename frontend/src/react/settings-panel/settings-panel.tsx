@@ -674,12 +674,6 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
           onToggle={(on) => { settings.completionPrompt = on; save() }} />
       </SettingsCard>
       <SettingsCard title={t('navigation:sidebar.home')}>
-        <Row title={t('settings:preferencesPanel.homeShorts')} description={t('settings:preferencesPanel.homeShortsHelp')}>
-          <div id="homeShortsSetting">
-            <NumberSetting key={epoch} id="homeShortsSetting" label={t('settings:preferencesPanel.homeShorts')} value={settings.homeShortsLimit}
-              onApply={(value) => { settings.homeShortsLimit = value; save(); current.changed('homeShorts') }} />
-          </div>
-        </Row>
         <ToggleRow id="homeTiersSetting" title={t('settings:preferencesPanel.homeTiers')} checked={settings.homeTiers}
           onToggle={(on) => { settings.homeTiers = on; save(); current.changed('homeTiers') }} />
         <ToggleRow id="homePreviewOnlySetting" title={t('settings:preferencesPanel.homePreviewOnly')}
@@ -709,20 +703,6 @@ function JavGroup({ host: current, tab, epoch }: GroupProps) {
         </Row>
       </SettingsCard>
       <SettingsCard title={t('settings:preferencesPanel.newReleases')}>
-        <ToggleRow id="feedNewRowsSetting" title={t('settings:preferencesPanel.feedNewRows')} checked={settings.feedNewRows}
-          onToggle={(on) => { settings.feedNewRows = on; save(); current.changed('feedNewRows') }} />
-        {/* 数量与自动滚动只作用于首页和人物页的新作行：行关了就收起；合集开关还管「JAV → 新作」与未读数，照常显示。 */}
-        {settings.feedNewRows ? <>
-          <Row title={t('settings:preferencesPanel.feedLimit')} description={t('settings:preferencesPanel.feedLimitHelp')}>
-            <div id="feedLimitSetting">
-              <NumberSetting key={epoch} id="feedLimitSetting" label={t('settings:preferencesPanel.feedLimitInput')} value={settings.feedLimit}
-                onApply={(value) => { settings.feedLimit = boundedPreference(value, 1, 100, 12); save(); current.changed('feedLimit') }} />
-            </div>
-          </Row>
-          <ToggleRow id="feedAutoScrollSetting" title={t('settings:preferencesPanel.autoScroll')}
-            description={t('settings:preferencesPanel.autoScrollHelp')} checked={settings.feedAutoScroll}
-            onToggle={(on) => { settings.feedAutoScroll = on; save(); current.changed('feedAutoScroll') }} />
-        </> : null}
         {FEED_COMPILATIONS.map(([id, key, label, title]) => (
           <CompilationToggle key={id} host={current} id={id} settingKey={key} label={label} title={title} />
         ))}

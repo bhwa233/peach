@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "d221038a-2c72-4611-a4fe-727038e159d0", e._sentryDebugIdIdentifier = "sentry-dbid-d221038a-2c72-4611-a4fe-727038e159d0");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "94351734-10d3-458c-9382-3bfd4c2796b1", e._sentryDebugIdIdentifier = "sentry-dbid-94351734-10d3-458c-9382-3bfd4c2796b1");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -1862,6 +1862,17 @@ var We = "peach.settings.v1", Ge = {
 		revealTip: "Open the source file's directory in the file manager",
 		syncDeletions: "Sync deletions",
 		syncDeletionsTip: "Check this directory: files deleted from disk move to the Peach trash, and those with your activity are marked as gone"
+	},
+	detailJavdb: {
+		label: "JavDB",
+		moreActions: "More actions",
+		openPerformer: "Open {{name}} on JavDB",
+		openWork: "Open {{code}} on JavDB",
+		performersCount: "Actresses ({{count, number}})",
+		performersMenu: "Actress JavDB links",
+		searchPerformer: "Search {{name}} on JavDB",
+		searchWork: "Search {{code}} on JavDB",
+		workFallback: "Video"
 	},
 	detailSpecs: {
 		openRegion: "Show videos from this region",
@@ -10736,6 +10747,17 @@ var We = "peach.settings.v1", Ge = {
 		revealTip: "在文件管理器里打开源文件所在目录",
 		syncDeletions: "同步删除",
 		syncDeletionsTip: "核对该目录：磁盘上已删除的移入 Peach 回收站，带个人记录的标为已消失"
+	},
+	detailJavdb: {
+		label: "JavDB",
+		moreActions: "更多操作",
+		openPerformer: "在 JavDB 查看 {{name}}",
+		openWork: "在 JavDB 查看 {{code}}",
+		performersCount: "女优 ({{count, number}})",
+		performersMenu: "女优 JavDB 链接",
+		searchPerformer: "在 JavDB 搜索 {{name}}",
+		searchWork: "在 JavDB 搜索 {{code}}",
+		workFallback: "作品"
 	},
 	detailSpecs: {
 		openRegion: "打开同产地的作品",
@@ -49085,9 +49107,6 @@ var $x = [
 	"defaultSortDirection",
 	"batchSize",
 	"followPageSize",
-	"feedNewRows",
-	"feedLimit",
-	"homeShortsLimit",
 	"homeTiers",
 	"homePreviewOnly",
 	"autoChineseSubtitles",
@@ -49205,7 +49224,6 @@ var d5 = [
 	seekSeconds: 10,
 	searchHistoryLimit: 10,
 	relatedLimit: 20,
-	feedLimit: 12,
 	javLayout: "big",
 	homeLayout: "small",
 	javImage: "cover",
@@ -49236,8 +49254,6 @@ var d5 = [
 	queueSort: {},
 	pageSizes: {},
 	localAppearance: !1,
-	feedNewRows: !0,
-	homeShortsLimit: 18,
 	homeTiers: !0,
 	homePreviewOnly: !1,
 	autoChineseSubtitles: !1
@@ -49259,10 +49275,10 @@ function g5(e) {
 		"desc"
 	], ""), n.hoverDelaySeconds = bx(+n.hoverDelaySeconds, 0, 60, 5), n.hoverPreview = n.hoverPreview !== !1;
 	let o = Qx(n);
-	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = bx(+n.seekSeconds, 1, 300, 10), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.playbackLoudness = n.playbackLoudness === !0, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = h5(n.afterPlayback, $x, "next"), n.resumeRestartPercent = bx(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = h5(n.pictureInPictureMode, e5, "auto"), n.uiSounds = n.uiSounds !== !1, n.feedAutoScroll = n.feedAutoScroll !== !1, n.feedNewRows = n.feedNewRows !== !1, n.homeShortsLimit = n.homeShortsLimit === 0 ? 0 : bx(+n.homeShortsLimit, 6, 60, 18), n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
+	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = bx(+n.seekSeconds, 1, 300, 10), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.playbackLoudness = n.playbackLoudness === !0, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = h5(n.afterPlayback, $x, "next"), n.resumeRestartPercent = bx(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = h5(n.pictureInPictureMode, e5, "auto"), n.uiSounds = n.uiSounds !== !1, n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
 	let s = t.notificationLimits, c = { ...p5 };
 	for (let e of Object.keys(p5)) c[e] = bx(s?.[e] ?? NaN, 0, 10, p5[e]);
-	return n.notificationLimits = c, n.showFeedbackButton = n.showFeedbackButton !== !1, n.topToolbar = u5(n.topToolbar), n.feedHideGroupCompilations = n.feedHideGroupCompilations !== !1, n.feedHideSoloCompilations = n.feedHideSoloCompilations === !0, n.feedHideExcerpts = n.feedHideExcerpts !== !1, n.searchHistoryLimit = bx(+n.searchHistoryLimit, 0, 50, 10), n.relatedLimit = bx(+n.relatedLimit, 0, 60, 20), n.feedLimit = bx(+n.feedLimit, 1, 100, 12), Object.assign(n, vx(n)), n.theme = h5(n.theme, d5, "system"), n.localAppearance = n.localAppearance === !0, n.catalogView = n.catalogView === "list" ? "list" : "cards", n.followLayout = n.followLayout === "table" ? "table" : "default", n.photoLayout = n.photoLayout === "fixed" ? "fixed" : "masonry", n.followPageSize = bx(+n.followPageSize, 1, 200, 20), n.recentTags = Array.isArray(n.recentTags) ? n.recentTags.filter((e) => typeof e == "string" && e.trim() && e.length <= 512).slice(0, 12) : [], n.queueSort = Object.fromEntries(Object.entries({
+	return n.notificationLimits = c, n.showFeedbackButton = n.showFeedbackButton !== !1, n.topToolbar = u5(n.topToolbar), n.feedHideGroupCompilations = n.feedHideGroupCompilations !== !1, n.feedHideSoloCompilations = n.feedHideSoloCompilations === !0, n.feedHideExcerpts = n.feedHideExcerpts !== !1, n.searchHistoryLimit = bx(+n.searchHistoryLimit, 0, 50, 10), n.relatedLimit = bx(+n.relatedLimit, 0, 60, 20), Object.assign(n, vx(n)), n.theme = h5(n.theme, d5, "system"), n.localAppearance = n.localAppearance === !0, n.catalogView = n.catalogView === "list" ? "list" : "cards", n.followLayout = n.followLayout === "table" ? "table" : "default", n.photoLayout = n.photoLayout === "fixed" ? "fixed" : "masonry", n.followPageSize = bx(+n.followPageSize, 1, 200, 20), n.recentTags = Array.isArray(n.recentTags) ? n.recentTags.filter((e) => typeof e == "string" && e.trim() && e.length <= 512).slice(0, 12) : [], n.queueSort = Object.fromEntries(Object.entries({
 		"junk-files": ["size", "new"],
 		"quality-goals": [
 			"size",
@@ -63329,4 +63345,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=d221038a-2c72-4611-a4fe-727038e159d0
+//# debugId=94351734-10d3-458c-9382-3bfd4c2796b1

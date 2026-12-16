@@ -645,6 +645,28 @@ def retry_after_network_recovery(contract, sync=None):
         return None
 
 
+def sync_new_files_on_startup(contract, sync=None, *, enabled=False):
+    """服务启动、账本就绪后，在推送发现主开关开启时自动跑一趟「同步新增文件」。
+
+    增量范围与主按钮相同（`{'incremental': True}`，默认全部阶段）；只在没有处理任务时发起，
+    已有任务在跑就跳过。只读端不发起，没有可用媒体目录时也不启动空任务；任何异常都只记日志，
+    不影响服务启动。这里只负责发起，不等整趟扫描跑完。
+    """
+    if not enabled or (sync is not None and sync.read_only):
+        return None
+    try:
+        config = settings_file.active()
+        if not config.configured or not config.locations:
+            return None
+        previous = _current(contract)
+        if previous.get('status') in ACTIVE:
+            return False
+        return w_library_processing(contract, {'incremental': True}, automatic=True)
+    except Exception:
+        LOGGER.warning('Automatic sync of new files on startup failed', exc_info=True)
+        return None
+
+
 def _initial_speed(contract, control, previous, body, *, resume):
     """恢复沿用任务及旧记录的档位，新任务消费显式选择、待选值或默认值。"""
     from .processing_control import default_mode

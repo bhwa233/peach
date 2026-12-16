@@ -9,7 +9,6 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import type { CatalogFilterProps } from '../../src/react/catalog-filter/catalog-filter';
-import type { FeedNewProps } from '../../src/react/feed-new/feed-new';
 import type { ShellActions } from '../../src/react/router/shell-actions';
 import type { SearchApi, SearchProps } from '../../src/react/search/search';
 
@@ -21,19 +20,19 @@ const REACT_IMPORT_TIMEOUT_MS = 30_000;
 beforeAll(async () => { await import('../../src/react/router/router') }, REACT_IMPORT_TIMEOUT_MS);
 
 const pages = vi.hoisted(() => ({
-  feedBroken: false, junkBroken: false, feedPrefetchFails: false, notice: vi.fn(),
+  processingBroken: false, junkBroken: false, processingPrefetchFails: false, notice: vi.fn(),
 }));
 
 vi.mock('../../src/react/toaster', () => ({ showToast: pages.notice }));
-vi.mock('../../src/react/feed-new/feed-new-page', () => ({
-  FeedNewPage: () => {
-    if (pages.feedBroken) throw new Error('新作行画不出来');
-    return <p data-feed-good>新作</p>;
+vi.mock('../../src/react/library-processing/library-processing-notice', () => ({
+  LibraryProcessingNotice: () => {
+    if (pages.processingBroken) throw new Error('任务提示画不出来');
+    return <p data-processing-good>任务</p>;
   },
 }));
-vi.mock(import('../../src/react/feed-new/feed-new'), async (importOriginal) => ({
+vi.mock(import('../../src/react/library-processing/library-processing'), async (importOriginal) => ({
   ...(await importOriginal()),
-  prefetchFeedNew: async () => { if (pages.feedPrefetchFails) throw new Error('取数失败') },
+  prefetchLibraryProcessing: async () => { if (pages.processingPrefetchFails) throw new Error('取数失败') },
 }));
 vi.mock('../../src/react/junk-queue/junk-queue-page', () => ({
   JunkQueuePage: () => {
@@ -57,7 +56,7 @@ const unmounts: Array<() => void> = [];
 afterEach(async () => {
   for (const unmount of unmounts.splice(0)) await act(async () => { unmount() });
   document.body.innerHTML = '';
-  Object.assign(pages, { feedBroken: false, junkBroken: false, feedPrefetchFails: false });
+  Object.assign(pages, { processingBroken: false, junkBroken: false, processingPrefetchFails: false });
   pages.notice.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -125,10 +124,6 @@ function filterProps(): CatalogFilterProps {
   };
 }
 
-function feedProps(host: HTMLElement, revision = 0): FeedNewProps {
-  return { host, revision, helpers: { feedRowHtml: () => '', wireFeedRow: vi.fn() }, actions: { settled: vi.fn() } };
-}
-
 function searchProps(exposed: { api: SearchApi | null }): SearchProps {
   const input = document.createElement('input');
   document.body.append(input);
@@ -156,24 +151,24 @@ async function openFilter(r: Loaded): Promise<HTMLElement> {
 
 it('页面内组件渲染抛错：只空那一面、撤掉登记、上报一次，另一面与整棵树照旧', async () => {
   const reported = watchReports();
-  pages.feedBroken = true;
+  pages.processingBroken = true;
   const r = await load();
   const tree = await mount(r);
   const filter = await openFilter(r);
-  const feed = container('feedNew');
+  const notice = container('libraryProcessingNotice');
   await act(async () => {
-    expect(await r.openManagedRoute('feed-new', feedProps(feed), { container: feed, isCurrent: always }),
+    expect(await r.openManagedRoute('library-processing', { toast: vi.fn(), mode: 'notice' }, { container: notice, isCurrent: always }),
       '首帧抛错时打开照样回 true').toBe(true);
   });
 
-  expect(r.managedTaken(feed), '壳下次打开能重开').toBe(false);
-  expect(feed.childNodes.length, '坏的那一面连宿主一起撤掉').toBe(0);
-  expect(r.managedEntry(feed)).toBeNull();
+  expect(r.managedTaken(notice), '壳下次打开能重开').toBe(false);
+  expect(notice.childNodes.length, '坏的那一面连宿主一起撤掉').toBe(0);
+  expect(r.managedEntry(notice)).toBeNull();
   expect(r.managedEntries().map((entry) => entry.path)).toEqual(['catalog-filter']);
   expect(filter.querySelector(':scope > .peach-react [data-catalog-placeholder="performer"]'), '筛选条照画').not.toBeNull();
   expect(tree.querySelector('[data-marker]'), '整棵树没卸').not.toBeNull();
   expect(reported).toHaveBeenCalledTimes(1);
-  expect(reported).toHaveBeenCalledWith(expect.objectContaining({ message: '新作行画不出来' }));
+  expect(reported).toHaveBeenCalledWith(expect.objectContaining({ message: '任务提示画不出来' }));
   expect(pages.notice).toHaveBeenCalledWith('managed-surface-error', expect.objectContaining({
     alert: true, timeout: Infinity, action: expect.objectContaining({ label: '刷新页面' }),
   }));
@@ -181,53 +176,51 @@ it('页面内组件渲染抛错：只空那一面、撤掉登记、上报一次�
 
 it('抛错之后推补丁是空操作；壳每重开一次再报一次，换成好页面就画上', async () => {
   const reported = watchReports();
-  pages.feedBroken = true;
+  pages.processingBroken = true;
   const r = await load();
   await mount(r);
-  const feed = container('feedNew');
-  const open = (revision: number) => r.openManagedRoute('feed-new', feedProps(feed, revision),
-    { container: feed, isCurrent: always });
-  await act(async () => { await open(0) });
+  const notice = container('libraryProcessingNotice');
+  const open = () => r.openManagedRoute('library-processing', { toast: vi.fn(), mode: 'notice' },
+    { container: notice, isCurrent: always });
+  await act(async () => { await open() });
   expect(reported).toHaveBeenCalledTimes(1);
 
-  await act(async () => { r.updateManagedRoute(feed, { revision: 1 }) });
+  await act(async () => { r.updateManagedRoute(notice, { mode: 'notice' }) });
   expect(reported, '没画上的容器推补丁不重画').toHaveBeenCalledTimes(1);
-  await act(async () => { await open(2) });
+  await act(async () => { await open() });
   expect(reported, '确定性抛错每重开一次报一次').toHaveBeenCalledTimes(2);
 
-  pages.feedBroken = false;
-  await act(async () => { expect(await open(3)).toBe(true) });
-  expect(feed.querySelector(':scope > .peach-react [data-feed-good]')).not.toBeNull();
-  expect(r.managedTaken(feed)).toBe(true);
+  pages.processingBroken = false;
+  await act(async () => { expect(await open()).toBe(true) });
+  expect(notice.querySelector(':scope > .peach-react [data-processing-good]')).not.toBeNull();
+  expect(r.managedTaken(notice)).toBe(true);
   expect(reported).toHaveBeenCalledTimes(2);
 });
 
 it('首屏取数失败不是渲染错误：照画、不上报', async () => {
   const reported = watchReports();
-  pages.feedPrefetchFails = true;
+  pages.processingPrefetchFails = true;
   const r = await load();
   await mount(r);
-  const feed = container('feedNew');
+  const notice = container('libraryProcessingNotice');
   await act(async () => {
-    expect(await r.openManagedRoute('feed-new', feedProps(feed), { container: feed, isCurrent: always })).toBe(true);
+    expect(await r.openManagedRoute('library-processing', { toast: vi.fn(), mode: 'notice' }, { container: notice, isCurrent: always })).toBe(true);
   });
-  expect(feed.querySelector(':scope > .peach-react [data-feed-good]')).not.toBeNull();
-  expect(r.managedTaken(feed)).toBe(true);
+  expect(notice.querySelector(':scope > .peach-react [data-processing-good]')).not.toBeNull();
+  expect(r.managedTaken(notice)).toBe(true);
   expect(reported).not.toHaveBeenCalled();
 });
 
-it('一页抛错：四座页面内组件照画，后退前进照旧跟着走', async () => {
+it('一页抛错：三座页面内组件照画，后退前进照旧跟着走', async () => {
   const reported = watchReports();
   pages.junkBroken = true;
   const r = await load();
   const tree = await mount(r);
   const filter = await openFilter(r);
-  const feed = container('feedNew');
   const notice = container('libraryProcessingNotice');
   const menu = container('searchMenu');
   const exposed: { api: SearchApi | null } = { api: null };
   await act(async () => {
-    await r.openManagedRoute('feed-new', feedProps(feed), { container: feed, isCurrent: always });
     await r.openManagedRoute('library-processing', { toast: vi.fn(), mode: 'notice' }, { container: notice, isCurrent: always });
     await r.openManagedRoute('search', searchProps(exposed), { container: menu, isCurrent: always });
   });
@@ -238,10 +231,9 @@ it('一页抛错：四座页面内组件照画，后退前进照旧跟着走', a
   expect(r.managedTaken(grid)).toBe(false);
   expect(reported).toHaveBeenCalledTimes(1);
   expect(r.managedEntries().map((entry) => entry.path).sort())
-    .toEqual(['catalog-filter', 'feed-new', 'library-processing', 'search']);
+    .toEqual(['catalog-filter', 'library-processing', 'search']);
   expect(filter.querySelector('[data-catalog-placeholder="performer"]')).not.toBeNull();
-  expect(feed.querySelector('[data-feed-good]')).not.toBeNull();
-  expect(notice.querySelector(':scope > .peach-react')).not.toBeNull();
+  expect(notice.querySelector('[data-processing-good]')).not.toBeNull();
   expect(menu.querySelector(':scope > .peach-react')).not.toBeNull();
   expect(exposed.api).not.toBeNull();
   expect(tree.querySelector('[data-marker]')).not.toBeNull();

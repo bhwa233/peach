@@ -19,7 +19,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
-from . import entities, interface_text, media_libraries, sample_images, settings_file
+from . import cover_artwork, entities, entry_links, interface_text, media_libraries, sample_images, settings_file
 
 from .catalog_vocabulary import (CENSORED, EDITION_ORDER, FC2_BONUS_PREFIX, FC2_MAIN_PART, PERFORMER_TAG_PREFIX,
                                  PORTRAIT, current_length_band, current_orientation, current_tag, is_performer_marker)
@@ -1482,11 +1482,117 @@ def q_item(contract: WebContract, aid):
         [kind for kind, values in d["entities"].items() if values],
         dict(_download_source_names(contract)).get(d["id"], ()),
     )
+    _attach_item_javdb_links(contract, d)
     d.pop("snapshot_path", None); d.pop("path", None)
     attach_multipart_groups(contract, [d])
     attach_edition_groups(contract, [d])
     d["pending_work"] = item_pending_work(contract, d["id"])
     return d
+
+
+def _parse_entity_localization(raw: object) -> dict | None:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    localization = parsed.get("name_localization") if isinstance(parsed, dict) else None
+    return localization if isinstance(localization, dict) else None
+
+
+def _attach_item_javdb_links(contract: WebContract, d: dict) -> None:
+    """为播放页的 JAV 作品（含 FC2）离线组装作品与女优的 JavDB 跳转链接。"""
+    if not d.get("is_jav"):
+        return
+    settings = entry_links.read(contract.entry_links_root)
+    effective_code = str(d.get("code") or _filename_fc2_code(d.get("name")) or "").strip()
+    source_urls: list[str] = []
+    if effective_code:
+        snapshot_dir = contract.follow_sources_root / "library-metadata"
+        if snapshot_dir.is_dir():
+            keys = list(dict.fromkeys(
+                key for key in (normalise_code_key(effective_code), effective_code)
+                if key and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key)
+            ))
+            for key in keys:
+                for source, payload in cover_artwork.metadata_snapshots(snapshot_dir, key):
+                    if str(source or "").casefold() == "javdb" and payload.get("source_url"):
+                        source_urls.append(str(payload["source_url"]))
+    performer_refs = d.get("entity_refs", {}).get("performer") or []
+    performer_ids = [int(ref["id"]) for ref in performer_refs if ref.get("id") is not None]
+    refs_by_id: dict[int, list[dict]] = {}
+    aliases_by_id: dict[int, list[dict]] = {}
+    localization_by_id: dict[int, dict | None] = {}
+    if effective_code or performer_ids:
+        with contract.read_connection() as c:
+            if effective_code:
+                for sql in (
+                    "SELECT link FROM feed_discovery WHERE code=? COLLATE NOCASE AND link IS NOT NULL LIMIT 1",
+                    "SELECT link FROM feed_item WHERE code=? COLLATE NOCASE AND link IS NOT NULL ORDER BY id DESC LIMIT 5",
+                ):
+                    try:
+                        for row in c.execute(sql, (effective_code,)):
+                            if row[0]:
+                                source_urls.append(str(row[0]))
+                    except sqlite3.OperationalError:
+                        pass
+            if performer_ids:
+                placeholders = ",".join("?" for _ in performer_ids)
+                for row in c.execute(
+                    "SELECT entity_id,provider,external_kind,external_id,metadata_json "
+                    f"FROM entity_external_ref WHERE entity_id IN ({placeholders}) "
+                    "ORDER BY provider,external_kind,external_id",
+                    performer_ids,
+                ):
+                    refs_by_id.setdefault(int(row["entity_id"]), []).append(dict(row))
+                for row in c.execute(
+                    "SELECT entity_id,alias,source FROM entity_alias "
+                    f"WHERE entity_id IN ({placeholders}) ORDER BY alias,source",
+                    performer_ids,
+                ):
+                    aliases_by_id.setdefault(int(row["entity_id"]), []).append(dict(row))
+                for row in c.execute(
+                    f"SELECT id,metadata_json FROM entity WHERE id IN ({placeholders})",
+                    performer_ids,
+                ):
+                    localization_by_id[int(row["id"])] = _parse_entity_localization(row["metadata_json"])
+    video_id = ""
+    if effective_code and not any(
+        entry_links._javdb_work_path(url, entry_links.javdb_host(settings)) for url in source_urls
+    ):
+        try:
+            from .jav_discovery_metadata import discovery_metadata
+            stored, _ = discovery_metadata(contract).peek(effective_code)
+            if isinstance(stored, dict) and not stored.get("fallback_source") and stored.get("id"):
+                video_id = str(stored["id"])
+        except (OSError, ValueError, AttributeError):
+            video_id = ""
+    work = entry_links.javdb_work_link(
+        settings, effective_code, source_urls=source_urls, video_id=video_id,
+    ) if effective_code else None
+    performer_links: list[dict] = []
+    if performer_refs:
+        for ref in performer_refs:
+            eid = int(ref["id"]) if ref.get("id") is not None else None
+            link = entry_links.javdb_performer_link(
+                settings,
+                ref["name"],
+                refs_by_id.get(eid, ()) if eid is not None else (),
+                aliases_by_id.get(eid, ()) if eid is not None else (),
+                localization_by_id.get(eid) if eid is not None else None,
+                entity_id=eid,
+            )
+            if link:
+                ref["source_url"] = link["url"]
+                performer_links.append(link)
+    else:
+        for name in d.get("performers") or ():
+            link = entry_links.javdb_performer_link(settings, name)
+            if link:
+                performer_links.append(link)
+    if work or performer_links:
+        d["javdb_links"] = {"work": work, "performers": performer_links}
 
 def _one_card_per_release(contract: WebContract, source_code, rows: list[dict]) -> list[dict]:
     """一套分卷只留首卷一张卡；和正在看的这部同属一套的一张都不留。

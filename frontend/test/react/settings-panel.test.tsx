@@ -121,11 +121,11 @@ async function connect(r: Loaded) {
 const settings = (): PanelSettings => ({
   theme: 'system', localAppearance: false, uiSounds: true, playbackLoudness: false, homeGlow: { ...normalizeHomeGlow(null), on: true, preset: 'ash' }, accent: 'blue',
   sidebarOrder: [''], batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', groupCollapse: true,
-  javImage: 'cover', performerNameLanguage: 'zh-CN', interfaceLanguage: 'zh-CN', systemLanguage: null, feedAutoScroll: true, feedLimit: 12, feedHideGroupCompilations: true, feedHideSoloCompilations: false,
+  javImage: 'cover', performerNameLanguage: 'zh-CN', interfaceLanguage: 'zh-CN', systemLanguage: null, feedHideGroupCompilations: true, feedHideSoloCompilations: false,
   feedHideExcerpts: true, hoverDelaySeconds: 5, hoverPreview: true, touchGestures: true, holdRate: 2, swipeSeconds: 15, doubleTapPercent: 35, autoFullscreen: false, detailAutoplay: false, autoChineseSubtitles: false, afterPlayback: 'next', resumeRestartPercent: 5, miniplayer: true, seekSeconds: 10,
   pictureInPictureMode: 'auto',
   relatedLimit: 24, searchHistoryLimit: 10, followInitialDays: 30, avatarRefreshDays: 90, faviconRefreshDays: 365,
-  feedNewRows: true, homeShortsLimit: 18, homeTiers: true, homePreviewOnly: false, containHomeScroll: false,
+  homeTiers: true, homePreviewOnly: false, containHomeScroll: false,
   completionPrompt: true, searchRecommendations: true, ingestNotices: true, ingestToasts: true, browserNotices: false, showFeedbackButton: true,
   notificationLimits: { ...NOTIFICATION_DEFAULTS },
   topToolbar: { order: ['immerseBtn', 'wallBtn', 'selectMode', 'density', 'notificationCenter', 'tutorialBtn'], hidden: [] },
@@ -286,14 +286,14 @@ describe('设置面板与壳的接缝', () => {
     expect(panel.querySelector('#detailAutoplaySetting')?.closest<HTMLElement>('[data-setting-group]')?.hidden).toBe(true);
     expect(panel.querySelector('#videoThumbnailSetting')).toBeNull();
     expect(panel.querySelector('#followScheduleSetting')).toBeNull();
-    /* 分卷与版次折叠在首页和资料页网格上都生效，归「浏览与播放」；新作数量归「JAV 与新作」。 */
+    /* 分卷与版次折叠在首页和资料页网格上都生效，归「浏览与播放」；合集筛选归「JAV 与新作」。 */
     const group = (selector: string) => panel.querySelector(selector)?.closest('[data-setting-group]')?.id;
-    expect([group('#groupCollapseSetting'), group('#hoverDelaySetting'), group('#feedLimitSetting')])
+    expect([group('#groupCollapseSetting'), group('#hoverDelaySetting'), group('#feedHideGroupSetting')])
       .toEqual(['settings-group-1', 'settings-group-1', 'settings-group-2']);
     const headings = (index: number) => [...panel.querySelectorAll(`#settings-group-${index} [data-settings-subheading]`)]
       .map((node) => node.textContent);
     expect([headings(1), headings(2), headings(3)]).toEqual([['作品列表', '首页', '播放', '播放控制'], ['作品显示', '新作显示'], ['推荐', '搜索记录']]);
-    const playbackCards = ['#batchSizeSetting', '#homeShortsSetting', '#detailAutoplaySetting', '#seekSecondsSetting']
+    const playbackCards = ['#batchSizeSetting', '#homeTiersSetting', '#detailAutoplaySetting', '#seekSecondsSetting']
       .map(selector => panel.querySelector(selector)?.closest('[data-setting-card]'));
     expect(playbackCards.filter(Boolean)).toHaveLength(4);
     expect(new Set(playbackCards).size).toBe(4);
@@ -322,8 +322,7 @@ describe('设置面板与壳的接缝', () => {
     const panel = await open(current);
     for (const [id, field, effect] of [
       ['uiSoundsSetting', 'uiSounds', 'uiSounds'], ['groupCollapseSetting', 'groupCollapse', 'groupCollapse'],
-      ['miniplayerSetting', 'miniplayer', 'miniplayer'], ['feedAutoScrollSetting', 'feedAutoScroll', 'feedAutoScroll'],
-      ['feedNewRowsSetting', 'feedNewRows', 'feedNewRows'], ['homeTiersSetting', 'homeTiers', 'homeTiers'],
+      ['miniplayerSetting', 'miniplayer', 'miniplayer'], ['homeTiersSetting', 'homeTiers', 'homeTiers'],
       ['searchRecommendationsSetting', 'searchRecommendations', 'searchRecommendations'],
     ] as const) {
       current.changed.mockClear();
@@ -351,18 +350,6 @@ describe('设置面板与壳的接缝', () => {
     current.changed.mockClear();
     await click(panel.querySelector('#themeSetting [data-preference-choice="dark"]'));
     expect([current.value.theme, effects(current.changed)]).toEqual(['dark', ['theme']]);
-    await close(current);
-  });
-
-  it('关掉新作行时显示数量与自动滚动收起，合集开关照常；再打开回来', async () => {
-    const current = await setup();
-    const panel = await open(current, 'JAV 与新作');
-    const shown = () => ['#feedLimitSetting', '#feedAutoScrollSetting', '#feedHideGroupSetting'].map((id) => !!panel.querySelector(id));
-    expect(shown()).toEqual([true, true, true]);
-    await click(panel.querySelector('#feedNewRowsSetting'));
-    expect([current.value.feedNewRows, ...shown()]).toEqual([false, false, false, true]);
-    await click(panel.querySelector('#feedNewRowsSetting'));
-    expect([current.value.feedNewRows, ...shown()]).toEqual([true, true, true, true]);
     await close(current);
   });
 
@@ -451,40 +438,6 @@ describe('设置面板与壳的接缝', () => {
     expect(current.value.pictureInPictureMode).toBe('inline');
     expect(current.value.miniplayer).toBe(true);
     expect(current.save.mock.calls.length).toBe(2);
-    await close(current);
-  });
-
-  it('新作显示数量：失焦提交后落盘一次、报 feedLimit，越界不提交', async () => {
-    const current = await setup();
-    const panel = await open(current, 'JAV 与新作');
-    const input = panel.querySelector<HTMLInputElement>('#feedLimitSetting [data-number-fields] input')!;
-    const commit = (value: string) => commitNumber(input, value);
-    current.changed.mockClear();
-    current.save.mockClear();
-    await commit('101');
-    expect([current.value.feedLimit, current.save.mock.calls.length, effects(current.changed)]).toEqual([12, 0, []]);
-    await commit('30');
-    expect([current.value.feedLimit, current.save.mock.calls.length, effects(current.changed)]).toEqual([30, 1, ['feedLimit']]);
-    await close(current);
-  });
-
-  it('首页竖屏带：关掉写 0、报 homeShorts，再开填回原来的张数；张数越界不提交', async () => {
-    const current = await setup();
-    const panel = await open(current, '浏览与播放');
-    expect(panel.querySelector('#homeShortsSetting')?.closest('[data-setting-group]')?.id).toBe('settings-group-1');
-    const toggle = panel.querySelector<HTMLInputElement>('#homeShortsSetting input[type=checkbox]')!;
-    const input = panel.querySelector<HTMLInputElement>('#homeShortsSetting [data-number-fields] input')!;
-    const commit = (value: string) => commitNumber(input, value);
-    current.changed.mockClear();
-    await commit('5');
-    expect([current.value.homeShortsLimit, effects(current.changed)]).toEqual([18, []]);
-    await commit('24');
-    expect([current.value.homeShortsLimit, effects(current.changed)]).toEqual([24, ['homeShorts']]);
-    current.changed.mockClear();
-    await click(toggle);
-    expect([current.value.homeShortsLimit, effects(current.changed)]).toEqual([0, ['homeShorts']]);
-    await click(toggle);
-    expect(current.value.homeShortsLimit).toBe(24);
     await close(current);
   });
 

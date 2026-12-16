@@ -1,6 +1,6 @@
 /* composition 域控制器：本域状态与动作，启动由 Application 的生命周期统一安装。 */
 import { loadingState, renderInitialSurfaceLoading } from './loading.js';
-import { clearHomeFeed, feedState, installEntityShapeBootstrap, isFeedNewPath, loadEntityShapes, prepareHomeFeed } from './feed.js';
+import { installEntityShapeBootstrap } from './feed.js';
 import { buildManageBar, closeStats, enterManagementSurface, loadSyncedSettings, mountManageHeader, mountSidebar, openManage, openSettings, paintCatalogPageTitle, paintListTitle, scheduleStickySurfaces, showHomeSurfaces, showManagementBody, syncHeaderActions } from './layout.js';
 import { disposeStage, mediaState, openItem, openJavMovie, openPlaylist, openQueue, openTok } from './media.js';
 import { currentBarsContext, entityState, openEntity, revealForIsland, routeEntityPage, showEntityMissing } from './entity.js';
@@ -44,11 +44,6 @@ if(location.pathname==='/'){
   if(!query.has('state')&&query.get('jav')!=='1'){
     $('#catalogPageHeading').hidden=false;paintCatalogPageTitle($('#catalogPageHeading'),query.get('q'));
   }
-}
-/* 没有上次的布局记录时，提前确认新作那一行是否需要留位。 */
-if(isFeedNewPath(decodeURIComponent(location.pathname))){
-  if(catalogState.homeHasFeed===null)loadingState.entityShapesReady=loadEntityShapes();
-  prepareHomeFeed($('#feedNew'));
 }
 mountSidebar();
 compositionState.shellActions = {

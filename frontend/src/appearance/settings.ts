@@ -31,12 +31,8 @@ export { SETTINGS_KEY };
 export const THEME_CHOICES: readonly string[] = ['system', 'light', 'dark'];
 /** 关注首次采集往回取多少天；与数据库那一份同一张表。 */
 export const FOLLOW_INITIAL_DAYS: readonly number[] = [0, 7, 30, 90];
-/* 新作那一行收不收合集由服务端按数据库里的设置筛（列表、未读数、补封面同一份），这里只是
+/* 新作收不收合集由服务端按数据库里的设置筛（列表、未读数、补封面同一份），这里只是
    镜像：开关的真相在 `/api/settings`。默认收起大合集与切片、单人合集照列。 */
-/** 首页竖屏带一条放几张：默认与上下限，设置面板的数值框同一组数。 */
-export const HOME_SHORTS_DEFAULT = 18;
-export const HOME_SHORTS_MIN = 6;
-export const HOME_SHORTS_MAX = 60;
 export const NOTIFICATION_LIMIT_MAX = 10;
 export const NOTIFICATION_DEFAULTS = { resume: 3, recommendation: 1, follow: 1, task: 2 } as const;
 export type NotificationLimits = Record<keyof typeof NOTIFICATION_DEFAULTS, number>;
@@ -64,7 +60,6 @@ export interface AppSettings extends BrowsePreferences {
   seekSeconds: number;
   searchHistoryLimit: number;
   relatedLimit: number;
-  feedLimit: number;
   javLayout: string;
   homeLayout: string;
   javImage: string;
@@ -91,11 +86,6 @@ export interface AppSettings extends BrowsePreferences {
   /** 离片尾不到这个百分比就当看完，下次从头播；0 表示只有播完才从头。 */
   resumeRestartPercent: number;
   uiSounds: boolean;
-  feedAutoScroll: boolean;
-  /** 首页的新作那一行；人物页的那一行不归它管。 */
-  feedNewRows: boolean;
-  /** 首页竖屏带一条放几张；0 是不插带子，竖屏回到主网格里。 */
-  homeShortsLimit: number;
   /** 首页顶上女优、厂牌两排头像。 */
   homeTiers: boolean;
   /** 首页默认只显示有预览图的作品；首页读数旁的「显示全部」临时看全部。 */
@@ -129,7 +119,7 @@ export interface AppSettings extends BrowsePreferences {
 
 export const DEFAULT_SETTINGS = {
   batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', sortDefaultsVersion: 3, hoverDelaySeconds: 5, seekSeconds: 10,
-  searchHistoryLimit: 10, relatedLimit: 20, feedLimit: 12, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
+  searchHistoryLimit: 10, relatedLimit: 20, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
   followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', ambientMode: true, miniplayer: true,
   pictureInPictureMode: 'auto',
   theaterMode: false, theme: 'system', groupCollapse: true, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], manageOrder: [...MANAGE_MENU_SECTIONS],
@@ -139,7 +129,7 @@ export const DEFAULT_SETTINGS = {
   sortControls: {},
   libraryOrder: [],
   catalogView: 'cards', recentTags: [] as string[], queueSort: {}, pageSizes: {}, localAppearance: false,
-  feedNewRows: true, homeShortsLimit: HOME_SHORTS_DEFAULT, homeTiers: true, homePreviewOnly: false, autoChineseSubtitles: false,
+  homeTiers: true, homePreviewOnly: false, autoChineseSubtitles: false,
 } as const;
 
 /** 白名单里的值原样给回，否则给 `fallback`。 */
@@ -187,10 +177,6 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.miniplayer = settings.miniplayer !== false;
   settings.pictureInPictureMode = allowedSetting(settings.pictureInPictureMode, PICTURE_IN_PICTURE_MODES, 'auto');
   settings.uiSounds = settings.uiSounds !== false;
-  settings.feedAutoScroll = settings.feedAutoScroll !== false;
-  settings.feedNewRows = settings.feedNewRows !== false;
-  settings.homeShortsLimit = settings.homeShortsLimit === 0 ? 0
-    : boundedPreference(+(settings.homeShortsLimit as number), HOME_SHORTS_MIN, HOME_SHORTS_MAX, HOME_SHORTS_DEFAULT);
   settings.homeTiers = settings.homeTiers !== false;
   settings.homePreviewOnly = settings.homePreviewOnly === true;
   settings.containHomeScroll = settings.containHomeScroll === true;
@@ -213,7 +199,6 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.feedHideExcerpts = settings.feedHideExcerpts !== false;
   settings.searchHistoryLimit = boundedPreference(+(settings.searchHistoryLimit as number), 0, 50, 10);
   settings.relatedLimit = boundedPreference(+(settings.relatedLimit as number), 0, 60, 20);
-  settings.feedLimit = boundedPreference(+(settings.feedLimit as number), 1, 100, 12);
   Object.assign(settings, normalizeJavPreferences(settings));
   settings.theme = allowedSetting(settings.theme, THEME_CHOICES, 'system');
   settings.localAppearance = settings.localAppearance === true;

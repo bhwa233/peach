@@ -117,8 +117,6 @@ export const SETTING_CHAPTERS: GuideChapter[] = [
   { id: 'jav-settings', kind: 'settings', title: PREFERENCE_SECTIONS.jav, summary: t('onboarding:guideJavSettings.summary'), steps: fields('jav', [
     ['names', t('onboarding:guideJavSettings.namesTitle'), t('onboarding:guideJavSettings.namesBody'), '#performerNameLanguageSetting', shared],
     ['image', t('onboarding:guideJavSettings.imageTitle'), t('onboarding:guideJavSettings.imageBody'), '#javImageSetting'],
-    ['limit', t('onboarding:guideJavSettings.limitTitle'), t('onboarding:guideJavSettings.limitBody'), '#feedLimitSetting'],
-    ['scroll', t('onboarding:guideJavSettings.scrollTitle'), t('onboarding:guideJavSettings.scrollBody'), '#feedAutoScrollSetting'],
     ['compilations', t('onboarding:guideJavSettings.compilationsTitle'), t('onboarding:guideJavSettings.compilationsBody'), '#feedHideGroupSetting', shared],
     ['solo-compilations', t('onboarding:guideJavSettings.soloCompilationsTitle'), t('onboarding:guideJavSettings.soloCompilationsBody'), '#feedHideSoloSetting', shared],
     ['excerpts', t('onboarding:guideJavSettings.excerptsTitle'), t('onboarding:guideJavSettings.excerptsBody'), '#feedHideExcerptSetting', shared],

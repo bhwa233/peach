@@ -9,8 +9,8 @@ import { MediaRowActions } from '../../src/react/components/media-actions';
 import { CatalogGridPage, LoadMore } from '../../src/react/catalog-grid/catalog-grid-page';
 import type { CatalogGridProps } from '../../src/react/catalog-grid/types';
 import {
-  MIX_SLOT, SHORTS_BATCH, arrangeTiles, catalogParams, catalogSummary, collapseGroups, fetchCatalogPage, latestCatalogPages, mixSeed, nextOffset, visibleCatalogBatch,
-  shortsBoundaries, shortsParams, replaceCatalogItem, type GridPage,
+  MIX_SLOT, arrangeTiles, catalogParams, catalogSummary, collapseGroups, fetchCatalogPage, latestCatalogPages, mixSeed, nextOffset, visibleCatalogBatch,
+  replaceCatalogItem, type GridPage,
 } from '../../src/react/catalog-grid/catalog-grid';
 import type { MediaCardActions, MediaCardHelpers, MediaCardLayout, MediaItem } from '../../src/react/catalog-grid/types';
 
@@ -25,7 +25,7 @@ vi.mock('@peach/legacy/ui', async (original) => ({
   confirmModal: (await import('../../src/react/components/confirm-modal')).confirmModal,
 }));
 
-const SMALL: MediaCardLayout = { active: false, size: 'small', portrait: false, javImage: 'cover' };
+const SMALL: MediaCardLayout = { active: false, size: 'small', javImage: 'cover' };
 
 const item = (id: number, extra: Partial<MediaItem> = {}): MediaItem => ({ id, name: `作品 ${id}`, has_thumb: true, ...extra });
 const page = (items: MediaItem[], offset = 0, extra: Partial<GridPage> = {}): GridPage => ({ items, offset, ...extra });
@@ -105,11 +105,6 @@ describe('目录取数', () => {
     expect(next(page([item(1)], 60, { has_more: true }))).toBe(120);
     expect(next(page([item(1)], 60, { has_more: false }))).toBeUndefined();
   });
-
-  it('竖屏带跟着主列表的筛选走，一条取一批竖屏', () => {
-    const params = new URLSearchParams(shortsParams({ sort: 'seed', tag: '' }, 36));
-    expect(Object.fromEntries(params)).toEqual({ sort: 'seed', orient: 'portrait', limit: String(SHORTS_BATCH), offset: '36' });
-  });
 });
 
 /** 测试环境没有相交观察：记下每个观察器和它正看着的元素，由用例决定哨兵此刻在不在视口附近。 */
@@ -157,13 +152,13 @@ describe('续页', () => {
     mode: 'catalog', layout: SMALL, selectMode: false, selected: new Set(), seekSeconds: 10, revision: 0,
     helpers: { badgeHtml: () => '', titleHtml: (_it, raw) => raw, displayName: (_it, raw) => raw, tagLabel: (tag) => tag },
     actions: {
-      open: vi.fn(), openResource: vi.fn(), openShort: vi.fn(), openShorts: vi.fn(), openMix: vi.fn(),
+      open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
       openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
       watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}),
       mixRelated: vi.fn(async () => []), canFlip: () => true,
     },
     skeletonHtml: () => '', wireDrag: vi.fn(), settled: vi.fn(), filters, batchSize: 3, groupCollapse: true,
-    excludeVertical: false, mix: false, shorts: false, onCount: vi.fn(), empty: () => null, canLoadMore: () => true,
+    excludeVertical: false, mix: false, onCount: vi.fn(), empty: () => null, canLoadMore: () => true,
   });
   const cards = (host: ParentNode) => host.querySelectorAll('[data-media-grid] > [data-media-card]').length;
   /** 请求链上有 fetch、json、查询缓存与重画几段：一拍一拍放行，直到条件成立。 */
@@ -234,139 +229,6 @@ describe('续页', () => {
     queryClient.removeQueries({ queryKey: ['catalog-grid'] });
   });
 
-  it('补全状态条连竖屏带里的缺图卡一起数：竖屏格按视频帧判断，有封面没帧的番号作品也算缺图', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeObserver);
-    const strip = [
-      item(51, { location: 'local', has_thumb: false }),
-      item(52, { location: 'pikpak', cost: 'metered', has_thumb: false }),
-      item(53, { location: 'local', is_jav: true, code: 'ABC-053', has_cover: true, cover_key: 'ABC-053', has_thumb: false }),
-    ];
-    const posts: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
-      if (init?.method === 'POST') posts.push(JSON.parse(String(init.body)));
-      const url = new URL(String(input), 'http://peach.test');
-      const body = url.pathname === '/api/library-processing' ? { status: 'idle' }
-        : url.searchParams.get('orient') === 'portrait' ? { items: strip, total: strip.length, has_more: false }
-          : { items: [1, 2, 3].map((n) => item(n)), total: 3, has_more: false };
-      return Promise.resolve(reply(body));
-    }));
-    const host = await mount(<QueryClientProvider client={queryClient}>
-      <CatalogGridPage {...props({ sort: 'seed', q: '竖屏带缺图' })} shorts />
-    </QueryClientProvider>);
-    await until(() => !!host.querySelector('[data-library-completion]'), '状态条出现');
-    expect(host.querySelector('[data-library-completion]')?.textContent).toContain('这批影片中有 3 部暂无预览，其中 1 部在流量保护目录');
-    await click(buttonNamed('同步这些影片', host));
-    await until(() => posts.length > 0, '提交补全');
-    expect(posts[0]).toEqual({ stage: 'collect', asset_ids: [51, 53] });
-    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
-  });
-
-  it('竖屏带一条按设置的张数取，下一条从这一条之后接着取；不插带子时不发竖屏请求', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeObserver);
-    const strips: URLSearchParams[] = [];
-    vi.stubGlobal('fetch', vi.fn((input: string) => {
-      const url = new URL(String(input), 'http://peach.test');
-      if (url.searchParams.get('orient') === 'portrait') strips.push(url.searchParams);
-      const offset = Number(url.searchParams.get('offset') || 0);
-      const body = url.pathname === '/api/library-processing' ? { status: 'idle' }
-        : url.searchParams.get('orient') === 'portrait'
-          ? { items: [1, 2].map((n) => item(500 + offset + n)), total: 40, has_more: true }
-          : { items: [1, 2, 3].map((n) => item(offset + n)), total: 9, has_more: offset + 3 < 9 };
-      return Promise.resolve(reply(body));
-    }));
-    const host = await mount(<QueryClientProvider client={queryClient}>
-      <CatalogGridPage {...props({ sort: 'seed', q: '竖屏带张数' })} shorts shortsLimit={6} />
-    </QueryClientProvider>);
-    await until(() => strips.length > 0, '竖屏带请求');
-    expect([strips[0]!.get('limit'), strips[0]!.get('offset')]).toEqual(['6', '0']);
-    await until(() => !!host.querySelector('[data-shorts-strip]'), '竖屏带插进网格');
-    await FakeObserver.latest().near();
-    await until(() => strips.length > 1, '下一页带出第二条竖屏带');
-    expect([strips[1]!.get('limit'), strips[1]!.get('offset')]).toEqual(['6', '6']);
-    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
-    document.body.innerHTML = '';
-    strips.length = 0;
-    await mount(<QueryClientProvider client={queryClient}>
-      <CatalogGridPage {...props({ sort: 'seed', q: '不插竖屏带' })} shorts={false} />
-    </QueryClientProvider>);
-    await until(() => !!document.querySelector('[data-media-card]'), '主网格画出');
-    expect(strips).toEqual([]);
-    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
-  });
-
-  it('竖屏带与主网格同一个「合并分卷与版本」：开着一组分卷只出一张整组卡，关着各卷各自成卡、不标卷数', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeObserver);
-    const group = { key: 'FC2-PPV-3189161', seed_id: 41, count: 2, title: 'FC2-PPV-3189161', total_duration: 1200 };
-    const strip = [item(41, { part_group: group, duration: 600 }), item(43), item(42, { part_group: group, duration: 600 })];
-    vi.stubGlobal('fetch', vi.fn((input: string) => {
-      const url = new URL(String(input), 'http://peach.test');
-      const body = url.searchParams.get('orient') === 'portrait'
-        ? { items: strip, total: strip.length, has_more: false }
-        : { items: [1, 2, 3].map((n) => item(n)), total: 3, has_more: false };
-      return Promise.resolve(reply(body));
-    }));
-    const shorts = (host: ParentNode) => [...host.querySelectorAll<HTMLElement>('[data-shorts-row] [data-media-card]')];
-    for (const collapse of [true, false]) {
-      const host = await mount(<QueryClientProvider client={queryClient}>
-        <CatalogGridPage {...props({ sort: 'seed', q: `竖屏带折叠 ${collapse}` })} shorts groupCollapse={collapse} />
-      </QueryClientProvider>);
-      await until(() => shorts(host).length > 0, '竖屏带插进网格');
-      const cardsInStrip = shorts(host);
-      const badges = cardsInStrip.map((card) => card.querySelector('[data-media-group]')?.textContent || '');
-      if (collapse) {
-        expect(cardsInStrip.map((card) => card.dataset.id)).toEqual(['41', '43']);
-        expect(badges).toEqual(['2 卷', '']);
-      } else {
-        expect(cardsInStrip.map((card) => card.dataset.id)).toEqual(['41', '43', '42']);
-        expect(badges.every((text) => !text), '各卷各自成卡，卡上不标整组卷数').toBe(true);
-        expect(cardsInStrip[0]!.querySelector('[data-media-duration]')?.textContent, '时长是这一卷自己的').toBe('10:00');
-      }
-    }
-    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
-  });
-
-  /* `orient=竖屏` 的接口形状（`attach_multipart_groups` 按画幅收窄）：FC2-PPV-3189161 五卷里只有
-     后两卷竖屏，组写 2 卷与两卷的合计；FC2-PPV-9 三卷里只有一卷竖屏，组只剩这一卷。 */
-  const mixedGroup = { key: 'FC2-PPV-3189161', seed_id: 1, count: 2, title: 'FC2-PPV-3189161', total_duration: 1500, total_size: 2500 };
-  const loneGroup = { key: 'FC2-PPV-9', seed_id: 7, count: 1, title: 'FC2-PPV-9', total_duration: 300, total_size: 700 };
-  const portraitParts = [
-    item(4, { part_group: mixedGroup, duration: 600, size: 1000 }), item(43),
-    item(5, { part_group: mixedGroup, duration: 900, size: 1500 }),
-    item(9, { name: 'FC2-PPV-9 part3', part_group: loneGroup, duration: 300, size: 700 }),
-  ];
-  const groupBadges = (cards: HTMLElement[]) => cards.map((card) => [
-    card.dataset.id, card.querySelector('[data-media-group]')?.textContent || '',
-    card.querySelector('[data-media-duration]')?.textContent || '', card.hasAttribute('data-stacked'),
-  ]);
-
-  it('竖屏带的整组卡照接口按竖屏卷计卷数与时长；组里只剩一卷竖屏就是普通单卷卡', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeObserver);
-    vi.stubGlobal('fetch', vi.fn((input: string) => {
-      const url = new URL(String(input), 'http://peach.test');
-      const body = url.searchParams.get('orient') === 'portrait'
-        ? { items: portraitParts, total: portraitParts.length, has_more: false }
-        : { items: [1, 2, 3].map((n) => item(n)), total: 3, has_more: false };
-      return Promise.resolve(reply(body));
-    }));
-    const shorts = (host: ParentNode) => [...host.querySelectorAll<HTMLElement>('[data-shorts-row] [data-media-card]')];
-    for (const collapse of [true, false]) {
-      const host = await mount(<QueryClientProvider client={queryClient}>
-        <CatalogGridPage {...props({ sort: 'seed', q: `竖屏带只算竖屏卷 ${collapse}` })} shorts groupCollapse={collapse} />
-      </QueryClientProvider>);
-      await until(() => shorts(host).length > 0, '竖屏带插进网格');
-      if (collapse) {
-        expect(groupBadges(shorts(host))).toEqual([
-          ['4', '2 卷', '25:00', true], ['43', '', '', false], ['9', '', '5:00', false],
-        ]);
-      } else {
-        expect(groupBadges(shorts(host)), '合并关着各竖屏卷各自成卡').toEqual([
-          ['4', '', '10:00', false], ['43', '', '', false], ['5', '', '15:00', false], ['9', '', '5:00', false],
-        ]);
-      }
-    }
-    queryClient.removeQueries({ queryKey: ['catalog-grid'] });
-  });
-
   it('一趟续页没接上新页时，哨兵按它此刻的位置再判一遍，还在视口附近就接着取', async () => {
     vi.stubGlobal('IntersectionObserver', FakeObserver);
     const load = vi.fn(async () => {});
@@ -414,12 +276,6 @@ describe('一屏卡片的排法', () => {
     const anonymous = Array.from({ length: 20 }, (_, index) => item(index + 1, { has_thumb: false }));
     expect(mixSeed(anonymous, 'cover')?.id).toBe(20);
   });
-
-  it('竖屏带落在这一页新增那几行的行边界上，两端各留至少一行', () => {
-    expect(shortsBoundaries(20, 0, 4)).toEqual([4, 8, 12, 16]);
-    expect(shortsBoundaries(20, 10, 4)).toEqual([12, 16]);
-    expect(shortsBoundaries(4, 0, 4)).toEqual([]);
-  });
 });
 
 describe('比例', () => {
@@ -429,8 +285,6 @@ describe('比例', () => {
 
   it('一个列表里的卡等高：比例只由语境决定，不看单条视频的宽高', () => {
     expect(ratio(item(2, { width: 1080, height: 1920 }), 'grid', {})).toBeCloseTo(16 / 9);
-    expect(ratio(item(2), 'short', {})).toBeCloseTo(9 / 16);
-    expect(ratio(item(2), 'grid', { portrait: true })).toBeCloseTo(9 / 16);
   });
 
   it('大图统一所有作品的画面框，未启用的视图使用横框', () => {
@@ -451,7 +305,7 @@ describe('作品卡', () => {
     tagLabel: (tag) => `#${tag}`,
   };
   const actionsFor = (): MediaCardActions => ({
-    open: vi.fn(), openResource: vi.fn(), openShort: vi.fn(), openShorts: vi.fn(), openMix: vi.fn(),
+    open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
     openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
     watchLater: vi.fn(async (_it: MediaItem, onChange: (on: boolean) => void) => onChange(true)),
     rate: vi.fn(async () => {}),
@@ -566,17 +420,12 @@ describe('作品卡', () => {
     expect([...oneVersion.host.querySelectorAll('[data-media-group]')].map((node) => node.textContent)).toEqual(['2 卷']);
   });
 
-  it('竖屏格提示缺少视频帧图，横格按封面设置出图', async () => {
+  it('横格按封面设置出图', async () => {
     const cover = { is_jav: true, code: 'FC2-PPV-3189161', has_cover: true, has_thumb: false };
     const pictureOf = (host: ParentNode) => {
       const img = host.querySelector('[data-media-art] img');
       return img ? img.getAttribute('src') : host.querySelector('[data-artwork-gap-reason]')?.textContent;
     };
-    const portraitGrid = { ...SMALL, portrait: true };
-    expect(pictureOf((await render(item(20, cover), { variant: 'short' })).host)).toBe('还没抽帧');
-    expect(pictureOf((await render(item(21, cover), { layout: portraitGrid })).host), '显式筛竖屏的网格也是竖屏格').toBe('还没抽帧');
-    expect(pictureOf((await render(item(23, { ...cover, has_thumb: true }), { variant: 'short' })).host),
-      '封面设置为官方封面时竖屏格照样用帧图').toBe('/poster?id=23&c=4');
     expect(pictureOf((await render(item(22, cover))).host)).toMatch(/^\/cover\?code=FC2-PPV-3189161/);
   });
 
@@ -739,7 +588,7 @@ describe('作品卡', () => {
   });
 
   it('换大图／小图留着原来那张封面，原地换取景；换了作品才换图', async () => {
-    const BIG: MediaCardLayout = { active: true, size: 'big', portrait: false, javImage: 'cover' };
+    const BIG: MediaCardLayout = { active: true, size: 'big', javImage: 'cover' };
     let show!: (next: { layout: MediaCardLayout; code: string }) => void;
     function Harness() {
       const [state, set] = useState({ layout: BIG, code: 'ABC-001' });

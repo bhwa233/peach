@@ -8,8 +8,7 @@
  * 下排。无限滚动见下面的 `LoadMore`：哨兵进入视口下方一屏
  * 内自动取下一页，点它等于手动取；失败在哨兵后面留一条可重试的 Note，之后只有手动才重试。 */
 import {
-  Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
-  type RefObject,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
 } from 'react';
 import { useInfiniteQuery, useQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
 import { mixFace as mixArtwork, mixLabel, relayoutCovers, type Artwork } from '@peach/card-art';
@@ -17,7 +16,6 @@ import { isOverlayPath, peachHistory } from '@peach/history';
 import { requestErrorMessage } from '@peach/legacy/core';
 import { activityStatusHtml, LOAD_MORE_STATUS } from '@peach/legacy/ui';
 
-import { apiGet } from '../../api';
 import { PLAYBACK_PROGRESS_EVENT, type PlaybackProgress } from '../../player/telemetry';
 import { LOAD_MORE_MARGIN, RetryNote } from '../components/grid-reveal';
 import { SkeletonContent } from '../components/skeleton-content';
@@ -25,10 +23,10 @@ import { CatalogColumnFilterChips } from '../components/column-filter-chips';
 import { cardRatio, MediaCard, type MediaCardVariant } from '../components/media-card';
 import { MIX_FLIP_FACES, MixCard } from '../components/mix-card';
 import {
-  SHORTS_BATCH, arrangeTiles, catalogCardProps, catalogListScope, catalogParams, catalogQuery, catalogSummary, collapseGroups, entityQuery, latestCatalogPages, mixHasPicture,
-  replaceCatalogItem, shortsBoundaries, shortsParams, splitSections, type GridPage, type ShortsCut, type Tile,
+  arrangeTiles, catalogCardProps, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages, mixHasPicture,
+  replaceCatalogItem, type GridPage, type Tile,
 } from './catalog-grid';
-import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem, MediaPage } from './types';
+import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem } from './types';
 import { VideoWall } from '../video-wall/video-wall';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
 import { wallEmpty } from '../video-wall/wall-empty';
@@ -58,10 +56,6 @@ export function CatalogGridPage(props: CatalogGridProps) {
         const filters: Record<string, string> = next ? { column_filters: next } : {};
         setPosition(current => ({ ...current, filters, pagination: { ...current.pagination, pageIndex: 0 } }));
       }} /> : undefined} />;
-}
-
-function Icon({ name }: { name: string }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 }
 
 /** 元信息按实际网格列数选择固定或自然高度。 */
@@ -166,7 +160,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     props.settled?.(props.revision);
   }, [result.isPending, result.isPlaceholderData, props.revision]);
 
-  const { tiles, pageStarts } = useMemo(() => arrangeTiles(result.data?.pages || [], {
+  const { tiles } = useMemo(() => arrangeTiles(result.data?.pages || [], {
     collapse: props.groupCollapse !== false, mix: !!props.mix && !trash, javImage: layout.javImage,
   }), [result.data, props.groupCollapse, props.mix, trash, layout.javImage]);
   const shown = tiles.reduce((count, tile) => count + (tile.kind === 'card' ? 1 : 0), 0);
@@ -176,17 +170,9 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   const wallItems = tiles.flatMap(tile => tile.kind === 'card' && wallHasCover(tile.item) ? [tile.item] : []);
   const wallPool = wallItems;
   const body = useRef<HTMLDivElement | null>(null);
-  const cuts = useShortsStrips(props, result.isPlaceholderData ? undefined : result.data, tiles, pageStarts, body);
-  /* 状态条数的是这一页画出来的全部卡：主网格加上插在中间的竖屏带。竖屏格只用视频帧，
-     按帧图判断有没有图；筛竖屏时主网格本身也是竖屏格。 */
   const shownItems = tiles.flatMap(tile => tile.kind === 'card' ? [tile.item] : []);
-  const shortItems = cuts.flatMap(cut => cut.items);
-  const portrait = !!layout.portrait;
-  const merge = (...lists: number[][]) => [...new Set(lists.flat())];
-  const missing = trash ? [] : merge(missingPreviewIds(shownItems, layout.javImage, portrait),
-    missingPreviewIds(shortItems, layout.javImage, true));
-  const metered = trash ? [] : merge(meteredPreviewIds(shownItems, layout.javImage, portrait),
-    meteredPreviewIds(shortItems, layout.javImage, true));
+  const missing = trash ? [] : missingPreviewIds(shownItems, layout.javImage, false);
+  const metered = trash ? [] : meteredPreviewIds(shownItems, layout.javImage, false);
 
   /* 读数排到微任务里报：壳画读数会顺带重排页头与选中态，那一路可能走到批量条的 `flushSync`，
      提交阶段里它画不出来。微任务在浏览器绘制前跑完；这一代已卸下就不报。 */
@@ -209,7 +195,6 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   const open = useCallback((item: MediaItem, anchor: HTMLElement) => actions.open(item, anchor), [actions]);
   const openResource = useCallback(
     (item: MediaItem, anchor: HTMLElement) => actions.openResource(item, anchor), [actions]);
-  const openShort = useCallback((item: MediaItem) => actions.openShort(item), [actions]);
 
   /* 续页压过后台重读：结果版本一变，壳会作废这份查询，无限查询随即把已接上的每一页按顺序重取
      一遍。续页若搭这一趟的车，就得等它取完全部 N 页，而且等完也不会多出一页。所以续页先停掉
@@ -256,12 +241,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     return (
       <>
         <div data-media-sections="" data-select-mode={props.selectMode ? '' : undefined} {...rectangle}>
-          {splitSections(tiles, cuts).map((section) => (
-            <Fragment key={section.start}>
-              <MediaGrid>{section.tiles.map(card)}</MediaGrid>
-              {section.strip ? <ShortsStrip cut={section.strip} props={props} onOpen={openShort} /> : null}
-            </Fragment>
-          ))}
+          <MediaGrid>{tiles.map(card)}</MediaGrid>
         </div>
         {result.hasNextPage
           ? <LoadMore key={result.data.pages.length} entity={entity} load={loadNext}
@@ -339,101 +319,6 @@ export function LoadMore({ entity, load, enabled, children }: {
           dangerouslySetInnerHTML={{ __html: activityStatusHtml('linear-dots', LOAD_MORE_STATUS) }} />}
       {state.error ? <RetryNote message={state.error} onRetry={() => void run(true)} /> : null}
     </>
-  );
-}
-
-/** 竖屏带：每接一页请求一条，落点在这一页新增的那几行之间的行边界上随机取一个。
- *  请求跟着主列表的筛选与排序走；一条都没有、或这一页剪不出行边界，偏移量按遗留层归零或不动。
- *  分卷与版本按主网格同一个开关折叠（`collapseGroups`），一组跨几条带也只留第一次出现的那一张。 */
-function useShortsStrips(
-  props: CatalogGridProps, data: InfiniteData<GridPage, number> | undefined,
-  tiles: readonly Tile[], pageStarts: readonly number[], body: RefObject<HTMLElement | null>,
-): ShortsCut[] {
-  type Saved = { cuts: ShortsCut[]; offset: number; handled: number };
-  const limit = props.shortsLimit || SHORTS_BATCH;
-  const cacheKey = ['catalog-short-layout', catalogParams(props.filters || {}, !!props.excludeVertical), limit];
-  const stamp = `${cacheKey[1]}:${limit}:${props.revision}`;
-  const create = () => {
-    const saved = props.restoreNavigation ? queryClient.getQueryData<Saved>(cacheKey) : undefined;
-    const groups = { parts: new Set<string>(), editions: new Set<string>() };
-    if (saved) collapseGroups(saved.cuts.flatMap(cut => cut.items), groups, props.groupCollapse !== false);
-    return { stamp, cuts: saved?.cuts || [], offset: saved?.offset || 0, handled: saved?.handled || 0,
-      groups, controllers: [] as AbortController[] };
-  };
-  const run = useRef<ReturnType<typeof create> | null>(null);
-  if (!run.current) run.current = create();
-  const [cutState, setCutState] = useState(() => ({ stamp, cuts: run.current!.cuts }));
-  const [arrived, setArrived] = useState<{ stamp: string; page: number; total: number; items: MediaItem[]; more: boolean } | null>(null);
-  if (run.current.stamp !== stamp) {
-    run.current = create();
-    setCutState({ stamp, cuts: run.current.cuts });
-    setArrived(null);
-  }
-  const own = run.current;
-  const cuts = cutState.cuts;
-  useEffect(() => () => own.controllers.forEach(controller => controller.abort()), [own]);
-  useEffect(() => {
-    const pages = data?.pages.length || 0;
-    if (!props.shorts || own.handled >= pages) return;
-    own.handled = pages;
-    const controller = new AbortController();
-    own.controllers.push(controller);
-    const page = pages - 1;
-    apiGet<MediaPage>(`/api/items?${shortsParams(props.filters || {}, own.offset, limit)}`, controller.signal)
-      .then((strip) => {
-        if (run.current !== own || controller.signal.aborted) return;
-        const items = strip.items || [];
-        if (!items.length) { own.offset = 0; return }
-        setArrived({ stamp, page, total: Number(strip.total || 0), items, more: strip.has_more !== false });
-      })
-      /* 竖屏带是穿插进来的附加内容，取不到就不插，主列表照常。 */
-      .catch(() => {});
-  }, [data, own]);
-  useLayoutEffect(() => {
-    if (!arrived || arrived.stamp !== stamp) return;
-    setArrived(null);
-    const start = cuts.reduce((at, cut) => Math.max(at, cut.at), 0);
-    const sections = body.current?.querySelectorAll<HTMLElement>('[data-media-sections] > [data-media-grid]');
-    const last = sections?.[sections.length - 1];
-    const columns = last ? Math.max(1, getComputedStyle(last).gridTemplateColumns.split(' ').length) : 1;
-    const addedFrom = Math.max(0, (pageStarts[arrived.page] ?? 0) - start);
-    const boundaries = shortsBoundaries(tiles.length - start, addedFrom, columns);
-    if (!boundaries.length) return;
-    /* 落点定了才折叠：剪不出落点的这一批下次照原偏移量重取，不能先记成已出现。 */
-    const items = collapseGroups(arrived.items, own.groups, props.groupCollapse !== false);
-    own.offset = arrived.more ? own.offset + limit : 0;
-    if (!items.length) return;
-    const at = start + (boundaries[Math.floor(Math.random() * boundaries.length)] ?? 0);
-    const next = [...cuts, { at, total: arrived.total, items }];
-    own.cuts = next;
-    queryClient.setQueryData<Saved>(cacheKey, { cuts: next, offset: own.offset, handled: own.handled });
-    setCutState({ stamp, cuts: next });
-  }, [arrived]);
-  return cuts;
-}
-
-function ShortsStrip({ cut, props, onOpen }: {
-  cut: ShortsCut; props: CatalogGridProps; onOpen: (item: MediaItem) => void;
-}) {
-  const row = useRef<HTMLDivElement | null>(null);
-  const { wireDrag } = props;
-  useEffect(() => { if (row.current) wireDrag(row.current) }, [wireDrag]);
-  return (
-    <section data-shorts-strip="">
-      <h2>
-        {t('catalog:shortsStrip.title')} <span data-shorts-count="">{t('catalog:shortsStrip.count', { count: cut.total })}</span>
-        <button type="button" data-shorts-enter="" onClick={() => props.actions.openShorts()}>
-          <Icon name="gallery-vertical-end" /><span>{t('catalog:shortsStrip.enterImmersive')}</span>
-        </button>
-      </h2>
-      <div ref={row} data-shorts-row="">
-        {cut.items.map((item) => (
-          <MediaCard key={item.id} item={item} variant="short" layout={props.layout} grouped={props.groupCollapse !== false}
-            selected={props.selected.has(item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
-            helpers={props.helpers} actions={props.actions} onOpen={onOpen} />
-        ))}
-      </div>
-    </section>
   );
 }
 

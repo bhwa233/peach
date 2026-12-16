@@ -24,7 +24,7 @@ const WANT_ROW = cardClass({ className: 'flex flex-col gap-4 max-sm:p-4' });
 /** 占位复用推荐卡与想要行的宽度、封面比例和列数。想要照 `WantSection` 排：一行分组标题，下面是卡面的行。 */
 export function javContentSkeleton(tab: string, layout = javLayout()): string {
   if (tab === 'wants') return `<div class="flex w-full flex-col gap-4" data-skeleton="jav-wants"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="flex min-h-lh items-center text-title-2-medium">${text('5em')}</h3></div><ul class="flex flex-col gap-4">${Array.from({ length: 3 }, () => `<li class="${WANT_ROW}"><div class="flex min-w-0 items-start gap-4 max-sm:gap-3">${cover('block w-card-cover shrink-0 aspect-card-cover rounded-2lg max-sm:w-24')}<div class="flex min-w-0 flex-1 flex-col gap-3">${text('80%')}${text('60%')}${text('40%')}</div></div></li>`).join('')}</ul></div>`;
-  const ratio = cardRatio({ ...gridLayout({ active: true, home: false, portrait: false }), size: layout });
+  const ratio = cardRatio({ ...gridLayout({ active: true, home: false }), size: layout });
   return `<div data-media-grid class="${JAV_RECOMMENDATION_GRID}" data-skeleton="jav-discover">${discoveryCardSkeleton(ratio).repeat(6)}</div>`;
 }
 
@@ -84,7 +84,7 @@ function onlineCatalogPageSkeleton(): string {
     { folders: false, shuffle: false, fields, group: 'javOnline' });
   const body = catalogView() === 'list'
     ? `<div data-catalog-table data-release-table class="min-w-0">${listTableSkeletonHtml(onlineTableSnapshot(), '', { separateCode: true })}</div>`
-    : onlineCatalogCardsHtml(cardRatio(gridLayout({ active: true, home: false, portrait: false })));
+    : onlineCatalogCardsHtml(cardRatio(gridLayout({ active: true, home: false })));
   return `<section data-skeleton="jav-online" aria-busy="true" aria-label="${esc(t('catalog:javTabs.online'))}" class="flex min-w-0 flex-col gap-4">
     ${javFacetTiersHtml()}
     <div data-filter-glass data-glass-pane data-filter-frame data-jav-filter data-catalog-frame class="sticky top-topbar z-10 mb-5.5 flex flex-col">

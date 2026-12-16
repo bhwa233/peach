@@ -4825,7 +4825,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.settings.db_path.exists())
 
     @asynccontextmanager
-    async def ledger_client(self, database):
+    async def ledger_client(self, database, *, push_discovery=False):
         from peach import settings_file
         config = settings_file.load_config(environ={"PEACH_DATA_ROOT": str(database.parent.parent)})
         config = replace(config, locations={}, mounts={})
@@ -4833,6 +4833,12 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
                            page_path=ROOT / "web/index.html", secrets_root=database.parent / "secrets",
                            tunnel_state_root=database.parent / "tunnel-state",
                            tunnel_log_root=database.parent / "logs")
+        # 推送发现单独开关：不涉及自动发现的启动用例显式关掉，避免默认开启的本地发现触发增量同步。
+        state = settings.follow_state_root
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "push-discovery.json").write_text(json.dumps(
+            {"enabled": push_discovery, "watch_local": False, "cloud": False, "prefixes": []}),
+            encoding="utf-8")
         # 生命周期用例验证启动与退出。实际种子导入由后继测试使用临时种子包验证。
         with patch("peach.settings_file.load_config", return_value=config), \
                 patch("peach.routes_configuration.managed_configuration", return_value=False), \
@@ -4946,6 +4952,59 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.to_thread(thread.join, 5)
                 self.assertFalse(thread.is_alive())
                 self.assertEqual(job_recovery.read(database, 'library-processing')['status'], 'complete')
+
+    async def test_push_discovery_enabled_runs_sync_new_files_once_on_startup(self):
+        from peach import settings_file
+        parent = self.settings.db_path.parent
+        parent.mkdir(parents=True)
+        database = fresh_ledger(parent)
+        media = parent.parent / 'media'
+        media.mkdir()
+        config = replace(settings_file.load_config(environ={'PEACH_DATA_ROOT': str(parent.parent)}),
+                         present=True, locations={'local': (str(media),)})
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        calls = []
+        def process(*_args, **kwargs):
+            calls.append(kwargs)
+            entered.set()
+            release.wait(5)
+            return {'status': 'complete'}
+        with patch('peach.settings_file.active', return_value=config), patch(
+                'peach.web_library_processing.process_library', side_effect=process):
+            async with self.ledger_client(database, push_discovery=True) as (app, _client):
+                self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+                job = app.state.web_contract.library_processing_job
+                self.assertTrue(app.state.ledger_activation.startup_sync_started)
+                self.assertTrue(job.thread.is_alive())
+                await app.state.ledger_activation.resume()
+                self.assertEqual(len(calls), 1)
+                release.set()
+                await asyncio.to_thread(job.thread.join, 5)
+                await app.state.ledger_activation.resume()
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0]['stage'], 'all')
+                self.assertTrue(calls[0]['incremental'])
+                self.assertIsNone(calls[0]['asset_ids'])
+                self.assertIsNone(calls[0]['retry_ids'])
+                self.assertEqual(job.snapshot()['status'], 'complete')
+
+    async def test_push_discovery_disabled_skips_sync_on_startup(self):
+        from peach import settings_file
+        parent = self.settings.db_path.parent
+        parent.mkdir(parents=True)
+        database = fresh_ledger(parent)
+        media = parent.parent / 'media'
+        media.mkdir()
+        config = replace(settings_file.load_config(environ={'PEACH_DATA_ROOT': str(parent.parent)}),
+                         present=True, locations={'local': (str(media),)})
+        with patch('peach.settings_file.active', return_value=config), patch(
+                'peach.web_library_processing.process_library') as process:
+            async with self.ledger_client(database) as (app, _client):
+                await asyncio.sleep(.1)
+                self.assertTrue(app.state.ledger_activation.startup_sync_started)
+                self.assertIsNone(app.state.web_contract.library_processing_job.snapshot())
+                process.assert_not_called()
 
     async def test_cancelled_installation_resumes_the_paused_task_in_the_existing_service(self):
         from peach import settings_file, update_tasks

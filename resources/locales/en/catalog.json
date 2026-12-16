@@ -639,6 +639,17 @@
     "syncDeletions": "Sync deletions",
     "syncDeletionsTip": "Check this directory: files deleted from disk move to the Peach trash, and those with your activity are marked as gone"
   },
+  "detailJavdb": {
+    "label": "JavDB",
+    "moreActions": "More actions",
+    "openPerformer": "Open {{name}} on JavDB",
+    "openWork": "Open {{code}} on JavDB",
+    "performersCount": "Actresses ({{count, number}})",
+    "performersMenu": "Actress JavDB links",
+    "searchPerformer": "Search {{name}} on JavDB",
+    "searchWork": "Search {{code}} on JavDB",
+    "workFallback": "Video"
+  },
   "detailSpecs": {
     "openRegion": "Show videos from this region",
     "regionInferred": "{{region}} (inferred)"

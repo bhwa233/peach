@@ -137,7 +137,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
   const view = useCatalogView();
   const tableTop = useRef<HTMLDivElement>(null);
   const [listPosition, changeListPosition] = useRememberedPagination(DISCOVERY_TABLE_ID);
-  const ratio = cardRatio(gridLayout({ active: true, home: false, portrait: false }));
+  const ratio = cardRatio(gridLayout({ active: true, home: false }));
   const direction = ascending ? 'asc' : 'desc';
   /* 推荐列表只读，自己不轮询。资料读取进行中时进度单独轮询；读到的标签与评分由全站那一处的
      `discoveries` 版本作废列表带上来，读完再取一次。 */

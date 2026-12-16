@@ -35,6 +35,29 @@ export interface DetailEntityRef extends FaceRef {
   makers?: DetailEntityRef[];
   /** 用户在编辑资料里新建的档案（ADR-0165），名字旁带一枚小标记。 */
   user_created?: boolean;
+  /** 外部站点直达或搜索地址（供折叠演职员浮层打开外链）。 */
+  source_url?: string;
+}
+
+/** 播放页作品的 JavDB 跳转项。 */
+export interface DetailJavdbWorkLink {
+  code: string;
+  url: string;
+  fallback?: boolean;
+}
+
+/** 播放页女优的 JavDB 跳转项。 */
+export interface DetailJavdbPerformerLink {
+  id: number | null;
+  name: string;
+  url: string;
+  fallback?: boolean;
+}
+
+/** 播放页的 JavDB 快捷跳转（`q_item` 离线拼装，随镜像域名设置生效）。 */
+export interface DetailJavdbLinks {
+  work?: DetailJavdbWorkLink | null;
+  performers?: DetailJavdbPerformerLink[];
 }
 
 /** 卡片条目里声明过的那些字段。`MediaItem` 带着 `[field: string]: unknown`，直接 `Omit` 会把
@@ -74,6 +97,8 @@ export interface DetailItem extends Omit<CardFields, 'tags'> {
   sample_images?: { n: number }[];
   /** 现在这张封面是编辑资料里换上的（ADR-0165）。 */
   cover_user?: boolean;
+  /** 播放页的作品与女优 JavDB 跳转链接。 */
+  javdb_links?: DetailJavdbLinks | null;
 }
 
 /** 卷标：数字、字母卷标原样给；FC2 的本篇与特典是服务端按 zh-CN 写好的原文，旁边带 code 与参数。 */

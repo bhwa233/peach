@@ -274,19 +274,6 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 }
 .peach-react [data-media-pic] > video { opacity: 0; transition: opacity .2s; }
 .peach-react [data-media-pic] > video[data-playing] { opacity: 1; }
-/* 竖屏格一律 9:16（`media-card.tsx` 的 `PORTRAIT_RATIO`），而九宫格切出来的视频海报是 480×850～876，
- * 比例差 0.5%～3%。contain 会沿短的那一轴留下 0.5–3px 的黑底，落点又随竖屏带插在哪一行而带小数，
- * 读起来就是贴在框边、时有时无的一条色线；有的海报自己最外一列还是九宫格切缝的暗像素。
- * 竖屏格里的视频画面一律铺满，四边各外扩 1px 让切缝落到圆角裁切之外。JAV 封面（`.cover`）
- * 归共享取景（`framing.ts`），接触印相扫视图要整格看全，都不在此列。旧样式表的类名按属性读，
- * 不在 React 样式产物里另立同名类规则（`legacy-class-names.test.ts`）。 */
-.peach-react [data-media-pic][data-pic-portrait] :is(img[class~="poster"]:not([class~="cover"]), video) {
-  inset: -1px;
-  width: calc(100% + 2px);
-  max-width: none;
-  height: calc(100% + 2px);
-  object-fit: cover;
-}
 .peach-react [data-media-pic] > img.ui-hvframes[hidden] { display: none; }
 
 /* 叠层纸边：这张卡代表不止一条（分卷或版次）。叠层往上溢出到行间距里，卡片盒不为它留白，
@@ -928,82 +915,6 @@ body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="nex
 .peach-react [data-media-glyph] b { font-weight: inherit; }
 .peach-react [data-media-kind-glyph] { display: grid; place-items: center; cursor: default; }
 .peach-react [data-media-kind-glyph] svg { width: 19px; height: 19px; }
-
-/* ── 竖屏带 ──
- * 短片带是这一叠卡里的一张，和上下两段视频平级：同一张面、同一圈发丝边、同一个圆角。
- * 宽屏默认铺到视口左缘；开启「限制首页横滑范围」时，面板收在右侧内容区。
- * 带子的面是 `--color-background-secondary-default`，浅色下与全站悬停面 `--color-background-primary-hover`
- * 同为 #F7F7F7：卡片和「进入」键的悬停在这里铺出去等于没铺。带内的悬停面按次级按钮那一档在带子底色上
- * 压一层，两种主题都比底色深一档；带内封面的等待微光（`web/css/09-skeleton.css` 读遗留 `--hover`）跟着取同一档。 */
-.peach-react [data-shorts-strip] {
-  --media-hover: color-mix(in srgb, var(--color-text-primary) 8%, var(--color-background-secondary-default));
-  --hover: var(--media-hover);
-  padding: 16px;
-  border: 0;
-  border-radius: var(--radius-floating);
-  background: var(--color-background-secondary-default);
-  font: 400 var(--text-body-regular)/var(--text-body-regular--line-height) var(--font-sans);
-}
-/* 标题行压在横滚行往上垫出的那一截之上，「进入」键照样点得到。 */
-.peach-react [data-shorts-strip] > h2 {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 11px;
-  font-size: var(--text-headline-regular);
-  font-weight: 600;
-}
-.peach-react [data-shorts-count] {
-  color: var(--color-text-secondary);
-  font-family: "Cascadia Mono", Consolas, ui-monospace, "Microsoft YaHei UI", "PingFang SC", monospace;
-  font-size: var(--text-caption-1-regular);
-  font-variant-numeric: tabular-nums;
-}
-.peach-react [data-shorts-enter] {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 48px;
-  margin-left: auto;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--pill-radius);
-  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: var(--text-caption-1-regular);
-  cursor: pointer;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: background .14s;
-}
-.peach-react [data-shorts-enter]:hover { background: var(--media-hover); }
-.peach-react [data-shorts-enter] svg { width: var(--icon-inline); height: var(--icon-inline); fill: none; stroke: currentColor; stroke-width: 2; }
-/* 横滚行是滚动容器，`overflow-x:auto` 连带把纵向也裁在内边距框上。长悬停的卡上移 7px 再放大 6.5%，
- * 外面还铺着 8px 悬停面：一张 214×486 的卡往上要 31px、往下 17px、左右 16px 才不被切。内边距按这个
- * 留足，再用等量负外边距抵掉，卡片位置不动。 */
-.peach-react [data-shorts-row] {
-  display: flex;
-  gap: 13px;
-  padding: 32px 16px 20px;
-  margin: -32px -16px -20px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.peach-react [data-shorts-row]::-webkit-scrollbar { display: none; }
-@media (min-width: 761px) {
-  :where(:root:not([data-contain-home-scroll])) .peach-react [data-shorts-strip] {
-    margin-left: calc(-1 * (var(--railW) + 16px));
-    padding-left: calc(var(--railW) + 32px);
-    border-radius: 0 var(--radius-floating) var(--radius-floating) 0;
-  }
-  :where(:root:not([data-contain-home-scroll])) .peach-react [data-shorts-row] {
-    margin-left: calc(-1 * (var(--railW) + 32px + 16px));
-    padding-left: calc(var(--railW) + 32px + 16px);
-  }
-}
 
 /* ── 首页那张 Mix ──
  * 署名行是一枚播放字形，标题与说明的字号同作品卡的元信息区；整张卡是点击区，悬停面同作品卡。 */
