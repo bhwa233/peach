@@ -60,6 +60,13 @@ ICON_MEANINGS = {
 GENERIC_ICONS = frozenset({"sparkle"})
 
 NOTICES: dict[str, dict] = {
+    "0.66.0": {
+        "level": "notice",
+        "features": [
+            {"id": "javdb-links", "icon": "library"},
+            {"id": "startup-sync", "icon": "refresh"},
+        ],
+    },
     "0.65.0": {
         "level": "notice",
         "features": [

@@ -16,6 +16,20 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Playback**: Open the work and performer JavDB pages from the player with a button next to each (#1). / **播放**：播放页的作品与出演女优旁新增 JavDB 跳转按钮（#1）。
+- **Library**: When push discovery is enabled, Peach starts an incremental sync for new files on startup once the ledger is ready (#1). / **馆藏**：开启推送发现后，服务启动且账本就绪时自动发起一次新增文件同步（#1）。
+
+### Changed / 变更
+
+- **Interface**: The web interface loads its first screen faster and reuses versioned static assets when switching pages (#1). / **界面**：网页首屏加载更快，切页时静态资源按版本缓存复用（#1）。
+- **Interface**: Optional panels and heavy pages load on demand, making the main bundle smaller (#1). / **界面**：可选面板与重型页面按需加载，主包体积进一步缩小（#1）。
+
+### Fixed / 修复
+
+- **Interface**: On Windows, settings and processing pages work again when temporary file names are long (#1). / **界面**：修复 Windows 下较长临时文件名导致设置和处理等页面读取失败的问题（#1）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

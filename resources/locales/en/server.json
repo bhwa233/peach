@@ -166,6 +166,19 @@
     }
   },
   "releaseNotes": {
+    "v0-66-0": {
+      "headline": "JavDB links from the player and startup sync",
+      "items": {
+        "javdb-links": {
+          "title": "Open JavDB work and performer pages from the player",
+          "body": "Buttons next to the work and cast open the matching pages using your saved mirror setting"
+        },
+        "startup-sync": {
+          "title": "Sync new files on startup with push discovery",
+          "body": "After the service starts and the ledger is ready, Peach runs one incremental sync for new files and skips it if a task is running"
+        }
+      }
+    },
     "v0-65-0": {
       "headline": "BT downloads, segmented playback, and duplicate cleanup",
       "items": {
