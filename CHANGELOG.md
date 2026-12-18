@@ -16,6 +16,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-18
+
 ### Added / 新增
 
 - **Playback**: Open the work and performer JavDB pages from the player with a button next to each (#1). / **播放**：播放页的作品与出演女优旁新增 JavDB 跳转按钮（#1）。
@@ -1488,7 +1490,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/peach-mitao/peach/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/bhwa233/peach/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/peach-mitao/peach/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/peach-mitao/peach/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/peach-mitao/peach/compare/v0.62.0...v0.63.0
