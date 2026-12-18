@@ -61,6 +61,14 @@ class AtomicWriteTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"first")
         self.assertEqual(self.leftovers(), [])
 
+    def test_the_staging_name_does_not_repeat_a_long_target_name(self):
+        """目标名本身很长时，临时名跟着抄一遍会把 Windows 的完整路径顶过 MAX_PATH，侧车写不进去。"""
+        target = self.root / ("a" * 64 + ".json")
+        with atomic_path(target) as temporary:
+            self.assertLess(len(temporary.name), 40)
+            temporary.write_text("{}", encoding="utf-8")
+        self.assertEqual(target.read_text(encoding="utf-8"), "{}")
+
     def test_bytes_can_be_written_with_a_tightened_mode(self):
         target = self.root / "review-cache.json"
         atomic_write_bytes(target, b"payload", mode=0o600)
