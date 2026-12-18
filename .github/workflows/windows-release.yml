@@ -1,0 +1,282 @@
+name: Windows release
+
+# Fork 专用：只为指定标签构建 Windows 客户端并上传到已有 GitHub Release。
+# 不依赖上游的完整演练、macOS 与 Docker 发布步骤。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要构建并发布的标签，例如 v0.66.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  PEACH_SENTRY_DSN: ${{ vars.PEACH_SENTRY_DSN }}
+  PEACH_LIBRARY_SENTRY_DSN: ${{ vars.PEACH_LIBRARY_SENTRY_DSN }}
+  POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+  POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+  PEACH_SOURCE_CACHE_BASE: https://downloads.peach.video/_sources
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  ffmpeg:
+    name: Windows FFmpeg 与对应源码
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+      - name: 安装交叉编译工具
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix mingw-w64-x86-64-dev nasm pkg-config python3 clang meson ninja-build cmake ca-certificates curl xz-utils
+      - name: 核对媒体构建身份
+        id: media-identity
+        run: echo "key=$(python3 scripts/media_build_cache.py windows --github-key)" >> "$GITHUB_OUTPUT"
+      - name: 复用固定源码的媒体工具与对应源码包
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.media-identity.outputs.key }}
+          path: build/media-cache/windows-x86_64
+      - name: 校验或构建媒体工具与对应源码包
+        run: python3 scripts/media_build_cache.py windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ffmpeg-windows
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/ffmpeg-windows/ffmpeg/
+            build/ffmpeg-windows/ffmpeg-corresponding-source.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: untrunc-windows
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/untrunc-windows/untrunc/
+            build/untrunc-windows/untrunc-corresponding-source.zip
+
+  windows:
+    name: Windows x64 独立测试包
+    runs-on: windows-latest
+    needs: ffmpeg
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          # 旧版客户端兼容核对要读已发布版本标签里的源码（ADR-0120）。
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 核对发布版本
+        id: version
+        shell: pwsh
+        run: |
+          $ReleaseVersion = (Select-String -Path src/peach/__init__.py -Pattern '__version__ = "(.*)"').Matches.Groups[1].Value
+          if (-not $ReleaseVersion) { throw '无法读取版本' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v${ReleaseVersion}") { throw 'Tag 与版本不一致' }
+          "version=${ReleaseVersion}" >> $env:GITHUB_OUTPUT
+      - name: 安装构建依赖
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: 创建构建环境
+        shell: pwsh
+        run: |
+          uv sync --locked --all-extras --python python
+          if ($LASTEXITCODE -ne 0) { throw 'uv 安装依赖失败' }
+          uv pip check --python .venv/Scripts/python.exe
+          if ($LASTEXITCODE -ne 0) { throw 'uv 依赖检查失败' }
+      - name: 获取并校验 cloudflared 旁路文件
+        shell: pwsh
+        run: '& ./scripts/fetch_cloudflared.ps1 -OutputPath "$env:RUNNER_TEMP/cloudflared.exe"'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ffmpeg-windows
+          path: ${{ runner.temp }}/ffmpeg-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: untrunc-windows
+          path: ${{ runner.temp }}/untrunc-build
+      - name: 准备 Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version 6.7.3 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 安装失败' }
+          }
+      - name: 验证安装目录选择与保护
+        shell: pwsh
+        run: '& ./scripts/test.ps1 -Scope packaging -Focus test_desktop_installer'
+      - name: 构建独立目录包与安装包
+        shell: pwsh
+        # fork 没有上游遥测接收配置，按本地构建写空配置，不要求节流报到变量。
+        run: '& ./scripts/build_windows.ps1 -Installer -CloudflaredPath "$env:RUNNER_TEMP/cloudflared.exe" -FFmpegPath "$env:RUNNER_TEMP/ffmpeg-build/ffmpeg" -UntruncPath "$env:RUNNER_TEMP/untrunc-build/untrunc"'
+      - name: 生成完整包、应用更新包与工具包
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release | Out-Null
+          & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}' --lite-installer
+          if ($LASTEXITCODE -ne 0) { throw '发行包拆分失败' }
+          & ./.venv/Scripts/python.exe scripts/windows_update_delta.py --output release --version '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { Write-Warning 'Windows 增量包未通过生成或重组校验，本版使用完整更新包' }
+          Copy-Item 'dist/Peach-${{ steps.version.outputs.version }}-windows-x64-setup.exe' release/
+          Copy-Item dist/ffmpeg-corresponding-source.zip release/
+          Copy-Item dist/untrunc-corresponding-source.zip release/
+          Copy-Item scripts/smoke_desktop.py release/smoke_desktop.py
+          Copy-Item scripts/smoke_update_tasks.py release/smoke_update_tasks.py
+          Copy-Item scripts/smoke_split_update.py release/smoke_split_update.py
+          python scripts/changelog.py --notes '${{ steps.version.outputs.version }}' --to release/RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md 缺这一版的一节，不发没有说明的版本' }
+      # 已装版本的更新代码改不了：用支持范围内每个版本标签里的代码原样读这一版的真实制品，
+      # 有一个版本装不上就不交出候选制品（ADR-0120）。取不到版本标签时同样失败，不跳过。
+      - name: 核对支持范围内的旧版客户端能升级到这一版
+        shell: pwsh
+        run: |
+          & ./.venv/Scripts/python.exe scripts/update_compat.py --packages release --version '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { throw '支持范围内的旧版客户端装不上这一版' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-candidate
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-smoke:
+    name: 仅下载制品验收
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: ${{ github.workspace }}\source\scripts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          path: source
+          sparse-checkout: |
+            scripts
+            src/peach
+            tools/amane-bridge
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-candidate
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+      - name: 在源码树外验证开箱配置与应用
+        shell: pwsh
+        run: |
+          Expand-Archive -Path 'Peach-${{ needs.windows.outputs.version }}-windows-x64.zip' -DestinationPath candidate
+          python smoke_desktop.py candidate/Peach/Peach.exe
+          if ($LASTEXITCODE -ne 0) { throw '制品验收失败' }
+      - name: 从应用更新包与独立工具包重建并验证运行
+        shell: pwsh
+        run: |
+          python smoke_split_update.py --version '${{ needs.windows.outputs.version }}' --destination split-candidate --prepare-with-app --defer-face-models
+          if ($LASTEXITCODE -ne 0) { throw '拆分制品与完整包不一致' }
+          python smoke_desktop.py split-candidate/Peach/Peach.exe
+          if ($LASTEXITCODE -ne 0) { throw '拆分制品运行验收失败' }
+      - name: 静默安装、验收并卸载安装包
+        shell: pwsh
+        run: |
+          $Installed = Join-Path $env:RUNNER_TEMP 'Peach 安装验收\自定义目录'
+          $Setup = Start-Process -FilePath './Peach-${{ needs.windows.outputs.version }}-windows-x64-setup.exe' `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$Installed`"" -Wait -PassThru
+          if ($Setup.ExitCode -ne 0) { throw "安装包退出码 $($Setup.ExitCode)" }
+          $Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{02D9748A-78F6-4866-AC75-918177194DAB}_is1'
+          $Menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Peach.lnk'
+          if (-not (Test-Path -LiteralPath $Key) -or -not (Test-Path -LiteralPath $Menu)) { throw '安装包没有登记卸载项或开始菜单项' }
+          python smoke_desktop.py (Join-Path $Installed 'Peach.exe')
+          if ($LASTEXITCODE -ne 0) { throw '安装包验收失败' }
+          Start-Process -FilePath (Join-Path $Installed 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $Deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path -LiteralPath $Installed) -and (Get-Date) -lt $Deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath $Installed) { throw '卸载后程序目录仍在' }
+          if ((Test-Path -LiteralPath $Key) -or (Test-Path -LiteralPath $Menu)) { throw '卸载后仍留有登记项或开始菜单项' }
+      - name: 安装并验收轻量安装包
+        shell: pwsh
+        run: |
+          $Installed = Join-Path $env:RUNNER_TEMP 'Peach 轻量安装验收\自定义目录'
+          $Setup = Start-Process -FilePath './Peach-${{ needs.windows.outputs.version }}-windows-x64-lite-setup.exe' `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$Installed`"" -WindowStyle Hidden -Wait -PassThru
+          if ($Setup.ExitCode -ne 0) { throw "轻量安装包退出码 $($Setup.ExitCode)" }
+          python smoke_desktop.py (Join-Path $Installed 'Peach.exe')
+          if ($LASTEXITCODE -ne 0) { throw '轻量安装包运行验收失败' }
+          Start-Process -FilePath (Join-Path $Installed 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -WindowStyle Hidden -Wait
+          $Deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path -LiteralPath $Installed) -and (Get-Date) -lt $Deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath $Installed) { throw '轻量安装包卸载后程序目录仍在' }
+      - name: 验证在途任务保护与覆盖安装后的恢复
+        shell: pwsh
+        run: |
+          python smoke_update_tasks.py candidate/Peach/Peach.exe --installer './Peach-${{ needs.windows.outputs.version }}-windows-x64-setup.exe' --apply
+          if ($LASTEXITCODE -ne 0) { throw '任务保护与恢复验收失败' }
+      - name: 保留制品验收失败日志
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-smoke-failure
+          path: smoke-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish:
+    name: 上传 Windows 制品到 GitHub Release
+    needs: [windows, desktop-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-candidate
+          path: release
+      - name: 生成并签名发布摘要
+        env:
+          PEACH_RELEASE_SIGNING_KEY: ${{ secrets.PEACH_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          uv sync --locked --python python
+          (cd release && sha256sum ./*.zip ./*-setup.exe > SHA256SUMS.txt)
+          printf '%s' "$PEACH_RELEASE_SIGNING_KEY" | .venv/bin/python scripts/sign_release.py --sums release/SHA256SUMS.txt
+      - name: 上传 Windows 制品到 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json tagName,url
+          gh release upload "$TAG" release/*.zip release/*.exe release/SHA256SUMS.txt release/SHA256SUMS.txt.sig --clobber
+          gh release view "$TAG" --json tagName,isPrerelease,url,assets
