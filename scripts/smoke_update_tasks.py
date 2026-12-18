@@ -50,6 +50,13 @@ def main():
         target = application / 'Peach.exe'
         data, media = root / 'data', root / 'media'
         media.mkdir()
+        # 推送发现默认开启，服务启动会自动发起新增文件同步；这套升级验收要自己向
+        # task_run 插入进行中的任务，先关掉自动任务避免互斥键冲突。
+        state = data / 'state'
+        state.mkdir(parents=True, exist_ok=True)
+        (state / 'push-discovery.json').write_text(json.dumps(
+            {'enabled': False, 'watch_local': False, 'cloud': False, 'prefixes': []},
+            ensure_ascii=False), encoding='utf-8')
         environment = smoke_environment(data)
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
