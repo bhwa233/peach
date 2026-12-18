@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { browserArtifacts, browserSymbols } from './scripts/sentry-build.ts';
+import { localeBundle } from './scripts/locale-bundle.ts';
 
 const source = (name: string) => fileURLToPath(new URL(`./src/${name}`, import.meta.url));
 
 export default defineConfig({
-  plugins: [tailwindcss(), ...browserSymbols('peach-app')],
+  plugins: [localeBundle(), tailwindcss(), ...browserSymbols('peach-app')],
   resolve: { alias: {
     'next/link': source('react/components/board-navigation-link.tsx'),
     '@peach/legacy/core': source('core/index.ts'), '@peach/legacy/ui': source('ui-kit/index.ts'),

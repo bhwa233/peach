@@ -8,30 +8,26 @@
  * 的常驻节点，换筛选、换视图都只挪不重建。源文件那两枚键仍由遗留层拼（照片详情里复用的是同一对），
  * 那一格用 `dangerouslySetInnerHTML`，React 不拥有里面的节点。 */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Radio } from 'react-aria-components';
 import { icon } from '@peach/legacy/core';
 
-import { FilterGlassRows, FilterIconButton, FilterSearch, FilterTagStrip, FilterToolbarControls } from '../components/filter-glass';
+import { FilterGlassRows, FilterSearch, FilterTagStrip, FilterToolbarControls } from '../components/filter-glass';
 import { FilterDropdown } from '../components/filter-dropdown';
-import { LibraryShortcuts } from '../library-shortcuts/shortcut-controls';
+import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
 import { AsyncText } from '../components/async-text';
-import { FolderBrowseToggle } from '../catalog-folders/catalog-folders-page';
-import { SEGMENTED_GLASS_TRACK, SEGMENT_GLASS } from '../components/segmented';
-import { GlassSegmentGroup } from '../components/glass-segments';
-import { spriteGlyph } from '../components/sprite-glyph';
+import { FolderBrowseToggle } from '../catalog-folders/folder-browse-toggle';
 import { SortKeys } from '../components/sort-controls';
 import { useViewGlide } from '../components/use-view-glide';
 import { radioGroupKeys, radioKey } from '../components/radio-keys';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { sourceIcon } from '../follow-feed/follow-marks';
 import {
-  videoOnly, type EntityComboItem, type EntityFilterActions, type EntityFilterHelpers, type EntityFilterProps, type EntityOnlineHead,
-  type EntityPhotoHead, type EntityVideoHead, type EntityView, type EntityViewKeys, type SegmentOption,
+  videoOnly, type EntityFilterActions, type EntityFilterHelpers, type EntityFilterProps, type EntityOnlineHead,
+  type EntityPhotoHead, type EntityVideoHead, type EntityView, type EntityViewKeys,
 } from './entity-filter';
+import { Combo, Segments, Shuffle } from './entity-filter-controls';
 import { t } from '../../i18n';
 
 const Sep = () => <span data-entity-sep="" aria-hidden="true" />;
-const ShuffleIcon = spriteGlyph('shuffle');
 export { SortKeys } from '../components/sort-controls';
 
 export function EntityFilterPage(props: EntityFilterProps) {
@@ -187,31 +183,6 @@ function ViewKeys({ keys, view, row, glide, onView }: {
   );
 }
 
-/** 生效的作品筛选。跟浮层分开摆在它上面：它说的是「现在加了哪些」，一颗一颗撤得掉。首页那条
- *  （`catalog-filter`）是同一枚。 */
-export function Combo({ items, hidden, actions }: {
-  items: EntityComboItem[]; hidden: boolean; actions: Pick<EntityFilterActions, 'toggleTag' | 'clearFilter' | 'clearAll'>;
-}) {
-  return (
-    <div data-entity-combo="" hidden={hidden}>
-      {items.length ? (
-        <>
-          {items.map((item) => (
-            <span key={`${item.kind}:${item.key}`} data-combo-chip="">
-              {item.label}
-              <button type="button" aria-label={t('catalog:entityFilter.removeChip', { label: item.label })}
-                onClick={() => (item.kind === 'untag' ? actions.toggleTag(item.key) : actions.clearFilter(item.key))}>
-                ✕
-              </button>
-            </span>
-          ))}
-          <button type="button" data-combo-clear="" onClick={actions.clearAll}>{t('catalog:entityFilter.clearAll')}</button>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
 /** 下排：读数，加这一种视图自己的那几枚控件。名册只有读数。 */
 function Head(props: EntityFilterProps & { fields: ReactNode }) {
   const { view, readout, busy, video, photo, actions, helpers } = props;
@@ -243,32 +214,6 @@ function Readout({ text, busy }: { text: string; busy: boolean }) {
       <AsyncText text={busy ? undefined : text} busy={busy} placeholder={<span data-skeleton="count" aria-hidden
         className="relative inline-block h-3.5 w-24 rounded-md align-middle skeleton-sheen" />} />
     </h3>
-  );
-}
-
-/** 玻璃上的分段开关：卡片版式、图片布局。选中那一格是浮层选中态那块料。关注页与首页浮层用的是
- *  同一枚；`name` 给那一组单选框一个表单名（首页那组叫 `home-layout`／`jav-layout`）。 */
-export function Segments({ name, label, value, options, onChange }: {
-  name?: string; label: string; value: string; options: readonly SegmentOption[]; onChange(value: string): void;
-}) {
-  return (
-    <GlassSegmentGroup name={name} aria-label={label} orientation="horizontal" value={value} onChange={onChange}
-      data-entity-layout="" className={SEGMENTED_GLASS_TRACK}>
-      {options.map(([option, text, symbol]) => {
-        const Glyph = spriteGlyph(symbol);
-        return (
-          <Radio key={option} value={option} aria-label={text} data-glass-segment="" className={SEGMENT_GLASS}>
-            <span title={text} className="contents"><Glyph className="size-4" /></span>
-          </Radio>
-        );
-      })}
-    </GlassSegmentGroup>
-  );
-}
-
-export function Shuffle({ onPress, busy = false }: { onPress(): void; busy?: boolean }) {
-  return (
-    <FilterIconButton data-entity-batch="" label={t('catalog:entityFilter.shuffle')} busy={busy} busyStyle="strand" icon={ShuffleIcon} onPress={onPress} />
   );
 }
 

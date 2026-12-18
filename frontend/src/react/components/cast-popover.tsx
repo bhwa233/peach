@@ -10,7 +10,7 @@ import { useEntityNames } from '../use-entity-names';
 import { fetchItem, identityGroups, itemKey } from '../item-detail/item-detail';
 import { javSubscriptionPath } from '../follow-manage/jav-subscription-path';
 import { ColumnFilterAvatar } from './column-filter-avatar';
-import { ColumnFilterPopover } from './table-column-filter';
+import { ColumnFilterPopover } from './column-filter-popover';
 import { FilterMenuScroll } from './filter-menu-scroll';
 import { MenuDialog } from './menu-dialog';
 

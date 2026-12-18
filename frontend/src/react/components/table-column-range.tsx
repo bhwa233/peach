@@ -8,7 +8,8 @@ import { type ColumnRange, type RangeBounds, type RangeKind, type RangeScalar, v
 import { t } from '../../i18n';
 import { FieldErrorText } from './configuration-fields';
 import { MenuDialog } from './menu-dialog';
-import { ColumnFilterPopover } from './table-column-filter';
+import { ColumnFilterPopover } from './column-filter-popover';
+import { outsideTableDateBound } from './column-filter-context';
 import { TableDateBound } from './table-date-bound';
 
 const MiB = 1024 ** 2;
@@ -65,16 +66,6 @@ function sizeUnitForRange(range?: RangeBounds): SizeUnit {
   return Object.values(range ?? {}).some(bound => Number(bound) >= GiB) ? 'GiB' : 'MiB';
 }
 
-export function columnRangeSummary(kind: RangeKind, range: RangeBounds): string {
-  const unit = sizeUnitForRange(range);
-  const start = inputText(kind, range.min, false, unit);
-  const end = inputText(kind, range.max, true, unit);
-  const text = start && end ? (start === end ? start : `${start}–${end}`) : start ? `≥ ${start}` : `≤ ${end}`;
-  if (kind === 'date' || kind === 'timestamp') return text.replaceAll('-', '/');
-  const suffix = kind === 'size' ? unit : kind === 'duration' ? t('catalog:rangeFilter.minutesUnit') : '';
-  return suffix ? `${text} ${suffix}` : text;
-}
-
 function presets(kind: RangeKind): { label: string; range: RangeBounds }[] {
   if (kind === 'date' || kind === 'timestamp') {
     const today = new Date();
@@ -116,9 +107,6 @@ interface RangeFilterProps {
   onChange(value: ColumnRange | undefined): void;
 }
 
-export function outsideTableDateBound(element: Element): boolean {
-  return !element.closest('[data-trigger="table-date-bound"]');
-}
 
 export function TableColumnRange(props: RangeFilterProps & { id: string }) {
   const dates = props.kind === 'date' || props.kind === 'timestamp';

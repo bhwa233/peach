@@ -10,7 +10,6 @@
  * 宿主不包 `.peach-react`：这一块一直在 Preflight 之外，按钮与字号继承的是遗留层的全局规则，样式全在
  * `manage-header.css`，不用工具类。 */
 import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react';
-import { flushSync } from 'react-dom';
 
 import { manageHeaderView, type ManageHeaderProps, type ManageHeaderView } from '../../manage-header';
 import { MANAGE_MENU_SECTIONS, normalizeManageOrder } from '../../application/navigation-items';
@@ -21,39 +20,16 @@ import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcr
 import { PillTabList } from '../components/pill-tabs';
 import { NavigationOrderMenu } from '../components/navigation-order';
 import { revealInRow, sortableTabProps } from '../components/board-tabs';
-import type { ManageHeaderApi, ManageHeaderHost } from './manage-header-api';
+import type { ManageHeaderHost } from './manage-header-api';
+import { manageHeaderHost, manageHeaderSnapshot, subscribeManageHeader } from './manage-header-state';
 import { t } from '../../i18n';
 import './manage-header.css';
+export { configureManageHeader } from './manage-header-state';
 
-let host: ManageHeaderHost | null = null;
-let props: ManageHeaderProps | null = null;
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener) };
-}
-
-function notify(): void {
-  for (const listener of [...listeners]) listener();
-}
-
-/* 这一面抛错、被错误边界卸掉之后没人订阅，推进来的只写进 store，不画、不抛。 */
-const api: ManageHeaderApi = {
-  render(next) { props = next; flushSync(notify) },
-};
-
-/** 接上壳给的宿主，拿回页头的命令式入口。只调一次；壳的 `loadManageHeader` 接着在路由树里打开这一面，
- *  画上之后才交出句柄，壳随即把手上那份 props 推进来。 */
-export function configureManageHeader(next: ManageHeaderHost): ManageHeaderApi {
-  host = next;
-  props = null;
-  return api;
-}
-
-/** 常驻表里的那一面：读本模块的 store，宿主还没接上或壳还没推 props 时不画。 */
+/** ?????????? manage-header-state ? store???????????? props ???? */
 export function ManageHeaderSurface() {
-  const current = useSyncExternalStore(subscribe, () => props);
+  const current = useSyncExternalStore(subscribeManageHeader, manageHeaderSnapshot);
+  const host = manageHeaderHost();
   return host && current ? <ManageHeader host={host} props={current} /> : null;
 }
 

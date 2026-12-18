@@ -16,7 +16,7 @@ import { Button } from '@/components/base/buttons/button';
 import { JUNK_KIND_OPTIONS, junkPath, junkSummaryLabel, junkViewLink } from '../../junk-queue';
 import { FilterGlassRows, FilterSearch, SelectAllButton } from '../components/filter-glass';
 import { CatalogViewToggle } from '../catalog-grid/catalog-view-toggle';
-import { SortKeys } from '../entity-filter/entity-filter-page';
+import { SortKeys } from '../components/sort-controls';
 import type { EntitySortKey } from '../entity-filter/entity-filter';
 import { AsyncText } from '../components/async-text';
 import { useViewGlide } from '../components/use-view-glide';

@@ -1,29 +1,20 @@
-import { createContext, useContext, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Popover } from 'react-aria-components';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Button } from '@/components/base/buttons/button';
-import { LinkButton } from '@/components/base/buttons/link-button';
-import { MenuChevron } from './menu-chevron';
-import { MENU_ITEM, MENU_ITEM_ACTIVE, MENU_ITEM_INTERACTIVE, MENU_ITEMS_CONTAINER, MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
+import { MENU_ITEM, MENU_ITEM_ACTIVE, MENU_ITEM_INTERACTIVE, MENU_ITEMS_CONTAINER } from '@/components/base/dropdown/menu-styles';
 import { cx } from '@/utils/cx';
+import { ColumnFilterPopover } from './column-filter-popover';
 import { errorMessage } from '../../api';
 import { columnValueSelected, toggleColumnValue, type ColumnSelection } from '../../column-filters';
 import { IndexSearch } from '../index/index-search';
 import './table-column-filter.css';
 import { MenuDialog } from './menu-dialog';
-import { FILTER_TOOLBAR_POPOVER_OFFSET } from './filter-glass';
 import { FilterMenuScroll, FilterOptionSkeleton } from './filter-menu-scroll';
 import { Note } from './note';
 import { ActivityStatus } from './activity-motion';
 import { t } from '../../i18n';
 import './table-column-filter.css';
-
-export type ToolbarFieldDragProps = Pick<ComponentProps<'button'>, 'style' | 'aria-keyshortcuts' | 'onPointerDown'
-  | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture' | 'onKeyDown' | 'onDragStart'> & {
-    'data-tab': string; 'data-dragging'?: '';
-  };
-export const ToolbarFieldDrag = createContext<ToolbarFieldDragProps | null>(null);
 
 export interface ColumnFilterOption { id: string; label: string; content?: ReactNode; count?: number; leading?: ReactNode | (() => ReactNode); searchTerms?: readonly string[]; disabled?: boolean; title?: string }
 export interface ColumnFilterPage { items: ColumnFilterOption[]; nextOffset?: number }
@@ -41,51 +32,6 @@ export function TableColumnFilter(props: ColumnFilterProps) {
       <ColumnFilterFields {...props} />
     </MenuDialog>}
   </ColumnFilterPopover>;
-}
-
-export function ColumnFilterPopover({ id, label, triggerLabel, triggerButton, copyKey, active, view, toolbar, shouldCloseOnInteractOutside, children }: {
-  id: string; label: string; triggerLabel?: string; triggerButton?: boolean; copyKey?: string; active: boolean;
-  orderKey?: string;
-  toolbar?: boolean;
-  view?: { anchor: boolean; onPointerEnter(event: PointerEvent<HTMLButtonElement>): void; onOpenChange(open: boolean): void };
-  shouldCloseOnInteractOutside?(element: Element): boolean;
-  children(close: () => void): ReactNode;
-}) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const inToolbar = toolbar || !!view;
-  const drag = useContext(ToolbarFieldDrag);
-  const changeOpen = (next: boolean) => { setOpen(next); view?.onOpenChange(next) };
-  const Trigger = inToolbar ? 'button' : triggerButton ? Button : LinkButton;
-  const appearance = inToolbar ? {} : {
-    variant: active ? 'primary' as const : 'secondary' as const,
-    size: triggerButton ? 'small' as const : 'xs' as const,
-    trailingIcon: MenuChevron,
-  };
-  return <>
-    <Trigger {...appearance} {...(inToolbar ? drag : null)} ref={trigger} type="button" data-filter-field={inToolbar ? '' : undefined}
-      data-inline-popover-trigger={!inToolbar && !triggerButton ? '' : undefined}
-      data-table-column-filter={id} data-filter-active={active ? '' : undefined}
-      data-catalog-view={inToolbar ? id : undefined} data-glide-anchor={view?.anchor ? '' : undefined}
-      data-entity-press={inToolbar ? '' : undefined} onPointerEnter={view?.onPointerEnter}
-      className={inToolbar ? undefined : 'min-w-0 max-w-full justify-start [&>span]:min-w-0'}
-      aria-label={triggerLabel ?? t('catalog:columnFilter.label', { column: label })} aria-haspopup="dialog" aria-expanded={open}
-      onKeyDown={inToolbar ? drag?.onKeyDown : event => {
-        if (event.altKey || (event.key !== 'Enter' && event.key !== ' ')) return;
-        // 表头的导航会处理 Enter 与空格。焦点在筛选键上时由筛选键打开自己的菜单。
-        event.preventDefault();
-        event.stopPropagation();
-        changeOpen(true);
-      }}
-      onClick={event => { if (event.altKey) return; event.stopPropagation(); changeOpen(true) }}>
-      <span className="truncate" data-copy-key={copyKey}>{label}</span>
-    </Trigger>
-    <Popover triggerRef={trigger} isOpen={open} onOpenChange={changeOpen} placement="bottom start" offset={inToolbar ? FILTER_TOOLBAR_POPOVER_OFFSET : 4}
-      shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
-      className={cx(MENU_POPOVER_SURFACE, 'peach-react w-80 overflow-hidden p-0')}>
-      {children(() => changeOpen(false))}
-    </Popover>
-  </>;
 }
 
 export function ColumnFilterFields({ id, label, values, options = [], queryKey, searchable = true, load, onChange }: ColumnFilterProps) {

@@ -20,8 +20,8 @@
  * 一处渲染错误只带走抛错的那一面：每一面各套一层错误边界（`SurfaceBoundary`），根上不套，两组 `<Routes>` 不随
  * 某一面卸掉。错误经根的 `onCaughtError` 交给 `reportError`，每次一条。 */
 import {
-  Component, createContext, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
-  type RefObject,
+  Component, createContext, memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type ReactNode, type RefObject,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { RootOptions } from 'react-dom/client';
@@ -36,21 +36,34 @@ import {
 } from '@peach/history';
 
 import { Providers } from '../providers';
-import { LibraryProcessingDock } from '../library-processing/library-processing-dock';
 import { NetworkBanner } from '../network-banner';
-import { TutorialCenter } from '../onboarding/tutorial-center';
 import { ClientUpdateBanner } from '../client-updates';
-import { ReleaseNotice } from '../release-notice';
 import { showToast } from '../toaster';
 import { SettingsMatch } from './pages/settings';
 import { CatalogChrome } from './pages/catalog';
-import { MediaDirectoryBrowser } from '../catalog-folders/media-directory';
+import { DeferredComponent } from './deferred-component';
+import { routeChunk } from './route-chunk';
+import { directorySnapshot, subscribeDirectory } from '../catalog-folders/media-directory-navigation';
 import {
   BROWSE_ROUTES, CATALOG_PATHS, CATALOG_ROUTES, ENTITY_ROUTES, IMMERSE_ROUTES, INDEX_ROUTES, MANAGED_ROUTES, REDIRECT_ROUTES,
   isManagedPath, isRoutedPath, managedPage,
 } from './managed-routes';
 import { FollowDetailGround, OverlayMatch, QueueRequests } from './pages/overlay';
 import type { ShellActions } from './shell-actions';
+
+const mediaDirectoryChunk = routeChunk(() => import('../catalog-folders/media-directory'));
+const libraryProcessingDockChunk = routeChunk(() => import('../library-processing/library-processing-dock'));
+const tutorialCenterChunk = routeChunk(() => import('../onboarding/tutorial-center'));
+const releaseNoticeChunk = routeChunk(() => import('../release-notice'));
+const pickMediaDirectory = (module: typeof import('../catalog-folders/media-directory')) => module.MediaDirectoryBrowser;
+const pickLibraryProcessingDock = (module: typeof import('../library-processing/library-processing-dock')) => module.LibraryProcessingDock;
+const pickTutorialCenter = (module: typeof import('../onboarding/tutorial-center')) => module.TutorialCenter;
+const pickReleaseNotice = (module: typeof import('../release-notice')) => module.ReleaseNotice;
+
+function MediaDirectoryHost() {
+  const request = useSyncExternalStore(subscribeDirectory, directorySnapshot);
+  return <DeferredComponent chunk={mediaDirectoryChunk} pick={pickMediaDirectory} props={{}} when={!!request} />;
+}
 
 /* 页面打开序号（`@peach/history` 的 `openEpoch`）：没人认领的历史变化各领一个，认领的写地址不领。地址没变的
  * `popstate`（同一条目重放）不会让 Router 的 location 变，代次照样变，按它挂 key 的元素照样重开。 */
@@ -239,13 +252,13 @@ export function RouterRoot({ children, actions = null, background, processing = 
         <PeachRouter>
           <ManagedSurface />
           <CatalogChrome />
-          <MediaDirectoryBrowser />
+          <MediaDirectoryHost />
           <QueueRequests />
-          {processing && actions ? <LibraryProcessingDock toast={actions.toast} /> : null}
+          {processing && actions ? <DeferredComponent chunk={libraryProcessingDockChunk} pick={pickLibraryProcessingDock} props={{ toast: actions.toast }} /> : null}
           {processing && actions ? <NetworkBanner /> : null}
           {processing && actions ? <ClientUpdateBanner navigate={actions.navigate} /> : null}
-          {processing && actions ? <TutorialCenter actions={actions} /> : null}
-          {processing && actions ? <ReleaseNotice navigate={actions.navigate} /> : null}
+          {processing && actions ? <DeferredComponent chunk={tutorialCenterChunk} pick={pickTutorialCenter} props={{ actions }} /> : null}
+          {processing && actions ? <DeferredComponent chunk={releaseNoticeChunk} pick={pickReleaseNotice} props={{ navigate: actions.navigate }} /> : null}
           <RouteGroups>{children}</RouteGroups>
         </PeachRouter>
       </ShellActionsContext.Provider>

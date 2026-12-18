@@ -63,7 +63,8 @@ import { LIBRARY_PROCESSING_URL } from '../library-processing/library-processing
 import { ExternalPlayback } from './external-playback';
 import { isPlayerGuidePreview } from '../../player/guide-preview';
 import { queryClient } from '../query';
-import { LibraryCompletionPrompt, missingPreviewIds } from '../library-processing/library-completion';
+import { missingPreviewIds } from '../library-processing/library-completion';
+import { LibraryCompletionPrompt } from '../library-processing/library-completion-prompt';
 import {
   FEEDBACK_URL, PLAYLIST_URL, RELATED_URL, chooseItem, clampRating, detailTags, feedbackReceipt, fetchItem, fetchQueue,
   identityGroups, isVanished, itemKey, mediaGate, nextRating, editionChips, partLabel, partLabelHtml, playlistQueue,

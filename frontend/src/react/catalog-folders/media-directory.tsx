@@ -30,7 +30,7 @@ import { TableColumnControls, TableColumnLayout, TableColumnResizer } from '../c
 import { useTablePreferences, type TableColumnSpec } from '../components/table-column-preferences';
 import { useRememberedPageSize } from '../components/page-size-preferences';
 import { SelectionDock } from '../components/selection-dock';
-import { ColumnFilterPopover } from '../components/table-column-filter';
+import { ColumnFilterPopover } from '../components/column-filter-popover';
 import { MenuDialog } from '../components/menu-dialog';
 import { useTableFilters, type TableFacets, type TableFilter, type TableFilters } from '../components/use-table-filters';
 import { ModalFrame, ModalHeader } from '../components/modal-frame';

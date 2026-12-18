@@ -17,8 +17,7 @@ import { javDisplayName, javTitleHtml } from '@peach/legacy/jav-title';
 import { tagLabel } from '@peach/legacy/tags';
 
 import { prefetchActivity } from '../activity/tasks';
-import { BatchDockSurface } from '../batch-dock/batch-dock-island';
-import type { DataCleanupSection, LibraryProcessingProps } from '../bundle';
+import type { DataCleanupSection } from '../bundle';
 import { CatalogFilterPage } from '../catalog-filter/catalog-filter-page';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
 import { prefetchCatalogGrid } from '../catalog-grid/catalog-grid';
@@ -31,21 +30,14 @@ import { prefetchRepairs } from '../settings/repair-center-data';
 import { prefetchDiagnostics } from '../diagnostics/diagnostics';
 import { prefetchFollowFeed } from '../follow-feed/follow-feed';
 import { prefetchFollowManage } from '../follow-manage/follow-manage';
-import { GlowPickerSurface } from '../glow-picker/glow-picker-island';
 import { prefetchIndex } from '../index/index-data';
-import { JunkQueuePage } from '../junk-queue/junk-queue-page';
 import { prefetchJav } from '../jav/jav';
 import { prefetchLibraryProcessing } from '../library-processing/library-processing';
-import { LibraryProcessingCard } from '../library-processing/library-processing-card';
-import { LibraryProcessingNotice } from '../library-processing/library-processing-notice';
-import { ManageHeaderSurface } from '../manage-header/manage-header-island';
 import { prefetchPlaylists } from '../playlists/playlists';
 import { prefetchQualityGoals } from '../quality-goals/quality-goals';
 import { prefetchReview } from '../review/review';
 import { prefetchScraping } from '../scraping/scraping';
-import { SearchPage } from '../search/search-page';
 import { prefetchConfiguration } from '../settings/configuration';
-import { SidebarSurface } from '../sidebar/sidebar-island';
 import { prefetchStats } from '../stats/stats';
 import { DEFAULT_WINDOW, prefetchTaste } from '../taste/taste';
 import { CatalogMatch } from './pages/catalog';
@@ -111,6 +103,18 @@ const immerseChunk = routeChunk(() => import('../immerse/immerse-island'));
 const entityPageChunk = routeChunk(() => import('../entity-page/entity-page-view'));
 const followFeedPageChunk = routeChunk(() => import('../follow-feed/follow-feed-page'));
 const indexPageChunk = routeChunk(() => import('../index/index-page'));
+const junkQueuePageChunk = routeChunk(() => import('../junk-queue/junk-queue-page'));
+const searchPageChunk = routeChunk(() => import('../search/search-page'));
+const batchDockChunk = routeChunk(() => import('../batch-dock/batch-dock-island'));
+const glowPickerChunk = routeChunk(() => import('../glow-picker/glow-picker-island'));
+const manageHeaderChunk = routeChunk(() => import('../manage-header/manage-header-island'));
+const sidebarChunk = routeChunk(() => import('../sidebar/sidebar-island'));
+const libraryProcessingChunk = routeChunk(async () => {
+  const [card, notice] = await Promise.all([
+    import('../library-processing/library-processing-card'), import('../library-processing/library-processing-notice'),
+  ]);
+  return { LibraryProcessingCard: card.LibraryProcessingCard, LibraryProcessingNotice: notice.LibraryProcessingNotice };
+});
 
 /* 数据管理页读数卡的去处里，只有重复文件不按管理区身份找：它报的是数据管理的身份。 */
 function openCleanupSection(section: DataCleanupSection, actions: ShellActions, go: (path: string) => void) {
@@ -364,17 +368,14 @@ export const CATALOG_ROUTES: CatalogRouteTable = {
   },
   '/junk-files': {
     element: <CatalogMatch />,
-    prefetch: async () => {},
-    page: (open) => <JunkQueuePage {...open} />,
+    prefetch: () => withPage(junkQueuePageChunk, Promise.resolve()),
+    page: (open) => {
+      const { JunkQueuePage } = junkQueuePageChunk.get();
+      return <JunkQueuePage {...open} />;
+    },
   },
 };
 const isCatalogPage = (path: string): path is CatalogPagePath => Object.hasOwn(CATALOG_ROUTES, path);
-
-/* 扫描与采集提供数据管理卡片和紧凑任务面。两边读同一个
- * `queryKey`，所以同时挂着时它们看的是同一份快照，Query 也只发一份轮询。 */
-const LibraryProcessing = (props: LibraryProcessingProps) => (
-  props.mode === 'notice' ? <LibraryProcessingNotice {...props} /> : <LibraryProcessingCard {...props} />
-);
 
 /* 页面里的页面内组件，按名字登记：壳每次打开交进来整份 props，之后经 `updateManagedRoute` 推补丁，页面就地
    重渲染。首页筛选条与搜索下拉不在打开前等数据（筛选条的读数与头像由壳推进来，搜索下拉的记录与推荐聚焦
@@ -385,13 +386,19 @@ export const SURFACE_ROUTES: SurfaceRouteTable = {
     page: (open) => <CatalogFilterPage {...open} />,
   },
   'library-processing': {
-    prefetch: (_open, signal) => prefetchLibraryProcessing(signal),
-    page: (open) => <LibraryProcessing {...open} />,
+    prefetch: (_open, signal) => withPage(libraryProcessingChunk, prefetchLibraryProcessing(signal)),
+    page: (open) => {
+      const { LibraryProcessingCard, LibraryProcessingNotice } = libraryProcessingChunk.get();
+      return open.mode === 'notice' ? <LibraryProcessingNotice {...open} /> : <LibraryProcessingCard {...open} />;
+    },
   },
   /* 输入框是壳的，下拉只接它的事件、画下拉栏里的内容。 */
   search: {
-    prefetch: async () => {},
-    page: (open) => <SearchPage {...open} />,
+    prefetch: () => withPage(searchPageChunk, Promise.resolve()),
+    page: (open) => {
+      const { SearchPage } = searchPageChunk.get();
+      return <SearchPage {...open} />;
+    },
   },
 };
 const isSurfaceName = (key: string): key is SurfaceName => Object.hasOwn(SURFACE_ROUTES, key);
@@ -404,16 +411,25 @@ const isSurfaceName = (key: string): key is SurfaceName => Object.hasOwn(SURFACE
    在同一个任务里放进 body 末尾。 */
 export const RESIDENT_ROUTES: ResidentRouteTable = {
   'batch-dock': {
-    prefetch: async () => {},
-    page: () => <BatchDockSurface />,
+    prefetch: () => withPage(batchDockChunk, Promise.resolve()),
+    page: () => {
+      const { BatchDockSurface } = batchDockChunk.get();
+      return <BatchDockSurface />;
+    },
   },
   'glow-picker': {
-    prefetch: async () => {},
-    page: () => <GlowPickerSurface />,
+    prefetch: () => withPage(glowPickerChunk, Promise.resolve()),
+    page: () => {
+      const { GlowPickerSurface } = glowPickerChunk.get();
+      return <GlowPickerSurface />;
+    },
   },
   'manage-header': {
-    prefetch: async () => {},
-    page: () => <ManageHeaderSurface />,
+    prefetch: () => withPage(manageHeaderChunk, Promise.resolve()),
+    page: () => {
+      const { ManageHeaderSurface } = manageHeaderChunk.get();
+      return <ManageHeaderSurface />;
+    },
   },
   immerse: {
     prefetch: () => withPage(immerseChunk, Promise.resolve()),
@@ -430,8 +446,11 @@ export const RESIDENT_ROUTES: ResidentRouteTable = {
     },
   },
   sidebar: {
-    prefetch: async () => {},
-    page: () => <SidebarSurface />,
+    prefetch: () => withPage(sidebarChunk, Promise.resolve()),
+    page: () => {
+      const { SidebarSurface } = sidebarChunk.get();
+      return <SidebarSurface />;
+    },
   },
   stage: {
     prefetch: () => withPage(stageChunk, Promise.resolve()),

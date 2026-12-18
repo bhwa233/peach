@@ -23,21 +23,26 @@ import { CatalogColumnFilterChips } from '../components/column-filter-chips';
 import { cardRatio, MediaCard, type MediaCardVariant } from '../components/media-card';
 import { MIX_FLIP_FACES, MixCard } from '../components/mix-card';
 import {
-  arrangeTiles, catalogCardProps, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages, mixHasPicture,
+  arrangeTiles, catalogCardProps, catalogListChunk, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages, mixHasPicture,
   replaceCatalogItem, videoWallChunk, type GridPage, type Tile,
 } from './catalog-grid';
 import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem } from './types';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
 import { wallEmpty } from '../video-wall/wall-empty';
 import { EmptyStateView } from '../components/empty-state';
-import { LibraryCompletionPrompt, meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
+import { meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
 import { useCatalogView } from './catalog-view';
 import { queryClient } from '../query';
-import { CatalogListPage } from './catalog-list-page';
 import { useCatalogListPosition } from './catalog-list-position';
 import { catalogColumns } from './catalog-table-columns';
 import { t } from '../../i18n';
 import { useRectangleSelection } from '../components/rectangle-selection';
+import { DeferredComponent } from '../router/deferred-component';
+import { routeChunk } from '../router/route-chunk';
+
+const libraryCompletionChunk = routeChunk(() => import('../library-processing/library-completion-prompt'));
+const pickCatalogListPage = (module: typeof import('./catalog-list-page')) => module.CatalogListPage;
+const pickLibraryCompletion = (module: typeof import('../library-processing/library-completion-prompt')) => module.LibraryCompletionPrompt;
 
 export function CatalogGridPage(props: CatalogGridProps) {
   const view = useCatalogView();
@@ -46,7 +51,8 @@ export function CatalogGridPage(props: CatalogGridProps) {
   const key = props.mode === 'entity'
     ? `entity:${props.entityKey || ''}:${props.revision}`
     : `catalog:${catalogParams(props.filters || {}, !!props.excludeVertical)}:${props.batchSize || 60}:${props.revision}`;
-  if (view === 'list' && !props.wall) return <CatalogListPage key={key} {...props} position={position} setPosition={setPosition} />;
+  if (view === 'list' && !props.wall) return <DeferredComponent key={key} chunk={catalogListChunk} pick={pickCatalogListPage}
+    props={{ ...props, position, setPosition }} />;
   const scope = props.mode === 'entity' ? 'entity' : `catalog:${!!props.wall}`;
   const encoded = position.filters.column_filters;
   return <GridBody key={scope} {...catalogCardProps(props, encoded)}
@@ -257,7 +263,8 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   return (
     <div ref={body} data-media-body="" aria-busy={result.isFetching && !result.isFetchingNextPage}>
       {props.filterBar ? <div className="mb-3">{props.filterBar}</div> : null}
-      <LibraryCompletionPrompt assetIds={missing} meteredIds={metered} />
+      <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion}
+        props={{ assetIds: missing, meteredIds: metered }} when={missing.length > 0 || metered.length > 0} />
       {props.wall ? content() : <SkeletonContent pending={result.isPending} skeletonHtml={props.skeletonHtml}>
         {content()}
       </SkeletonContent>}

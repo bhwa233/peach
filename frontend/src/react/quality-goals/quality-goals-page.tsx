@@ -34,7 +34,7 @@ import { QueueFilterChips, QueueIdentity, QueuePicture, QueueTable } from '../co
 import { useQueueSort } from '../components/queue-sort';
 import { useCatalogView } from '../catalog-grid/catalog-view';
 import { CatalogViewToggle } from '../catalog-grid/catalog-view-toggle';
-import { SortKeys } from '../entity-filter/entity-filter-page';
+import { SortKeys } from '../components/sort-controls';
 import { QueryErrorNote } from '../components/query-error-note';
 import { Page } from '../components/page';
 import { enterPageSelection, exitPageSelection, usePageSelection } from '../components/page-selection';

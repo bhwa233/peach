@@ -26,14 +26,14 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type CSSProperties, type MouseEvent, type ReactNode,
 } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 
 import { growCollapse, popBadges, setCollapseOpen } from '@peach/legacy/ui';
 
 import { useViewGlide } from '../components/use-view-glide';
 import { Icon, RemixIcon } from '../settings-panel/icon';
 import type {
-  SidebarApi, SidebarChip, SidebarColumnContext, SidebarContent, SidebarDot, SidebarFacets, SidebarHost, SidebarProps,
+  SidebarChip, SidebarColumnContext, SidebarContent, SidebarDot, SidebarFacets, SidebarHost, SidebarProps,
 } from './sidebar-api';
 import { useCommitNavigationOrder, useCommitSidebarFilterOrder } from './sidebar-order';
 import { useSidebarReorder } from './use-sidebar-reorder';
@@ -47,50 +47,23 @@ import { SIDEBAR_COLUMN_FILTERS, SIDEBAR_FILTER_DEFAULTS, SIDEBAR_FILTER_LABELS,
   type SidebarFilterKey } from '../../sidebar-filters';
 import { readColumnFilters } from '../../column-filters';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
-import { CatalogColumnFilter, CatalogColumnRangeFilter } from '../catalog-grid/catalog-column-filter';
+import { LazyCatalogColumnFilter, LazyCatalogColumnRangeFilter } from '../catalog-grid/lazy-column-filters';
 import { CountBadge } from '../components/status-label';
 import { LibraryMenu, SidebarFoot } from './sidebar-chrome';
+import { sidebarHost, sidebarSnapshot, subscribeSidebar } from './sidebar-state';
+export { configureSidebar } from './sidebar-state';
 
 /* 首页那一项的键是空串；空串写进 dataTransfer 等于没写，给它一个占位。 */
 const HOME = '__home__';
 /* 「展开全部」之前每组先露多少条。 */
 const LIMITS = { creator: 26, tag: 30, tech: 16 } as const;
 
-let host: SidebarHost | null = null;
-/* store 里的一份：壳推来的 props 与导航按下态的代次（壳说「重读一遍」时加一，玻璃按新的按下项落位）。
-   每次写入换一个新对象，订阅者按引用判断变没变。 */
-let shown: { props: SidebarProps; epoch: number } = { props: { content: null, filters: {}, latest: null }, epoch: 0 };
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener) };
-}
-function notify(): void {
-  for (const listener of [...listeners]) listener();
-}
-
-/* 这一面抛错、被错误边界卸掉之后没人订阅，推进来的只写进 store，不画、不抛。 */
-const api: SidebarApi = {
-  render(next) { shown = { ...shown, props: next }; flushSync(notify) },
-  navChanged() { shown = { ...shown, epoch: shown.epoch + 1 }; flushSync(notify) },
-};
-
-/** 接上壳给的宿主，拿回侧栏的命令式入口。只调一次；壳的 `loadSidebar` 接着在路由树里打开这一面，首帧只画
- *  导航，画上之后调 `attached`、交出句柄，壳随即把手上那份 props 推进来。 */
-export function configureSidebar(next: SidebarHost): SidebarApi {
-  host = next;
-  shown = { ...shown, props: { content: null, filters: {}, latest: null } };
-  return api;
-}
-
-/** 常驻表里的那一面：读本模块的 store，宿主还没接上时不画。 */
+/** ?????????? sidebar-state ? store??????????? */
 export function SidebarSurface() {
-  const current = useSyncExternalStore(subscribe, () => shown);
+  const current = useSyncExternalStore(subscribeSidebar, sidebarSnapshot);
+  const host = sidebarHost();
   return host ? <Sidebar host={host} props={current.props} epoch={current.epoch} /> : null;
 }
-
-/* ── 整列 ── */
 
 function Sidebar({ host: at, props: view, epoch }: { host: SidebarHost; props: SidebarProps; epoch: number }) {
   const version = useSyncExternalStore(at.store.subscribe, at.store.version);
@@ -228,8 +201,8 @@ function Groups({ host: at, content, filters, latest, columns }: {
         kind: 'meta', active: selected[column] !== undefined, deferBody: true,
         body: <div className="peach-react" data-glass-filter-fields="">
           {column === 'rating' || column === 'resolution'
-            ? <CatalogColumnFilter {...props} column={column} tagLabel={value => value} />
-            : <CatalogColumnRangeFilter {...props} column={column} key={JSON.stringify(selected[column])} />}
+            ? <LazyCatalogColumnFilter {...props} column={column} tagLabel={value => value} />
+            : <LazyCatalogColumnRangeFilter {...props} column={column} key={JSON.stringify(selected[column])} />}
         </div>,
       };
     }

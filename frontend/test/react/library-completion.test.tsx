@@ -2,7 +2,8 @@ import { act } from 'react';
 import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { LibraryCompletionPrompt, meteredPreviewIds, missingPreviewIds } from '../../src/react/library-processing/library-completion';
+import { meteredPreviewIds, missingPreviewIds } from '../../src/react/library-processing/library-completion';
+import { LibraryCompletionPrompt } from '../../src/react/library-processing/library-completion-prompt';
 import { LIBRARY_PROCESSING_KEY } from '../../src/react/library-processing/library-processing';
 import type { MediaItem } from '../../src/react/catalog-grid/types';
 import { queryClient } from '../../src/react/query';

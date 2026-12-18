@@ -10,6 +10,8 @@ import { t } from '../../i18n';
 export interface RouteChunk<M> {
   /** 打开页面时装载这一页的模块。失败的那一次不记住，下次打开重试。 */
   preload(): Promise<M>;
+  /** 已装载的模块；还没装上就返回 null。给可选面按需挂载用。 */
+  loaded(): M | null;
   /** 已装载的模块；还没装上就抛错。 */
   get(): M;
 }
@@ -41,6 +43,7 @@ export function routeChunk<M>(load: () => Promise<M>): RouteChunk<M> {
   warmers.push(attempt);
   return {
     preload: () => attempt().catch(async (error: unknown) => { await recoverStaleBuild(); throw error }),
+    loaded: () => loaded?.module ?? null,
     get: () => {
       if (!loaded) throw new Error(t('shell:router.chunkNotLoaded'));
       return loaded.module;

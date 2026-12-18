@@ -1,3 +1,4 @@
+import { outsideTableDateBound } from '../components/column-filter-context';
 import { useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Dialog, Label, Popover, Radio, RadioGroup, Slider, SliderThumb, SliderTrack, Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
@@ -20,7 +21,6 @@ import { FieldErrorText } from '../components/configuration-fields';
 import { MenuChevron } from '../components/menu-chevron';
 import { MenuDialog } from '../components/menu-dialog';
 import { TableDateBound } from '../components/table-date-bound';
-import { outsideTableDateBound } from '../components/table-column-range';
 import type { AIConnection, TaskProfile } from '../settings/ai-connections';
 import { modelIsVisible, readAIModelVisibility, useAIModelVisibility, visibleAIModels } from '../settings/ai-model-visibility';
 import { aiMethodLabel, aiProviderId, groupAIProviders } from '../settings/ai-provider-picker';

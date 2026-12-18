@@ -10,7 +10,6 @@ import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { IconButton } from '@/components/base/buttons/icon-button';
 import { SearchField } from '@/components/base/search-field/search-field';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
-import { isCatalogPath } from '@peach/legacy/core';
 import { errorMessage } from '../../api';
 import { ModalFrame, ModalHeader } from '../components/modal-frame';
 import { Note } from '../components/note';
@@ -22,22 +21,6 @@ import { FolderRuleDialog } from './folder-rule-dialog';
 import { useFolderStickyOffset } from './use-folder-sticky-offset';
 import { folderHref, folderQuery, PURPOSES, type FolderPage, type FolderScope, type MediaFolder } from './catalog-folders';
 import { t } from '../../i18n';
-
-export function FolderBrowseToggle() {
-  return useInRouterContext() ? <FolderBrowseControl /> : null;
-}
-
-function FolderBrowseControl() {
-  const address = useLocation();
-  const actions = useContext(ShellActionsContext);
-  if (!isCatalogPath(address.pathname) && !/^\/(performers|creators|studios|series|agencies|tags)\/[^/]+$/.test(address.pathname)) return null;
-  const params = new URLSearchParams(address.search);
-  const active = params.get('browse') === 'folders' || !!params.get('folder');
-  return <IconButton size="small" data-folder-mode-toggle="" aria-label={t('catalog:catalogFolders.folderMode')} title={t('catalog:catalogFolders.folderMode')} aria-pressed={active}
-    icon={RiFolder3Line}
-    onClick={() => actions?.navigate(folderHref(address,
-      active ? { browse: null, folder: null, folder_recursive: null } : { browse: 'folders' }))} />;
-}
 
 export function EntityFolderWorkspace({ children, enabled }: { children: ReactNode; enabled: boolean }) {
   return useInRouterContext() ? <RoutedFolderWorkspace enabled={enabled}>{children}</RoutedFolderWorkspace> : <>{children}</>;

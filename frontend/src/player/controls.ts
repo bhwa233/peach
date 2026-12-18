@@ -37,12 +37,6 @@ export function playerControlTooltip(button: Element | null | undefined, label: 
   sync(); return sync;
 }
 
-/** 快捷键复用按钮自己的点击路径：全屏、画中画、静音各有兜底逻辑挂在按钮上，在键盘分支里
- *  再实现一遍就会和按钮走岔。小窗里的播放器不在媒体框里，按 Video.js 自己的壳找控件条。 */
-export function clickPlayerControl(video: Element | null, selector: string): void {
-  video?.closest('.video-js')?.querySelector<HTMLElement>(`.vjs-control-bar ${selector}`)?.click();
-}
-
 export function applyAmbientMode(enabled: boolean, save = true): void {
   const host = playerHost(), settings = host.settings();
   settings.ambientMode = !!enabled; if (save) host.saveSettings();

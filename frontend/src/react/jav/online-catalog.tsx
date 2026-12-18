@@ -1,3 +1,4 @@
+import { outsideTableDateBound } from '../components/column-filter-context';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { VisuallyHidden } from 'react-aria-components';
@@ -21,12 +22,14 @@ import { FilterGlassRows, FilterTagStrip, FilterToolbarControls, useFilterScope 
 import { MenuDialog } from '../components/menu-dialog';
 import { Note } from '../components/note';
 import { Select, SelectItem } from '../components/select';
-import { ColumnFilterPopover } from '../components/table-column-filter';
-import { columnRangeSummary, outsideTableDateBound, TableColumnRange, TableRangeFields } from '../components/table-column-range';
+import { ColumnFilterPopover } from '../components/column-filter-popover';
+import { columnRangeSummary } from '../components/column-range-summary';
+import { TableColumnRange, TableRangeFields } from '../components/table-column-range';
 import { Pagination } from '../components/table-pagination';
 import { useHorizontalScroller } from '../components/use-horizontal-scroller';
 import { useViewGlide } from '../components/use-view-glide';
-import { Combo, Segments, SortKeys } from '../entity-filter/entity-filter-page';
+import { Combo, Segments } from '../entity-filter/entity-filter-controls';
+import { SortKeys } from '../components/sort-controls';
 import type { EntityComboItem } from '../entity-filter/entity-filter';
 import { useEntityNames } from '../use-entity-names';
 import { DiscoveryCard } from './discovery-card';

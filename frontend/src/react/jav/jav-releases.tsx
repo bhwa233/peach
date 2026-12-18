@@ -1,6 +1,7 @@
 /* JAV 页「新作」分区：订阅发现、还没入库的全部新作，按发行日期倒序分页。
  * 女优、厂牌两排与标签条只列这批新作里出现过的（`/api/jav/releases` 的 facets），点了在本分区里筛，
  * 不跳实体页；筛选与页码都写进地址栏。 */
+import { outsideTableDateBound } from '../components/column-filter-context';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { RiRssLine } from '@remixicon/react';
@@ -17,13 +18,14 @@ import { TaskProgress } from '../components/task-progress';
 import { activityKind } from '../../activity-kinds';
 import { EmptyState } from '../components/empty-state';
 import { DataTableFooter } from '../components/table-controls';
-import { outsideTableDateBound, TableRangeFields } from '../components/table-column-range';
+import { TableRangeFields } from '../components/table-column-range';
 import type { SortFieldFilter } from '../components/sort-controls';
 import { CatalogColumnFilterChips } from '../components/column-filter-chips';
 import { FilterGlassRows, FilterActionButton, FilterTagStrip, FilterToolbarControls } from '../components/filter-glass';
 import { FilterDropdown } from '../components/filter-dropdown';
 import { ColumnFilterAvatar, ColumnFilterStudioAvatar } from '../components/column-filter-avatar';
-import { Segments, Shuffle, SortKeys } from '../entity-filter/entity-filter-page';
+import { Segments, Shuffle } from '../entity-filter/entity-filter-controls';
+import { SortKeys } from '../components/sort-controls';
 import { Chip } from '@/components/base/badges/chip';
 import { recommendationScore, RELEASE_SORTS, type DiscoveryDirection, type ReleaseSort } from './discovery-sorts';
 import { addWant, invalidateWants } from '../wants/wants';

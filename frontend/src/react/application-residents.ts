@@ -1,8 +1,8 @@
 /** 常驻媒体、面板与原生宿主适配层；内容由同一棵路由树画。 */
-import { configureBatchDock } from '../react/batch-dock/batch-dock-island';
-import { configureGlowPicker } from '../react/glow-picker/glow-picker-island';
-import { configureManageHeader } from '../react/manage-header/manage-header-island';
-import { configureSidebar } from '../react/sidebar/sidebar-island';
+import { configureBatchDock } from '../react/batch-dock/batch-dock-state';
+import { configureGlowPicker } from '../react/glow-picker/glow-picker-state';
+import { configureManageHeader } from '../react/manage-header/manage-header-state';
+import { configureSidebar } from '../react/sidebar/sidebar-state';
 import { prefetchManagedRoute } from '../react/router/managed-routes';
 import { warmRouteChunks } from '../react/router/route-chunk';
 import { mountToaster, showToast as emitToast, unmountToaster } from '../react/toaster';

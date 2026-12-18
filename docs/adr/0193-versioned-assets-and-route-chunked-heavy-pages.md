@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0193-versioned-assets-and-route-chunked-heavy-pages.md sha256:18fbf4e495bd -->
+<!-- translated-from: docs/zh-CN/adr/0193-versioned-assets-and-route-chunked-heavy-pages.md sha256:2f5dd550347c -->
 
 # ADR-0193: Version-cached assets, with heavy pages and resident surfaces split on demand
 
@@ -14,7 +14,7 @@ After ADR-0118 split out low-frequency management pages, the main entry still ca
 
 ## Decision
 
-**1. Heavy non-first-screen pages and resident surfaces split on demand.** Index pages, profile pages, the follow page, the detail stage, the settings panel, immersive mode, and the video wall load through `routeChunk(() => import(...))` like management pages. Resident surfaces dynamically import and `configure` on first open; `application-residents.ts` keeps only lightweight residents static. The charting engine is separated from the main entry through a lightweight AI connections module. The build explicitly enables code-generation minification so the entry's indentation and newlines are removed. The bilingual copy resources stay in the main bundle instead of becoming a second request.
+**1. Heavy non-first-screen pages and resident surfaces split on demand.** Index pages, profile pages, the follow page, the detail stage, the settings panel, immersive mode, and the video wall load through `routeChunk(() => import(...))` like management pages. Resident surfaces and optional in-page surfaces (sidebar, batch dock, notification center, glow picker, management header, catalog column filters, missing-art prompts, tutorials, and so on) dynamically import on first open or when needed, while **lightweight state modules stay in the entry**; `application-residents.ts` keeps only lightweight entry points static. The charting engine is separated from the main entry through a lightweight AI connections module. The build explicitly enables code-generation minification so the entry's indentation and newlines are removed. The bilingual copy resources stay in the main bundle instead of becoming a second request; at build time Chinese and English keys are merged into one tree with `[Chinese, English]` leaves, packed by `frontend/scripts/locale-pack.ts`, and synchronously restored by `locale-codec.ts` into the two objects i18next uses, while tests and development keep importing the original JSON.
 
 **2. Fixed-name assets and images use tiered version caching.** The main page `index()` adds the current `?v=` query string to `/dist/peach-app.js`, `/dist/peach-app.css`, `/app.css`, and `/board.css`. A request whose version matches returns a long-lived private `immutable` cache; no version or a stale version still returns `no-cache`. `index.html` stays `no-store`. Images with `?v=` use the long-lived immutable cache, while fixed unversioned addresses use a 10-minute short cache; studio logos are also public-cacheable. Entry scripts and styles use gzip level 5.
 
@@ -34,4 +34,4 @@ After ADR-0118 split out low-frequency management pages, the main entry still ca
 - The first visit to profile pages, index pages, the follow page, details, settings, immersive mode, and the video wall has to load the corresponding chunk first; chunks are still warmed during idle time, so opening after warm-up is unchanged.
 - Versioned static assets and images no longer revalidate for a year; old entries or manually requested stale versions fall back to `no-cache`. A few unversioned images can take up to 10 minutes to update.
 - The contact-sheet index may lag newly written background files by up to 5 seconds; JAV new-release and catalog caches expire with ledger and input versions.
-- The main bundle size and first-screen long tasks drop, but React, BoardUI, the query client, and bilingual resources remain in the entry; the entry won't return to the single-file size that included management pages before ADR-0118.
+- The main bundle size and first-screen long tasks drop, but React, BoardUI, the query client, and the packed bilingual resources remain in the entry; the entry won't return to the single-file size that included management pages before ADR-0118.

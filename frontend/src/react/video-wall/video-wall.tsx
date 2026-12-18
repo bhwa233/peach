@@ -28,7 +28,7 @@ import { WallControls } from './wall-controls';
 import { WallDiscScene, WallOpticalDisc } from './wall-disc-scene';
 import type { WallPageDirection } from './wall-motion';
 import { WallQueue } from './wall-queue';
-import { Shuffle } from '../entity-filter/entity-filter-page';
+import { Shuffle } from '../entity-filter/entity-filter-controls';
 import { exitWall, unfilteredWallAddress } from './wall-route';
 import { removeWallBootSkeleton } from './wall-boot';
 import { t } from '../../i18n';

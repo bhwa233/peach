@@ -16,7 +16,7 @@ import { FILTER_TOOLBAR_POPOVER_OFFSET, FilterIconButton } from './filter-glass'
 import { IconSwap } from './icon-swap';
 import { MenuDialog } from './menu-dialog';
 import { FilterChoiceList } from './filter-dropdown';
-import { ToolbarFieldDrag, type ToolbarFieldDragProps } from './table-column-filter';
+import { ToolbarFieldDrag, type ToolbarFieldDragProps } from './column-filter-context';
 import { Note } from './note';
 import { spriteGlyph } from './sprite-glyph';
 import { errorMessage } from '../../api';

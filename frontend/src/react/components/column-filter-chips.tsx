@@ -7,7 +7,7 @@ import {
 import { entityDisplayName } from '../../core/entity-names';
 import { joinList, t } from '../../i18n';
 import { useLibraryFilterOptions } from './library-filter-options';
-import { columnRangeSummary } from './table-column-range';
+import { columnRangeSummary } from './column-range-summary';
 
 export function CatalogColumnFilterChips({ encoded, columns, tagLabel, onChange }: {
   encoded: string;

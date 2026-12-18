@@ -19,16 +19,16 @@ import { Button } from '@/components/base/buttons/button';
 import { FilterGlassRows, FilterActionButton, FilterSearch, FilterTagStrip, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
 import { ColumnFilterAvatar, ColumnFilterStudioAvatar } from '../components/column-filter-avatar';
 import { FilterDropdown } from '../components/filter-dropdown';
-import { LibraryShortcuts } from '../library-shortcuts/shortcut-controls';
-import { FolderBrowseToggle } from '../catalog-folders/catalog-folders-page';
+import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
+import { FolderBrowseToggle } from '../catalog-folders/folder-browse-toggle';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { catalogListScope } from '../catalog-grid/catalog-grid';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
-import { CatalogColumnFilter, CatalogColumnRangeFilter } from '../catalog-grid/catalog-column-filter';
+import { LazyCatalogColumnFilter, LazyCatalogColumnRangeFilter } from '../catalog-grid/lazy-column-filters';
 import { columnRangeKinds, isColumnRangeKey, readColumnFilters } from '../../column-filters';
-import { outsideTableDateBound } from '../components/table-column-range';
-import type { SortFieldFilter } from '../components/sort-controls';
-import { Combo, Segments, Shuffle, SortKeys } from '../entity-filter/entity-filter-page';
+import { outsideTableDateBound } from '../components/column-filter-context';
+import { SortKeys, type SortFieldFilter } from '../components/sort-controls';
+import { Combo, Segments, Shuffle } from '../entity-filter/entity-filter-controls';
 import {
   EMPTY_SLOTS, ROW_AHEAD, ROW_BATCH, ROW_FIRST, rememberedTiers, rememberTiers, type CatalogFilterProps,
   type TierKind, type TierPerformer, type TierStudio,
@@ -219,13 +219,13 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
       const kind = columnRangeKinds[key];
       fieldFilters[key] = {
         active: !!selected[key], shouldCloseOnInteractOutside: kind === 'date' || kind === 'timestamp' ? outsideTableDateBound : undefined,
-        render: close => <CatalogColumnRangeFilter {...props} column={key}
+        render: close => <LazyCatalogColumnRangeFilter {...props} column={key}
           onChange={next => { changeFilters(next); close() }} />,
       };
     } else if (key === 'rating') {
       fieldFilters[key] = {
         active: selected.rating !== undefined,
-        render: () => <CatalogColumnFilter {...props} column="rating" tagLabel={tag => tag} onChange={changeFilters} />,
+        render: () => <LazyCatalogColumnFilter {...props} column="rating" tagLabel={tag => tag} onChange={changeFilters} />,
       };
     }
   }

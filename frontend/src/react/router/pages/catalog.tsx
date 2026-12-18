@@ -35,9 +35,14 @@ import {
 import { ShellActionsContext, useOpenEpoch } from '../router';
 import type { CatalogShell, ShellActions } from '../shell-actions';
 import { catalogConditionAddress, catalogLocationFromAddress } from '../../catalog-grid/catalog-state';
-import { JavPageHeader } from '../../jav/jav-header';
-import { CatalogFolders } from '../../catalog-folders/catalog-folders-page';
+import { DeferredComponent } from '../deferred-component';
+import { routeChunk } from '../route-chunk';
 import { removeWallBootSkeleton } from '../../video-wall/wall-boot';
+
+const catalogFoldersChunk = routeChunk(() => import('../../catalog-folders/catalog-folders-page'));
+const pickCatalogFolders = (module: typeof import('../../catalog-folders/catalog-folders-page')) => module.CatalogFolders;
+const javHeaderChunk = routeChunk(() => import('../../jav/jav-header'));
+const pickJavPageHeader = (module: typeof import('../../jav/jav-header')) => module.JavPageHeader;
 
 const readOpens = () => pageOpens;
 
@@ -197,7 +202,10 @@ function CatalogOpen() {
 /** 目录六条路径共用的元素：首页、三个筛选态与回收站一个 key，垃圾文件另一个；页面组按背景匹配时取背景那一页。
  *  覆盖地址的参数不是数字（`/assets/abc`）时什么都不挂：那不是一条详情，下面也不补画。 */
 export function CatalogMatch() {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const folderActive = isCatalogPath(pathname)
+    && (new URLSearchParams(location.search).get('browse') === 'folders' || !!new URLSearchParams(location.search).get('folder'));
   useLayoutEffect(() => {
     if (pathname !== '/wall') return;
     document.body.setAttribute('data-wall-open', '');
@@ -214,14 +222,16 @@ export function CatalogMatch() {
   if (isOverlayPath(pathname) && !overlayTarget(pathname)) return null;
   return <>
     <CatalogOpen key={pathname === '/junk-files' ? '/junk-files' : '/'} />
-    {isCatalogPath(pathname) ? <CatalogFolders /> : null}
+    <DeferredComponent chunk={catalogFoldersChunk} pick={pickCatalogFolders} props={{}} when={folderActive} />
   </>;
 }
 
 /** JAV 页头常驻，馆藏与其余四个分区共用这一棵；壳按表面切换显隐，换分区和路由取数期间都不拆。 */
 export function CatalogChrome() {
   const actions = useContext(ShellActionsContext);
+  const { pathname, search } = useLocation();
   const host = document.getElementById('javLibraryHeader');
-  return host && actions ? createPortal(<JavPageHeader navigate={actions.navigate}
-    receipt={message => actions.receipt(message)} />, host) : null;
+  const active = pathname === '/jav' || (pathname === '/' && new URLSearchParams(search).get('jav') === '1');
+  return host && actions ? createPortal(<DeferredComponent chunk={javHeaderChunk} pick={pickJavPageHeader}
+    props={{ navigate: actions.navigate, receipt: (message: string) => actions.receipt(message) }} when={active} />, host) : null;
 }

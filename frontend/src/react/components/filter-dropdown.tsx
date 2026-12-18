@@ -9,7 +9,7 @@ import { FilterMenuScroll, FilterOptionSkeleton } from './filter-menu-scroll';
 import { MenuDialog } from './menu-dialog';
 import { Note } from './note';
 import { spriteGlyph } from './sprite-glyph';
-import { ColumnFilterPopover } from './table-column-filter';
+import { ColumnFilterPopover } from './column-filter-popover';
 import { CountBadge } from './status-label';
 
 export interface FilterChoice {

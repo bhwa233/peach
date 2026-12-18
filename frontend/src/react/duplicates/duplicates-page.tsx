@@ -25,7 +25,7 @@ import { cardClass } from '../components/card';
 import { EmptyState } from '../components/empty-state';
 import { FilterGlassRows, FilterActionButton, FilterSearch, SelectAllButton } from '../components/filter-glass';
 import { useQueueSort } from '../components/queue-sort';
-import { SortKeys } from '../entity-filter/entity-filter-page';
+import { SortKeys } from '../components/sort-controls';
 import { Note } from '../components/note';
 import { QueryErrorNote } from '../components/query-error-note';
 import { enterPageSelection, exitPageSelection, usePageSelection } from '../components/page-selection';

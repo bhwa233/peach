@@ -33,7 +33,7 @@ import { SortableBoardTabs } from '../components/navigation-order';
 import { EmptyState } from '../components/empty-state';
 import { Note } from '../components/note';
 import { busyProps } from '../settings/busy-props';
-import { LibraryShortcuts } from '../library-shortcuts/shortcut-controls';
+import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
 import { AsyncText } from '../components/async-text';
 import { SkeletonContent } from '../components/skeleton-content';
 import { pageNavigationReady } from '../../history/page-navigation';

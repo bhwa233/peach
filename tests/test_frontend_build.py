@@ -42,9 +42,9 @@ PAGES_STYLES = DIST / "peach-pages.css"
 CHUNKS = sorted(path for path in DIST.glob("*.js") if BUNDLE_CHUNK_NAME.fullmatch(path.name))
 #: 主界面的全部 JavaScript：入口加 chunk。文案与写法落在哪一份由构建决定，扫产物时要一起扫。
 APP_SCRIPTS = (BUNDLE, *CHUNKS)
-STATIC_IMPORTS = re.compile(r'(?m)^\s*(?:import\b[^;]*?|export\s*\*\s*)from\s*["\']([^"\']+)["\']'
-                            r'|^\s*import\s*["\']([^"\']+)["\']')
-DYNAMIC_IMPORTS = re.compile(r'\bimport\s*\(\s*["\']([^"\']+)["\']\s*\)')
+STATIC_IMPORTS = re.compile(r'(?:^|[;\n])\s*(?:import\b[^;]*?|export\s*\*\s*)from\s*["\'`]([^"\'`]+)["\'`]'
+                            r'|(?:^|[;\n])\s*import\s*["\'`]([^"\'`]+)["\'`]')
+DYNAMIC_IMPORTS = re.compile(r'\bimport\s*\(\s*["\'`]([^"\'`]+)["\'`]\s*\)')
 
 
 def app_text() -> str:

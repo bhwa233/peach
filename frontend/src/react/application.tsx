@@ -13,8 +13,12 @@ import { releaseAllManagedRoutes } from '../history';
 import { RouterRoot, ROUTER_ROOT_OPTIONS } from './router/router';
 import type { ShellActions } from './router/shell-actions';
 import { ResultUpdates } from './result-updates';
-import { NotificationCenter } from './notification-center';
+import { DeferredComponent } from './router/deferred-component';
+import { routeChunk } from './router/route-chunk';
 import { InterfaceLocale } from './interface-locale';
+
+const notificationChunk = routeChunk(() => import('./notification-center'));
+const pickNotificationCenter = (module: typeof import('./notification-center')) => module.NotificationCenter;
 
 interface ApplicationResources { effects: ApplicationEffects; owners: number }
 let resources: ApplicationResources | null = null;
@@ -63,7 +67,8 @@ export function Application() {
   return <RouterRoot actions={actions} processing background={actions ? <>
     <ResultUpdates openItem={actions.openItem} navigate={actions.navigate} />
     {notificationHost instanceof HTMLButtonElement
-      ? createPortal(<NotificationCenter actions={actions} trigger={notificationHost} />, notificationHost) : null}
+      ? createPortal(<DeferredComponent chunk={notificationChunk} pick={pickNotificationCenter}
+          props={{ actions, trigger: notificationHost }} />, notificationHost) : null}
   </> : null} />;
 }
 const roots = new WeakMap<Element, Root>();

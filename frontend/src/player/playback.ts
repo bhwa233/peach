@@ -9,6 +9,12 @@ export function toggleVideoPlayback(video: HTMLVideoElement | null | undefined):
   if (video.paused) video.play()?.catch(() => {}); else video.pause();
 }
 
+/** 快捷键复用按钮自己的点击路径：全屏、画中画、静音各有兜底逻辑挂在按钮上，在键盘分支里
+ *  再实现一遍就会和按钮走岔。小窗里的播放器不在媒体框里，按 Video.js 自己的壳找控件条。 */
+export function clickPlayerControl(video: Element | null, selector: string): void {
+  video?.closest('.video-js')?.querySelector<HTMLElement>(`.vjs-control-bar ${selector}`)?.click();
+}
+
 /** 快进快退若干秒，夹在 0 与总长之间。 */
 export function seekVideoBy(video: HTMLVideoElement, seconds: number): void {
   const total = video.duration;

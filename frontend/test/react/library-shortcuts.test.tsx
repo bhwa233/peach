@@ -2,7 +2,8 @@ import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerNameWritings, setNameLanguage } from '../../src/core/entity-names';
 import { queryClient } from '../../src/react/query';
-import { FavoriteButton, LibraryShortcuts } from '../../src/react/library-shortcuts/shortcut-controls';
+import { FavoriteButton } from '../../src/react/library-shortcuts/shortcut-controls';
+import { LibraryShortcuts } from '../../src/react/library-shortcuts/library-shortcuts-button';
 import { favoriteHref, isFavorite, SHORTCUTS_KEY, type Favorite, type Shortcuts } from '../../src/react/library-shortcuts/library-shortcuts';
 import { click, mount, pending, settle, submit, type } from './render';
 

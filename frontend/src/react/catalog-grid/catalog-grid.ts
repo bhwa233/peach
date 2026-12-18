@@ -20,6 +20,8 @@ import { getCatalogListPosition } from './catalog-list-position';
 
 /** 独立播放墙按需装载：它的相机、投影与打包模块不参与首屏解析。 */
 export const videoWallChunk = routeChunk(() => import('../video-wall/video-wall'));
+/** 列表视图按需装载：表格列、排序与行选择只在切到列表版式时取回。 */
+export const catalogListChunk = routeChunk(() => import('./catalog-list-page'));
 
 /** Mix 卡插在每一页的这一位，也就是第 8 张。 */
 export const MIX_SLOT = 7;
@@ -139,7 +141,8 @@ export function catalogQuery(props: CatalogGridProps) {
  *  另一份骨架。同一个键缓存里还有（回到看过的筛选），或岛会认领上一代分页（恢复导航、沉浸墙）时不取，
  *  与 `GridBody` 的初值一致。列表视图与资料页各有自己的取数。 */
 export async function prefetchCatalogGrid(props: CatalogGridProps, view: string, signal: AbortSignal): Promise<void> {
-  if (props.mode === 'items' || props.mode === 'entity' || (view === 'list' && !props.wall)) return;
+  if (props.mode === 'items' || props.mode === 'entity') return;
+  if (view === 'list' && !props.wall) { await catalogListChunk.preload(); return; }
   if (props.wall) await videoWallChunk.preload();
   const scope = catalogListScope(props);
   const query = catalogQuery(catalogCardProps(props, getCatalogListPosition(scope).filters.column_filters));

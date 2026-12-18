@@ -13,7 +13,6 @@ import { useEntityNames } from '../use-entity-names';
 import { ModalFrame } from '../components/modal-frame';
 import { SettingsDialogClose } from '../components/settings-dialog-close';
 import { Note } from '../components/note';
-import { FilterIconButton } from '../components/filter-glass';
 import { EmptyState } from '../components/empty-state';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { useViewGlide } from '../components/use-view-glide';
@@ -74,16 +73,13 @@ function FavoriteChoice({ item }: { item: Favorite }) {
   </div>;
 }
 
-/** 实体收藏、作品清单与保存筛选的管理入口。 */
-export function LibraryShortcuts({ currentHref, kind }: { currentHref?: () => string; kind?: string }) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <span data-shortcuts-entry=""><FilterIconButton data-shortcuts-trigger="" label={t('settings:favoritesPanel.title')} icon={Star}
-      aria-haspopup="dialog" aria-expanded={open} onPress={() => setOpen(true)} /></span>
-    <ModalFrame isOpen={open} onOpenChange={setOpen} width="collections" label={t('settings:favoritesPanel.title')}>
-      {open ? <ShortcutContents currentHref={currentHref} kind={kind} close={() => setOpen(false)} /> : null}
-    </ModalFrame>
-  </>;
+/** 实体收藏、作品清单与保存筛选的管理弹层：只在入口点开后按需装载。 */
+export function LibraryShortcutsDialog({ open, onOpenChange, currentHref, kind }: {
+  open: boolean; onOpenChange(open: boolean): void; currentHref?: () => string; kind?: string;
+}) {
+  return <ModalFrame isOpen={open} onOpenChange={onOpenChange} width="collections" label={t('settings:favoritesPanel.title')}>
+    {open ? <ShortcutContents currentHref={currentHref} kind={kind} close={() => onOpenChange(false)} /> : null}
+  </ModalFrame>;
 }
 
 function ShortcutContents({ currentHref, kind, close }: { currentHref?: () => string; kind?: string; close(): void }) {
