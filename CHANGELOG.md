@@ -16,6 +16,16 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.7] - 2026-12-20
+
+### Added / 新增
+
+- **Updates**: Added a standalone delta patch installer (`from-*-setup.exe`, ~1–2 MB) for one-click incremental upgrades (#1). / **更新**：新增极小增量更新安装包（`from-*-setup.exe`，约 1–2 MB），支持双击秒速原地升级（#1）。
+
+### Removed / 移除
+
+- **Updates**: Simplified Windows releases to 6 core assets by removing the portable full ZIP, split tool ZIPs, and source archives (#1). / **更新**：精简 Windows 发包产物为 6 个核心文件，移除绿色全量包、5 个工具分包与源码包（#1）。
+
 ## [2026.12.20.6] - 2026-12-20
 
 ### Fixed / 修复
@@ -1556,7 +1566,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
+[2026.12.20.7]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...v2026.12.20.7
 [2026.12.20.6]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...v2026.12.20.6
 [2026.12.20.5]: https://github.com/bhwa233/peach/compare/v2026.12.20.4...v2026.12.20.5
 [2026.12.20.4]: https://github.com/bhwa233/peach/compare/v2026.12.20.3...v2026.12.20.4

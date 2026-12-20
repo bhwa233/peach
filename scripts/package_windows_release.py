@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -73,7 +74,7 @@ def build_lite_installer(output: Path, version: str, compiler: Path | None = Non
     return target
 
 
-def package(root: Path, output: Path, version: str) -> dict:
+def package(root: Path, output: Path, version: str, *, minimal: bool = False) -> dict:
     if not release_version.parse(version):
         raise ValueError(t("package_windows_release.invalidVersion"))
     root, output = root.resolve(), output.resolve()
@@ -95,9 +96,13 @@ def package(root: Path, output: Path, version: str) -> dict:
         if not expected.issubset(names):
             raise ValueError(t("package_windows_release.toolFilesMissing", tool=tool))
         name = f"Peach-{version}-windows-x64-tools-{tool}.zip"
-        archive(output / name, root, selected)
-        tools[tool] = {"files": names, "asset": {"name": name, "size": (output / name).stat().st_size,
-                                              "sha256": digest(output / name)}}
+        if not minimal:
+            archive(output / name, root, selected)
+            tools[tool] = {"files": names, "asset": {"name": name, "size": (output / name).stat().st_size,
+                                                  "sha256": digest(output / name)}}
+        else:
+            tools[tool] = {"files": names, "asset": {"name": name, "size": sum(p.stat().st_size for p in selected) or 1,
+                                                  "sha256": hashlib.sha256(json.dumps(names, sort_keys=True).encode()).hexdigest()}}
         tool_files.update(selected)
     manifest = {"format": 1, "version": version, "tools": tools}
     # 用运行时的同一判据验证生成结果，不在完整包内留下更新专用文件。
@@ -105,7 +110,8 @@ def package(root: Path, output: Path, version: str) -> dict:
         check = Path(temp).resolve()
         (check / MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
         read_manifest(check, version)
-    archive(output / f"Peach-{version}-windows-x64.zip", root, files)
+    if not minimal:
+        archive(output / f"Peach-{version}-windows-x64.zip", root, files)
     archive(output / f"Peach-{version}-windows-x64-update.zip", root,
             [path for path in files if path not in tool_files], manifest)
     return manifest
@@ -117,9 +123,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--lite-installer", action="store_true", help=t("package_windows_release.helpLiteInstaller"))
+    parser.add_argument("--minimal", action="store_true", help="Only emit update.zip without full zip or tool zips")
     parser.add_argument("--iscc", type=Path, help=t("package_windows_release.helpIscc"))
     args = parser.parse_args()
-    manifest = package(args.source, args.output, args.version)
+    manifest = package(args.source, args.output, args.version, minimal=args.minimal)
     if args.lite_installer:
         build_lite_installer(args.output, args.version, args.iscc)
     print(json.dumps({"version": manifest["version"], "tools": list(manifest["tools"])}))

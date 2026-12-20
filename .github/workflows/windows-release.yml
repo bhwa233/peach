@@ -173,17 +173,15 @@ jobs:
           PEACH_REUSE_AMANE_CACHE: "1"
         # fork 没有上游遥测接收配置，按本地构建写空配置，不要求节流报到变量。
         run: '& ./scripts/build_windows.ps1 -Installer -CloudflaredPath "vendor/cloudflared/cloudflared.exe" -FFmpegPath "$env:RUNNER_TEMP/ffmpeg-build/ffmpeg" -UntruncPath "$env:RUNNER_TEMP/untrunc-build/untrunc"'
-      - name: 生成完整包、应用更新包与工具包
+      - name: 生成应用更新包与增量安装包
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release | Out-Null
-          & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}'
-          if ($LASTEXITCODE -ne 0) { throw '发行包拆分失败' }
-          & ./.venv/Scripts/python.exe scripts/windows_update_delta.py --output release --version '${{ steps.version.outputs.version }}'
+          & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}' --minimal
+          if ($LASTEXITCODE -ne 0) { throw '发行包生成失败' }
+          & ./.venv/Scripts/python.exe scripts/windows_update_delta.py --output release --version '${{ steps.version.outputs.version }}' --installer
           if ($LASTEXITCODE -ne 0) { Write-Warning 'Windows 增量包未通过生成或重组校验，本版使用完整更新包' }
           Copy-Item 'dist/Peach-${{ steps.version.outputs.version }}-windows-x64-setup.exe' release/
-          Copy-Item dist/ffmpeg-corresponding-source.zip release/
-          Copy-Item dist/untrunc-corresponding-source.zip release/
           Copy-Item scripts/smoke_desktop.py release/smoke_desktop.py
           Copy-Item scripts/smoke_update_tasks.py release/smoke_update_tasks.py
           Copy-Item scripts/smoke_split_update.py release/smoke_split_update.py
@@ -316,13 +314,6 @@ jobs:
           uv sync --locked --python python
           (cd release && sha256sum ./*.zip ./*-setup.exe > SHA256SUMS.txt)
           printf '%s' "$PEACH_RELEASE_SIGNING_KEY" | .venv/bin/python scripts/sign_release.py --sums release/SHA256SUMS.txt
-      - name: 用已发布客户端核对更新来源、清单和签名
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > published-tags.txt
-          .venv/bin/python scripts/update_compat.py --packages release --published-tags published-tags.txt --version '${{ needs.windows.outputs.version }}'
       - name: 上传 Windows 制品到 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

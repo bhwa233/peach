@@ -99,12 +99,18 @@ def _release_candidates(rows: list, system: str = "win32", machine: str = "") ->
         else:
             prefix = f"Peach-{tag.removeprefix('v')}-windows-x64"
             full = uploaded.get(prefix + ".zip")
+            update = uploaded.get(prefix + "-update.zip")
             if full is None:
-                continue
-            complete_tools = all(prefix + f"-tools-{tool}.zip" in uploaded for tool in TOOL_PATHS)
-            asset = uploaded.get(prefix + "-update.zip", full) if complete_tools else full
-            if asset is not full and (delta := _delta_asset(uploaded, tag.removeprefix("v"), asset)):
-                asset = {**asset, "delta": delta}
+                if update is None:
+                    continue
+                asset = full = update
+                if delta := _delta_asset(uploaded, tag.removeprefix("v"), asset):
+                    asset = {**asset, "delta": delta}
+            else:
+                complete_tools = all(prefix + f"-tools-{tool}.zip" in uploaded for tool in TOOL_PATHS)
+                asset = update if (update is not None and complete_tools) else full
+                if asset is not full and (delta := _delta_asset(uploaded, tag.removeprefix("v"), asset)):
+                    asset = {**asset, "delta": delta}
         directory = f"{RELEASES_URL}/download/{tag}"
         release_url = f"{RELEASES_URL}/tag/{tag}"
         releases.append((version, tag, asset, full, directory, release_url))

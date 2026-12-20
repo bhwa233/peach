@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -73,13 +75,44 @@ def _verify(previous, current, target, patch, scratch, base, version):
                 raise ValueError(f"Delta reconstruction changed {name}")
 
 
-def from_release(output: Path, version: str) -> Path | None:
+def build_delta_installer(delta_zip: Path, output: Path, version: str, base: str,
+                          compiler: Path | None = None) -> Path:
+    """将增量更新 ZIP 编成极小的双击增量安装包（仅覆盖改动文件）。"""
+    output = output.resolve()
+    if compiler is None:
+        candidates = [os.environ.get("PEACH_ISCC"), shutil.which("ISCC.exe"),
+                      str(Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Inno Setup 6/ISCC.exe"),
+                      str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Inno Setup 6/ISCC.exe")]
+        compiler = next((Path(item) for item in candidates if item and Path(item).is_file()), None)
+    if compiler is None:
+        raise ValueError("Inno Setup 6 (ISCC.exe) not found for delta installer")
+    with tempfile.TemporaryDirectory(prefix="peach-delta-installer-") as folder:
+        stage = extract(delta_zip, Path(folder).resolve(), lambda *_: None, require_app=False)
+        manifest = stage / update_delta.MANIFEST
+        if manifest.is_file():
+            manifest.unlink()
+        subprocess.run([
+            str(compiler), "/Q",
+            f"/DAppVersion={version}",
+            f"/DBaseVersion={base}",
+            f"/DSourceDir={stage}",
+            f"/DOutputDir={output}",
+            str(ROOT / "scripts/installer/peach-delta.iss"),
+        ], check=True)
+    target = output / f"Peach-{version}-windows-x64-from-{base}-setup.exe"
+    if not target.is_file():
+        raise ValueError(f"Delta installer missing: {target}")
+    return target
+
+
+def from_release(output: Path, version: str) -> tuple[str, Path] | None:
     with tempfile.TemporaryDirectory(prefix="peach-delta-base-") as directory:
         candidate = download_previous(Path(directory), version, "windows-x64-update.zip")
         if candidate is None:
             return None
         base, previous = candidate
-        return create(previous, output / f"Peach-{version}-windows-x64-update.zip", output, base, version)
+        built = create(previous, output / f"Peach-{version}-windows-x64-update.zip", output, base, version)
+        return (base, built) if built else None
 
 
 def main() -> int:
@@ -88,15 +121,27 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--base-archive", type=Path)
     parser.add_argument("--base-version")
+    parser.add_argument("--installer", action="store_true")
+    parser.add_argument("--iscc", type=Path)
     args = parser.parse_args()
     if bool(args.base_archive) != bool(args.base_version):
         parser.error("--base-archive and --base-version must be specified together")
+    base = args.base_version
     if args.base_archive:
         result = create(args.base_archive, args.output / f"Peach-{args.version}-windows-x64-update.zip",
                         args.output, args.base_version, args.version)
     else:
-        result = from_release(args.output, args.version)
-    print(json.dumps({"delta": result.name if result else None, "bytes": result.stat().st_size if result else None}))
+        found = from_release(args.output, args.version)
+        base, result = found if found else (None, None)
+    installer = None
+    if args.installer and result and base:
+        installer = build_delta_installer(result, args.output, args.version, base, args.iscc)
+    print(json.dumps({
+        "delta": result.name if result else None,
+        "bytes": result.stat().st_size if result else None,
+        "installer": installer.name if installer else None,
+        "installer_bytes": installer.stat().st_size if installer else None,
+    }))
     return 0
 
 
