@@ -24,7 +24,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Changed / 变更
 
-- **Playback**: Pre-warmed resident MPV on desktop window startup and tuned SMB cache, keyframe seek, and directory-scan flags for faster NAS playback (#1). / **播放**：桌面窗口启动即后台预热常驻 MPV，并针对 NAS SMB 机械硬盘优化 128 MiB 预读缓冲与关键帧秒拖（#1）。
+- **Playback**: Pre-warmed resident MPV on desktop startup, switched seeking to live keyframe jumps with hover time preview, wheel volume, and 150 MiB NAS cache (#1). / **播放**：桌面端预热 MPV、改用关键帧快拖与防回弹，新增悬停时间预览、滚轮调音量与 150 MiB NAS 缓冲（#1）。
+- **Updates**: Added a rate-limit fallback via `/releases/latest` and `SHA256SUMS.txt` when the GitHub API returns 403/429 (#1). / **更新**：新增 GitHub API 403/429 限流兜底，自动改走 `/releases/latest` 与 `SHA256SUMS.txt` 检查和下载增量更新（#1）。
 
 ## [2026.12.20.9] - 2026-12-20
 

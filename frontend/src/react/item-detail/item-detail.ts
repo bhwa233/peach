@@ -14,6 +14,7 @@ import type { AfterPlayback } from '@peach/appearance';
 import { apiGet, errorMessage } from '../../api';
 import { appSettingsStore } from '../../appearance/settings';
 import type { MediaCardActions, MediaCardHelpers, MediaCardLayout, MediaItem } from '../catalog-grid/types';
+import { prefetchDesktopMediaPath } from '../../player/desktop-mpv';
 import { queryClient } from '../query';
 import type { PendingWorkItem } from '../components/pending-work';
 import { t } from '../../i18n';
@@ -259,6 +260,7 @@ const WARM_ITEM_WINDOW_MS = 1500;
  *  30 秒内已经真实取过且未失效的条目已有缓存可供 0ms 直出，按下瞬间不再提前发重复请求。 */
 export function warmItemDetail(id: number | null | undefined): void {
   if (id == null || !Number.isFinite(id) || id <= 0) return;
+  prefetchDesktopMediaPath(id);
   const state = queryClient.getQueryState(itemKey(id));
   const lastFetched = itemFetchedAt.get(id);
   if (!state?.isInvalidated && lastFetched && state?.data === lastFetched.data && Date.now() - lastFetched.at < ITEM_FRESH_MS) {

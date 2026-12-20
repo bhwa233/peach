@@ -63,11 +63,13 @@
 [data-stage] [data-mpv-poster]{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 [data-stage] [data-mpv-surface][data-mpv-ready] [data-mpv-poster]{opacity:0;transition:opacity .15s ease}
 [data-stage] [data-mpv-status]{position:relative;z-index:1;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.65);color:rgba(255,255,255,.88);font-size:12px}
-[data-stage] [data-mpv-controls]{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--detail-surface,#14171c);border-top:1px solid var(--line-soft,rgba(255,255,255,.08));color:var(--ink,#f3f4f6);font-size:12px;user-select:none}
+[data-stage] [data-mpv-controls]{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--detail-surface,#14171c);border-top:1px solid var(--line-soft,rgba(255,255,255,.08));color:var(--ink,#f3f4f6);font-size:12px;user-select:none}
 [data-stage] [data-mpv-btn]{appearance:none;border:0;background:transparent;color:inherit;cursor:pointer;padding:4px 6px;border-radius:6px;font-size:14px;line-height:1}
 [data-stage] [data-mpv-btn]:hover{background:rgba(255,255,255,.1)}
 [data-stage] [data-mpv-time]{font-variant-numeric:tabular-nums;color:var(--muted,#9ca3af);white-space:nowrap;min-width:96px}
-[data-stage] [data-mpv-seek]{flex:1 1 auto;min-width:80px;accent-color:var(--accent,#ff7a90);cursor:pointer;height:4px}
+[data-stage] [data-mpv-seek-wrap]{position:relative;flex:1 1 auto;min-width:80px;height:100%;display:flex;align-items:center}
+[data-stage] [data-mpv-seek-tip]{position:absolute;top:2px;transform:translateX(-50%);padding:1px 6px;border-radius:4px;background:rgba(15,17,22,.95);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:10px;line-height:14px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;z-index:5}
+[data-stage] [data-mpv-seek]{width:100%;accent-color:var(--accent,#ff7a90);cursor:pointer;height:4px;margin-top:8px}
 [data-stage] [data-mpv-volume]{width:72px;accent-color:var(--accent,#ff7a90);cursor:pointer;height:4px}
 [data-stage] [data-mpv-select]{background:rgba(255,255,255,.06);color:inherit;border:1px solid var(--line-soft,rgba(255,255,255,.12));border-radius:6px;padding:2px 6px;font-size:12px;cursor:pointer;max-width:110px}
 [data-stage] [data-mpv-badge]{padding:2px 6px;border-radius:4px;background:rgba(255,122,144,.16);color:#ff94a8;font-size:11px;font-weight:600;letter-spacing:.04em;line-height:1.2}

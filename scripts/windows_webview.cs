@@ -503,7 +503,7 @@ internal sealed class PeachWindow : Form
         if (type == "mpv:pause")
             mpv.SetProperty("pause", GetBool(msg, "paused", false));
         else if (type == "mpv:seek")
-            mpv.Seek(GetDouble(msg, "time", 0.0));
+            mpv.Seek(GetDouble(msg, "time", 0.0), GetBool(msg, "relative", false));
         else if (type == "mpv:volume")
         {
             if (msg.ContainsKey("volume")) mpv.SetProperty("volume", GetDouble(msg, "volume", 100.0));
@@ -613,9 +613,10 @@ internal sealed class MpvHost : IDisposable
         args.Append("--wid=").Append(hostHandle.ToInt64());
         args.Append(" --input-ipc-server=\\\\.\\pipe\\").Append(pipeName);
         args.Append(" --idle=yes --keep-open=yes --force-window=yes");
-        args.Append(" --hwdec=auto-safe --osc=yes --script-opts=osc-visibility=never --osd-level=0");
-        args.Append(" --cache=yes --demuxer-max-bytes=128MiB --demuxer-max-back-bytes=64MiB --demuxer-readahead-secs=30");
-        args.Append(" --hr-seek=no --autoload-files=no --cover-art-auto=no --audio-file-auto=no");
+        args.Append(" --vo=gpu --gpu-api=d3d11 --hwdec=auto-safe --vd-lavc-fast --volume-max=100");
+        args.Append(" --osc=yes --script-opts=osc-visibility=never --osd-level=0");
+        args.Append(" --cache=yes --demuxer-max-bytes=150MiB --demuxer-max-back-bytes=64MiB --demuxer-readahead-secs=60 --stream-buffer-size=4MiB");
+        args.Append(" --hr-seek=no --hr-seek-framedrop=yes --autoload-files=no --cover-art-auto=no --audio-file-auto=no");
         args.Append(" --no-terminal --really-quiet");
 
         var startInfo = new ProcessStartInfo(executable, args.ToString())
@@ -647,9 +648,12 @@ internal sealed class MpvHost : IDisposable
         SendCommand(new object[] { "stop" });
     }
 
-    public void Seek(double seconds)
+    public void Seek(double seconds, bool relative)
     {
-        SendCommand(new object[] { "seek", Math.Max(0.0, seconds), "absolute" });
+        if (relative)
+            SendCommand(new object[] { "seek", seconds, "relative+keyframes" });
+        else
+            SendCommand(new object[] { "seek", Math.Max(0.0, seconds), "absolute+keyframes" });
     }
 
     public void SetProperty(string name, object value)
@@ -726,13 +730,16 @@ internal sealed class MpvHost : IDisposable
                 WriteRaw(sw, new object[] { "observe_property", 7, "speed" });
                 WriteRaw(sw, new object[] { "observe_property", 8, "eof-reached" });
                 WriteRaw(sw, new object[] { "observe_property", 9, "track-list" });
+                WriteRaw(sw, new object[] { "observe_property", 10, "seeking" });
                 WriteRaw(sw, new object[] { "keybind", "MBTN_LEFT", "cycle pause" });
                 WriteRaw(sw, new object[] { "keybind", "MBTN_LEFT_DBL", "script-message peach-toggle-fullscreen" });
                 WriteRaw(sw, new object[] { "keybind", "ESC", "script-message peach-exit-fullscreen" });
                 WriteRaw(sw, new object[] { "keybind", "f", "script-message peach-toggle-fullscreen" });
                 WriteRaw(sw, new object[] { "keybind", "SPACE", "cycle pause" });
-                WriteRaw(sw, new object[] { "keybind", "LEFT", "seek -5" });
-                WriteRaw(sw, new object[] { "keybind", "RIGHT", "seek 5" });
+                WriteRaw(sw, new object[] { "keybind", "LEFT", "seek -5 relative+keyframes" });
+                WriteRaw(sw, new object[] { "keybind", "RIGHT", "seek 5 relative+keyframes" });
+                WriteRaw(sw, new object[] { "keybind", "WHEEL_UP", "add volume 5" });
+                WriteRaw(sw, new object[] { "keybind", "WHEEL_DOWN", "add volume -5" });
                 while (pending.Count > 0)
                     sw.WriteLine(pending.Dequeue());
                 sw.Flush();
