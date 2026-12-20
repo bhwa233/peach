@@ -214,7 +214,8 @@ compositionState.shellActions = {
       };
       // 直达作品播放页时把背景首页列表延后 2.5s，避免与视频流抢占 HTTP/1.1 的 6 条并发连接。
       if(overlayTarget(location.pathname)?.kind==='item'){
-        effects.timeout(run,2500);
+        const timer=setTimeout(run,2500);
+        effects.own(()=>clearTimeout(timer));
         return;
       }
       run();
