@@ -95,6 +95,8 @@ export interface MediaCardActions {
   wallDetails?(item: MediaItem, anchor: HTMLElement): void;
   /** 打开一张作品卡：小窗开着时在小窗里换片，分卷与版次组进各自的队列，其余打开详情。 */
   open(item: MediaItem, anchor: HTMLElement): void;
+  /** 按下卡片瞬间提前准备详情舞台、播放器、单条详情与起播探测。 */
+  prepare?(item: MediaItem, anchor: HTMLElement): void;
   /** 回收站里的一张：视频打开详情，本地图片在新标签页看原图，其余切换选中。 */
   openResource(item: MediaItem, anchor: HTMLElement): void;
   /** 打开以这一条为种子的 Mix。 */

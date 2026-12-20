@@ -166,6 +166,7 @@ export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOption
   frame.append(video);
   const release = mountPlayer(video, {
     kind, item, media, autoplay: options.autoplay, resume: options.resume ?? null,
+    poster: options.poster,
     onPlayer: (player) => { if (attached === slot) slot.player = player },
     handedOff: (player) => held?.player === player,
   });

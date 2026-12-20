@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { coverUrl } from '@peach/card-art';
+import { cardCoverUrl, coverUrl } from '@peach/card-art';
 import { Button } from '@/components/base/buttons/button';
 import { Note } from '../components/note';
 import { SourcePicture } from '../components/source-picture';
@@ -11,7 +11,8 @@ export function CatalogPicture({ item, image, source = false, thumbnail = false 
   const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
   if (source && image > 0 && item.code) return <SourcePicture item={{ code: item.code, has_cover: false, source_image: true }} image={String(image - 1)} thumbnail={thumbnail} />;
-  const src = image < 0 ? coverUrl(item, true)
+  /* 轮播小缩略图直接复用卡片同档地址（`cardCoverUrl`），命中内存缓存且不触发 1600 档现缩。 */
+  const src = image < 0 ? (thumbnail ? cardCoverUrl(item) : coverUrl(item, true))
     : `/${thumbnail ? 'sample-thumb' : 'sample-image'}?code=${encodeURIComponent(item.code || '')}&n=${image}`;
   if (thumbnail) return failed === src ? <span>{t('catalog:catalogPicture.previewNotFound')}</span> : <img src={src} alt="" onError={() => setFailed(src)} />;
   if (failed === src) return <Note tone="neutral" action={<Button variant="secondary"

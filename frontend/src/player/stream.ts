@@ -122,8 +122,9 @@ export function cancelStreamSession(session: string): void {
 
 /* ── 详情这一路 ──
    舞台与小窗同一时刻只放一条，共用一个会话：从详情进小窗时读取接着用，小窗里换片或关掉时
-   才取消。 */
+   才取消。按下/点开卡片时提前发起 `/api/stream-plan`，播放器挂载时直接认领同一趟请求。 */
 let detailSession = '';
+let prefetchedDetail: { id: number; session: string; promise: Promise<PlayerSource> } | null = null;
 
 export function detailStreamSession(): string { return detailSession }
 
@@ -132,11 +133,33 @@ function ensureDetailSession(): string {
   return detailSession;
 }
 
+export function prefetchDetailStreamSource(item: PlayerItem): void {
+  if (!item || item.id == null) return;
+  if (item.location === 'online' || item.cost === 'metered') return;
+  if (item.medium && item.medium !== 'video') return;
+  if (String(item.name || '').toLowerCase().endsWith('.iso')) return;
+  const session = ensureDetailSession();
+  if (prefetchedDetail && prefetchedDetail.id === item.id && prefetchedDetail.session === session) return;
+  const promise = playableStreamSource(item, session);
+  promise.catch(() => {});
+  prefetchedDetail = { id: item.id, session, promise };
+}
+
 export const directDetailSource = (item: PlayerItem): PlayerSource => directStreamSource(item, ensureDetailSession());
-export const detailStreamSource = (item: PlayerItem): Promise<PlayerSource> => playableStreamSource(item, ensureDetailSession());
+export const detailStreamSource = (item: PlayerItem): Promise<PlayerSource> => {
+  const session = ensureDetailSession();
+  if (prefetchedDetail && prefetchedDetail.id === item.id && prefetchedDetail.session === session) {
+    const hit = prefetchedDetail.promise;
+    prefetchedDetail = null;
+    return hit;
+  }
+  prefetchedDetail = null;
+  return playableStreamSource(item, session);
+};
 export const detailFallbackSource = (item: PlayerItem): Promise<PlayerSource> => fallbackStreamSource(item, ensureDetailSession());
 
 export function cancelDetailStream(): void {
+  prefetchedDetail = null;
   const session = detailSession;
   if (!session) return;
   detailSession = '';

@@ -17,7 +17,10 @@ import { buildBars, catalogGridLayout, catalogState, commitContextFilter, goHome
 import { pagePlaybackParams } from '../react/video-wall/wall-route';
 import { currentBarsContext, entityState, openEntity, revealForIsland, syncForIsland } from './entity.js';
 import { openAddToPlaylist, rereadPlaylists, saveMixAsPlaylist } from './playlists.js';
-import { releaseHoverPreviews } from './../card-art/hover';
+import { releaseHoverPreviews, stopHoverPreviewStreams } from './../card-art/hover';
+import { ensureVideojs, prefetchDetailStreamSource } from '../player';
+import { warmItemDetail } from '../react/item-detail/item-detail';
+import { pauseBackgroundWarmup } from '../react/router/route-chunk';
 import { applicationEffects } from './effects';
 import { loadingState } from './loading.js';
 import { t } from '../i18n';
@@ -77,11 +80,39 @@ export function hasReturnSurface(){
     ||!$('#index').hidden||!$('#stats').hidden;
 }
 
+function captureCardPoster(anchor){
+  const img=anchor?.querySelector?.('[data-media-art] img');
+  if(!img||!img.complete||!img.naturalWidth)return undefined;
+  return img.currentSrc||img.getAttribute('src')||undefined;
+}
+
+/** 按下卡片瞬间并行准备详情舞台、播放器核心、单条详情与 NAS 起播计划，并立刻停掉悬停预览视频流
+ *  （不摘除 `<video class="hv">`，避免移除按下目标导致浏览器取消随后的 `click` 事件）。 */
+export function prepareItemOpen(item,anchor=null){
+  if(!item||item.id==null)return;
+  pauseBackgroundWarmup();
+  stopHoverPreviewStreams();
+  if(stageApi()?.miniplayerTakesCard(item))return;
+  if(mediaState.stageHost)void loadStage(mediaState.stageHost).catch(()=>{});
+  void ensureVideojs().catch(()=>{});
+  warmItemDetail(item.id);
+  const offline=preferencesState.sourceOffline(String(item.root_id||item.location||''));
+  if(!offline&&!item.part_group&&!item.edition_group){
+    prefetchDetailStreamSource(item);
+  }
+  void anchor;
+}
+
 export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null,resume=null){
   if(queueRequest?.cancelled)return;
   if(!queueRequest)cancelQueueRequest();
   if(push&&!queue){
-    /* 地址切到详情时顶栏已可能重排，先记打开前的背景位置。 */
+    /* 地址切到详情时顶栏已可能重排，先记打开前的背景位置；同时立刻并行预热舞台、播放器与详情数据。 */
+    pauseBackgroundWarmup();
+    releaseHoverPreviews();
+    if(mediaState.stageHost)void loadStage(mediaState.stageHost).catch(()=>{});
+    void ensureVideojs().catch(()=>{});
+    if(id!=null)warmItemDetail(+id);
     const opener=document.activeElement;
     const position=opener instanceof HTMLElement&&opener!==document.body
       ? {left:window.scrollX,top:window.scrollY,anchor:opener}:null;
@@ -91,7 +122,10 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
   }
   releaseHoverPreviews();
   id=id==null?null:+id;
+  if(id!=null&&!queue)warmItemDetail(id);
+  void ensureVideojs().catch(()=>{});
   const origin=anchor?.isConnected?anchor:(detailOriginAnchor?.isConnected?detailOriginAnchor:null);
+  const cardPoster=captureCardPoster(origin);
   const above=anchor?.isConnected
     ? anchor.getBoundingClientRect().top+anchor.getBoundingClientRect().height/2>window.innerHeight/2
     : detailOriginAbove;
@@ -125,6 +159,7 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
     grid:{helpers:catalogState.gridHelpers,actions:catalogState.gridActions},
     layout:catalogGridLayout(),selectMode,selected:new Set(selected),seekSeconds:preferencesState.appSettings.seekSeconds,
     resume:resume??(push||id==null?null:urlResume()),
+    cardPoster,
   },returnPosition);
   scheduleStickySurfaces();
 }

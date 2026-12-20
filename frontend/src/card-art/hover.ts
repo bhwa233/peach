@@ -37,6 +37,16 @@ export function configureHoverPreview(next: HoverPreviewConfig): void {
 
 const scrolling = () => !!(window as Window & { __scrolling?: unknown }).__scrolling;
 
+/** 仅停掉悬停预览视频的网络流而不摘除 DOM：供 `pointerdown` 提前释放带宽，避免移除按下目标导致浏览器吞掉后续 `click`。 */
+export function stopHoverPreviewStreams(root: ParentNode | null = document): void {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll<HoverVideo>('video.hv').forEach(v => {
+    if (v._hop) { clearInterval(v._hop); delete v._hop }
+    v.pause();
+    if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); }
+  });
+}
+
 /** 收掉 `root` 下所有悬停预览，`except` 那张卡留着。 */
 export function releaseHoverPreviews(root: ParentNode | null = document, except: Element | null = null): void {
   if (!root || !root.querySelectorAll) return;

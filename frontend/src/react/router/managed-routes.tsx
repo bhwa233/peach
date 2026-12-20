@@ -45,7 +45,8 @@ import { FollowMatch, PlaylistsMatch } from './pages/follow';
 import { ImmerseMatch } from './pages/immerse';
 import { EntityMatch, IndexMatch } from './pages/index-entity';
 import { ManagedMatch, ResourceSyncRedirect } from './pages/managed';
-import { routeChunk, type RouteChunk } from './route-chunk';
+import { registerHighWarmup, routeChunk, type RouteChunk } from './route-chunk';
+import { ensureVideojs } from '../../player/videojs';
 import type {
   BrowseOpenProps, BrowseRoutePath, CatalogOpenProps, CatalogPagePath, EntityRoutePath, IndexOpenProps,
   IndexOpenPropsTable, IndexRoutePath, ManagedOpenProps, ManagedPath, ResidentName, ResidentOpenProps, ShellActions,
@@ -98,7 +99,8 @@ const followManagePage = routeChunk(() => import('../follow-manage/follow-manage
 const playlistsPage = routeChunk(() => import('../playlists/playlists-page'));
 const repairCenterPage = routeChunk(() => import('../settings/repair-center'));
 const settingsPanelChunk = routeChunk(() => import('../settings-panel/settings-panel'));
-const stageChunk = routeChunk(() => import('../stage/stage'));
+const stageChunk = routeChunk(() => import('../stage/stage'), { priority: 'high' });
+registerHighWarmup(ensureVideojs);
 const immerseChunk = routeChunk(() => import('../immerse/immerse-island'));
 const entityPageChunk = routeChunk(() => import('../entity-page/entity-page-view'));
 const followFeedPageChunk = routeChunk(() => import('../follow-feed/follow-feed-page'));

@@ -46,7 +46,6 @@ import { DetailFailure } from '../components/detail-failure';
 import { PendingWork, pendingRefetch, usePendingWorkRefetch } from '../components/pending-work';
 import { MixQueue, MixQueueRow } from '../components/mix-queue';
 import { NavigationDropLine } from '../components/navigation-order';
-import { ObjectOrderDialog } from '../components/object-order-dialog';
 import { useSidebarReorder } from '../sidebar/use-sidebar-reorder';
 import { RelatedSection } from '../components/related-section';
 import { DetailContinuation } from '../components/detail-continuation';
@@ -55,7 +54,6 @@ import { RatingStars } from '../components/rating-stars';
 import { IdentityCell } from '../components/identity-cell';
 import { MediaCarousel } from '../components/media-carousel';
 import { CatalogPicture } from './catalog-picture';
-import { LibraryAIPanel } from './library-ai-panel';
 import { StageClose } from '../components/modal-frame';
 import { fetchJavDetail, javDetailKey } from '../jav-detail/jav-detail';
 import { busyProps } from '../settings/use-action';
@@ -64,7 +62,8 @@ import { ExternalPlayback } from './external-playback';
 import { isPlayerGuidePreview } from '../../player/guide-preview';
 import { queryClient } from '../query';
 import { missingPreviewIds } from '../library-processing/library-completion';
-import { LibraryCompletionPrompt } from '../library-processing/library-completion-prompt';
+import { DeferredComponent } from '../router/deferred-component';
+import { routeChunk } from '../router/route-chunk';
 import {
   FEEDBACK_URL, PLAYLIST_URL, RELATED_URL, chooseItem, clampRating, detailTags, feedbackReceipt, fetchItem, fetchQueue,
   identityGroups, isVanished, itemKey, mediaGate, nextRating, editionChips, partLabel, partLabelHtml, playlistQueue,
@@ -76,6 +75,14 @@ import {
 import { ItemCoverCrop, ItemEditDialog, applySavedItem } from './item-edit';
 import { t } from '../../i18n';
 import { ActionSpinner } from '../components/action-spinner';
+
+/* 低频子面板按需加载：打开普通作品播放时不拖进树形拖拽、AI 分析与补图提示等重型模块。 */
+const libraryAiChunk = routeChunk(() => import('./library-ai-panel'), { priority: 'none' });
+const objectOrderChunk = routeChunk(() => import('../components/object-order-dialog'), { priority: 'none' });
+const libraryCompletionChunk = routeChunk(() => import('../library-processing/library-completion-prompt'), { priority: 'none' });
+const pickLibraryAI = (module: typeof import('./library-ai-panel')) => module.LibraryAIPanel;
+const pickObjectOrder = (module: typeof import('../components/object-order-dialog')) => module.ObjectOrderDialog;
+const pickLibraryCompletion = (module: typeof import('../library-processing/library-completion-prompt')) => module.LibraryCompletionPrompt;
 
 /** 字形原样取壳那一份 `icon()`：骨架与遗留详情画的就是它，换成别的字形接管那一拍会跳。 */
 const Glyph = ({ name }: { name: string }) => (
@@ -178,6 +185,22 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
      整个实例还要搬进来，那一截 DOM 不归 React。 */
   const frameRef = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState(-2);
+  /* 样张元数据属于非首屏内容：视频态下等首帧落定（或超时兜底）后再拉，避免开窗瞬间与起播抢连接。 */
+  const [samplesReady, setSamplesReady] = useState(false);
+  useEffect(() => {
+    setSamplesReady(false);
+    if (!item.is_jav || !item.code || item.sample_images?.length) return;
+    const node = frameRef.current;
+    const ready = () => setSamplesReady(true);
+    node?.addEventListener('loadeddata', ready, { capture: true, once: true });
+    node?.addEventListener('canplay', ready, { capture: true, once: true });
+    const timer = window.setTimeout(ready, 2000);
+    return () => {
+      clearTimeout(timer);
+      node?.removeEventListener('loadeddata', ready, true);
+      node?.removeEventListener('canplay', ready, true);
+    };
+  }, [item.id, item.is_jav, item.code, item.sample_images?.length]);
   const refreshSamples = useRef(false);
   const source = useQuery({ queryKey: javDetailKey(item.code || ''),
     queryFn: ({ signal }) => {
@@ -185,7 +208,7 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
       refreshSamples.current = false;
       return fetchJavDetail(item.code!, signal, refresh);
     }, staleTime: 6 * 3600_000,
-    enabled: !!item.is_jav && !!item.code && !item.sample_images?.length });
+    enabled: !!item.is_jav && !!item.code && !item.sample_images?.length && (image !== -2 || samplesReady) });
   const samples = item.sample_images?.length ? item.sample_images.map(sample => ({ index: sample.n, source: false }))
     : Array.from({ length: Math.min(30, Math.max(0, source.data?.preview_count || 0)) }, (_, index) => ({ index: index + 1, source: true }));
   const media = item.is_jav && item.code ? [...(item.has_cover ? [{ index: -1, label: t('catalog:shared.cover') }] : []),
@@ -396,10 +419,13 @@ function Queue({ queue, itemId, helpers, actions }: {
         );
       })}
       {playlist ? <><NavigationDropLine reorder={drag} /><VisuallyHidden role="status" aria-live="polite">{drag.announcement}</VisuallyHidden></> : null}
-      {sorting && queue.kind === 'playlist' ? <ObjectOrderDialog dropOnRow
-        title={t('catalog:playlistOrder.dialogTitle', { name: queue.title })}
-        items={queue.items.map(row => ({ id: String(row.id), name: helpers.displayName(row) }))}
-        save={keys => reorder.save(keys.map(Number))} close={closeSorting} /> : null}
+      {sorting && queue.kind === 'playlist' ? <DeferredComponent chunk={objectOrderChunk} pick={pickObjectOrder} props={{
+        dropOnRow: true,
+        title: t('catalog:playlistOrder.dialogTitle', { name: queue.title }),
+        items: queue.items.map(row => ({ id: String(row.id), name: helpers.displayName(row) })),
+        save: (keys: string[]) => reorder.save(keys.map(Number)),
+        close: closeSorting,
+      }} /> : null}
     </MixQueue>
   );
 }
@@ -477,6 +503,7 @@ function Side({ item, queue, write, helpers, actions }: {
   const online = item.location === 'online';
   const showExternal = (item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso');
   const hasJavdb = Boolean(item.javdb_links?.work || item.javdb_links?.performers?.length);
+  const missingPreviews = missingPreviewIds([item], helpers.javImage());
   return (
     <div data-stage-side="" data-item-side="">
       <div data-stage-side-content="">
@@ -508,8 +535,8 @@ function Side({ item, queue, write, helpers, actions }: {
         ) : null}
         <Identity item={item} helpers={helpers} actions={actions} />
         <Tags item={item} helpers={helpers} actions={actions} />
-        <LibraryCompletionPrompt assetIds={missingPreviewIds([item], helpers.javImage())}
-          onComplete={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) }} />
+        <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion} when={missingPreviews.length > 0}
+          props={{ assetIds: missingPreviews, onComplete: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) } }} />
       </div>
     </div>
   );
@@ -648,10 +675,12 @@ function ItemHeader({ item, queue, write, helpers, actions }: {
           actions.toast(t('catalog:itemEdit.saved'));
         }} />
       ) : null}
-      {canAI ? (
-        <LibraryAIPanel key={item.id} id={item.id} code={item.code} cover={coverUrl(item, 2)}
-          open={aiOpen} onOpenChange={setAiOpen}
-          onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) }} />
+      {canAI && aiOpen ? (
+        <DeferredComponent key={item.id} chunk={libraryAiChunk} pick={pickLibraryAI} props={{
+          id: item.id, code: item.code, cover: coverUrl(item, 2),
+          open: aiOpen, onOpenChange: setAiOpen,
+          onSaved: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) },
+        }} />
       ) : null}
       {canCrop ? <ItemCoverCrop item={item} open={cropOpen} onOpenChange={setCropOpen} /> : null}
     </div>

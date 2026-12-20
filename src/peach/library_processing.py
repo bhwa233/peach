@@ -3344,9 +3344,23 @@ def preview_readable(row, config, *, allow_metered=False):
             and (allow_metered or cost_for(row['location'], row['path'], config) == 'free'))
 
 
+def _has_installed_cover(config, row) -> bool:
+    """已有可用官方封面的作品在常规同步中跳过九宫格抽帧，避免对 NAS 机械硬盘反复寻道。"""
+    code = row.get('code') or release_code_from_filename(row.get('name') or '')
+    key = normalise_code_key(code)
+    if not key:
+        return False
+    path = config.directory('generated') / 'covers' / f'{key}.jpg'
+    if not path.is_file():
+        return False
+    from .cover_artwork import has_javdb_source
+    return not has_javdb_source(path)
+
+
 def _generate_previews(config, rows, database, *, update, issue, guard,
-                       completed=(), checkpoint=lambda row: None, initial_made=0, allow_metered=False):
-    """来源失败与抽帧失败各自保留可重试项目。媒体库处理方式不生成九宫格的作品跳过。"""
+                       completed=(), checkpoint=lambda row: None, initial_made=0, allow_metered=False,
+                       skip_covered=False):
+    """来源失败与抽帧失败各自保留可重试项目。媒体库处理方式不生成九宫格、或常规同步中已有官方封面的作品跳过。"""
     from .previews import PreviewUnavailable
     from . import junk_visual
     from .image_ocr import ImageReader, OcrUnavailable
@@ -3354,7 +3368,8 @@ def _generate_previews(config, rows, database, *, update, issue, guard,
         return 0
     stages_of = _library_stages(config)
     rows = [row for row in rows if preview_readable(row, config, allow_metered=allow_metered)
-            and 'preview' in stages_of(row['path'])]
+            and 'preview' in stages_of(row['path'])
+            and not (skip_covered and _has_installed_cover(config, row))]
     base_done = sum(_checkpoint_key(row) in completed for row in rows)
     rows = [row for row in rows if _checkpoint_key(row) not in completed]
     resolver = FFmpegResolver(config.directory('tools') / 'ffmpeg')
@@ -3651,7 +3666,9 @@ def _processing_workload(config, rows, stage, database, completed_previews, allo
                                and cost_for(row['location'], row['path'], config) == 'free')
     if (database is not None and stage in (ALL_STAGES, COLLECT_STAGE, PREVIEWS_STAGE)
             and not metadata_only(config.directory('state'))):
+        skip_covered = stage != PREVIEWS_STAGE
         pending['previews'] = sum(preview_readable(row, config, allow_metered=allow_metered)
+                                  and not (skip_covered and _has_installed_cover(config, row))
                                   and _checkpoint_key(row) not in completed_previews for row in rows)
     return pending
 
@@ -4218,6 +4235,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                     _generate_previews(config, rows, database, update=update, issue=issue, guard=guard,
                         completed=checkpoints.completed['completed_previews'],
                         initial_made=state['previews'],
+                        skip_covered=True,
                         checkpoint=lambda row: checkpoints.mark('completed_previews', row, flush_state))
                 pending.pop('previews', None)
                 update(estimate_pending=dict(pending), **stage_fields('library.prepareMetadata'), checked=0, total=0)

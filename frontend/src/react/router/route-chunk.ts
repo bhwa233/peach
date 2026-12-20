@@ -16,7 +16,15 @@ export interface RouteChunk<M> {
   get(): M;
 }
 
-const warmers: (() => Promise<unknown>)[] = [];
+export interface RouteChunkOptions {
+  /** 空闲预热优先级：`high` 排在最前（详情舞台、播放器），`normal` 随后且在详情打开期间暂停，`none` 仅按需加载。 */
+  priority?: 'high' | 'normal' | 'none';
+}
+
+const allLoaders: (() => Promise<unknown>)[] = [];
+const highWarmers: (() => Promise<unknown>)[] = [];
+const normalWarmers: (() => Promise<unknown>)[] = [];
+let warmupPausedUntil = 0;
 const RELOAD_KEY = 'peach.chunkReloadAt';
 const RELOAD_WINDOW_MS = 30_000;
 
@@ -33,14 +41,17 @@ async function recoverStaleBuild(): Promise<void> {
   }
 }
 
-export function routeChunk<M>(load: () => Promise<M>): RouteChunk<M> {
+export function routeChunk<M>(load: () => Promise<M>, options: RouteChunkOptions = {}): RouteChunk<M> {
   let loaded: { module: M } | null = null;
   let pending: Promise<M> | null = null;
   const attempt = (): Promise<M> => pending ??= load().then(
     (module) => { loaded = { module }; return module },
     (error: unknown) => { pending = null; throw error },
   );
-  warmers.push(attempt);
+  allLoaders.push(attempt);
+  const priority = options.priority ?? 'normal';
+  if (priority === 'high') highWarmers.push(attempt);
+  else if (priority === 'normal') normalWarmers.push(attempt);
   return {
     preload: () => attempt().catch(async (error: unknown) => { await recoverStaleBuild(); throw error }),
     loaded: () => loaded?.module ?? null,
@@ -51,20 +62,75 @@ export function routeChunk<M>(load: () => Promise<M>): RouteChunk<M> {
   };
 }
 
-/** 立刻装载全部低频页。直接调用路由表 `page()` 而不经首屏取数的地方（组件测试）先等它。 */
-export function loadRouteChunks(): Promise<void> {
-  return Promise.all(warmers.map(warm => warm())).then(() => {});
+/** 登记高优先级空闲预热任务（例如播放器核心 bundle），紧随高优路由 chunk 之后预热。 */
+export function registerHighWarmup(warm: () => Promise<unknown>): void {
+  highWarmers.push(warm);
 }
 
-/** 首屏稳定后在浏览器空闲时逐个装载全部低频页，之后第一次进入这些页面不再等代码。没有
+/** 立刻装载全部低频页。直接调用路由表 `page()` 而不经首屏取数的地方（组件测试）先等它。 */
+export function loadRouteChunks(): Promise<void> {
+  return Promise.all(allLoaders.map(warm => warm())).then(() => {});
+}
+
+/** 用户刚刚按下或点开详情时短暂暂停低优后台预热，避免关窗或切条瞬间被低频管理页 chunk 占满连接。 */
+export function pauseBackgroundWarmup(ms = 2_000): void {
+  warmupPausedUntil = Math.max(warmupPausedUntil, Date.now() + ms);
+}
+
+function detailOpen(): boolean {
+  return typeof document !== 'undefined' && !!document.body?.hasAttribute('data-detail-open');
+}
+
+function waitUntilResumable(resume: () => void): void {
+  const remaining = warmupPausedUntil - Date.now();
+  if (remaining > 0) {
+    setTimeout(() => waitUntilResumable(resume), remaining);
+    return;
+  }
+  if (!detailOpen() || typeof MutationObserver !== 'function' || !document.body) {
+    resume();
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (detailOpen()) return;
+    observer.disconnect();
+    // 刚关闭详情留出短缓冲，方便用户立刻点开下一部作品而不被低频页抢连接。
+    warmupPausedUntil = Math.max(warmupPausedUntil, Date.now() + 1_500);
+    waitUntilResumable(resume);
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['data-detail-open'] });
+}
+
+/** 首屏稳定后在浏览器空闲时按优先级逐个装载：先预热高优交互模块（详情舞台与播放器），再预热低频页；
+ *  详情浮窗打开期间与刚关闭的短窗口内暂停低频页预热，不与播放器和视频流争抢 HTTP/1.1 连接与主线程。没有
  *  `requestIdleCallback` 的环境不预热，打开时照常装载。 */
 export function warmRouteChunks(): void {
   const idle = globalThis.requestIdleCallback;
   if (typeof idle !== 'function') return;
-  const queue = [...warmers];
+  const high = [...highWarmers];
+  const normal = [...normalWarmers];
   const next = () => {
-    const warm = queue.shift();
-    if (warm) idle(() => { void warm().catch(() => {}).finally(next) }, { timeout: 10_000 });
+    const urgent = high.shift();
+    if (urgent) {
+      idle(() => { void urgent().catch(() => {}).finally(next) }, { timeout: 2_000 });
+      return;
+    }
+    if (!normal.length) return;
+    if (detailOpen() || Date.now() < warmupPausedUntil) {
+      waitUntilResumable(next);
+      return;
+    }
+    const warm = normal.shift();
+    if (warm) {
+      idle(() => {
+        if (detailOpen() || Date.now() < warmupPausedUntil) {
+          normal.unshift(warm);
+          waitUntilResumable(next);
+          return;
+        }
+        void warm().catch(() => {}).finally(next);
+      }, { timeout: 10_000 });
+    }
   };
   if (document.readyState === 'complete') next();
   else window.addEventListener('load', next, { once: true });

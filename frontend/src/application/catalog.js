@@ -12,7 +12,7 @@ import { receiptsState } from './receipts.js';
 import { fetchBars, fetchTopsPage, onBarsRefreshed } from './../catalog-bars';
 import { confirmModal, dissolveValue, fitSkeleton, wireHorizontalScroller } from '../ui-kit';
 import { navigationState, paintSidebar, syncNavigation } from './navigation.js';
-import { disposeStage, mediaState, openEditions, openItem, openMix, openParts } from './media.js';
+import { disposeStage, mediaState, openEditions, openItem, openMix, openParts, prepareItemOpen } from './media.js';
 import { cardLayout, homeLayoutActive, javActive, layoutState, setHomeLayout, setJavLayout, showHomeSurfaces } from './layout.js';
 import { selectCardRectangle, selectionState, setSelectMode, toggleSelection } from './selection.js';
 import { javDisplayName, javTitleHtml } from '../core/jav-title';
@@ -667,6 +667,7 @@ catalogState.gridActions = {
   },
   wallDetails:openCardDetails,
   open:(it,anchor)=>openGridCard(it,anchor),
+  prepare:(it,anchor)=>prepareItemOpen(it,anchor),
   openResource:(it,anchor)=>stageApi()?.miniplayerTakesCard(it)?stageApi().miniplayerPlay(it.id):openResourceCard(it,anchor),
   openMix:(seedId,anchor)=>openMix(seedId,seedId,true,anchor),
   openEntity:(kind,name)=>openEntity(kind,name),

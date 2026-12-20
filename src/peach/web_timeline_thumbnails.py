@@ -28,13 +28,9 @@ def _mode_file(path: Path | None = None) -> Path:
 
 
 def read_mode(path: Path | None = None) -> str:
-    """当前档位。读不出来就是关着——这条链会写盘也会读片子，不能靠猜来开。"""
-    try:
-        data = json.loads(_mode_file(path).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return timeline_sheets.OFF
-    mode = str((data or {}).get('mode') or timeline_sheets.OFF)
-    return mode if mode in timeline_sheets.MODES else timeline_sheets.OFF
+    """时间轴预览已停用，始终保持关闭，避免在 NAS / 机械硬盘上逐帧启动 FFmpeg。"""
+    del path
+    return timeline_sheets.OFF
 
 
 def write_mode(mode: str, path: Path | None = None) -> None:
@@ -62,21 +58,9 @@ def w_media_processing(contract, body):
 
 
 def q_timeline(contract, args):
-    """一部片子的时间轴索引。没铺到就回空对象，页面据此决定要不要画这一层。
-
-    单独一条而不是随列表下发：一页六十张卡里真正被悬停的是个位数，为此每行多读一份
-    `meta.json` 是把六十次文件读摊到每一次翻页上。
-    """
-    asset_id = int((args or {}).get('id') or 0)
-    if asset_id <= 0:
-        return {}
-    cached = timeline_sheets.read_meta(contract.timeline_root, asset_id)
-    if cached:
-        cached = {**cached, 'source': 'peach'}
-    external = external_timeline(contract, asset_id)
-    if external is not None:
-        return {**external.metadata(), **({'fallback': cached} if cached else {})}
-    return cached or {}
+    """时间轴预览已停用，直接返回空对象，不再触碰本地或 NAS 外部时间轴文件。"""
+    del contract, args
+    return {}
 
 
 class _TimedCache:
@@ -185,47 +169,8 @@ def _with_progress(fields: dict) -> dict:
 
 
 def w_thumbnail_jobs(contract, body):
-    """选档位。选 `off` 只是停手，已经生成的图留在盘上——几 GB 的产物删不删是另一件
-    事，走数据管理页那条清理链，不在切换开关时顺手做掉。"""
-    mode = str((body or {}).get('mode') or timeline_sheets.OFF)
-    if mode not in timeline_sheets.MODES:
-        raise UserValueError("api.timelineThumbnails.invalidMode")
-    if mode != timeline_sheets.OFF and metadata_only(contract.follow_state_root):
-        raise UserValueError("api.timelineThumbnails.previewsDisabled")
-    write_mode(mode)
-    if mode == timeline_sheets.OFF:
-        contract.thumbnail_job.stop(resume=False)
-        return q_thumbnail_jobs(contract, {})
-    choice = FFmpegResolver(FFMPEG_DIR).ffmpeg()
-    if choice is None:
-        raise UserValueError("api.timelineThumbnails.ffmpegMissing")
-    interval = timeline_sheets.INTERVALS[mode]
-    root = contract.timeline_root
-
-    def work(job_id):
-        from .settings_file import load_config
-        config = getattr(contract, 'upgrade_config', None) or load_config()
-        guard = CapacityGuard(config)
-        result = timeline_sheets.generate_library(
-            contract.db_path, root, interval, ffmpeg=str(choice.path),
-            active=lambda: ((contract.thumbnail_job.snapshot() or {}).get('job_id') == job_id
-                            and not metadata_only(contract.follow_state_root)),
-            report=lambda **fields: contract.thumbnail_job.update(job_id, **_with_progress(fields)),
-            guard=guard, resume_state=contract.thumbnail_job.snapshot(),
-            checkpoint=lambda **fields: contract.thumbnail_job.checkpoint(job_id, **fields))
-        # 磁盘触线停下来的那一轮不能记成完成：队列后面还剩几千部，而页面上「完成」
-        # 和「跑完了」是同一个意思。按停是用户自己做的，不算故障。
-        # 磁盘闸门那句带 code（`Said`），失败原因随它按界面语言显示。
-        stopped = result.get('stopped') or ''
-        failed = bool(stopped) and stopped != timeline_sheets.STOPPED_BY_USER
-        contract.thumbnail_job.update(
-            job_id, **_with_progress(result), completed_at=time.time(),
-            status='failed' if failed else 'complete',
-            **coded('error', stopped if failed else ''))
-
-    contract.thumbnail_job.start(work, restart=True, recovery={'mode': mode},
-                                 initial={'mode': mode, 'interval': interval,
-                                          **stage_fields('thumbnails.fetch'), 'checked': 0,
-                                          'total': 0, 'done': 0, 'made': 0,
-                                          'skipped': 0, 'failed': 0, 'stopped': ''})
+    """时间轴预览已停用：无论传入什么档位都保持关闭并停止已有任务。"""
+    del body
+    write_mode(timeline_sheets.OFF)
+    contract.thumbnail_job.stop(resume=False)
     return q_thumbnail_jobs(contract, {})

@@ -13,6 +13,7 @@ from pathlib import Path
 from .smb_media import input_url
 
 from .ffmpeg import FFmpegResolver
+from .fsutil import atomic_path
 from .hardware_transcode import QUALITY_BITRATES, HardwareTranscoder, software_video_output
 from .mp4index import composition_offsets_present
 
@@ -32,7 +33,8 @@ TRANSCODE_TIMEOUT_SECONDS = 3600
 PROBE_TIMEOUT_SECONDS = 20
 #: 探测失败记多久。键里有大小和修改时间，文件换了自然重探；冷却只挡同一份文件反复白等。
 PROBE_FAILURE_SECONDS = 300
-PROFILE_CACHE_LIMIT = 512
+PROFILE_CACHE_LIMIT = 4096
+PROFILE_CACHE_VERSION = 1
 _UNKNOWN = object()
 #: 整片软件转码最多占一半核。不设上限时 libx264 在 8 核 M1 上实测吃到 ~600% CPU，
 #: 同时在播的 HLS 分片、Safari 解码和 Jellyfin 都被它挤慢。
@@ -146,11 +148,72 @@ class TranscodeService:
         self.hardware = HardwareTranscoder(enabled=self.prefer_hardware, state_root=state_root)
         self._locks: dict[int, list] = {}
         self._locks_guard = threading.Lock()
+        self._persist_lock = threading.Lock()
         self._slots = threading.Semaphore(max(1, max_concurrent))
         self._native_profiles: dict[tuple[str, int, int], _MediaProfile] = {}
         #: 探测失败的文件到冷却结束的时刻（`time.monotonic()`），键同上。
         self._failed_probes: dict[tuple[str, int, int], float] = {}
         self._probing: dict[tuple[str, int, int], threading.Lock] = {}
+        self._profile_cache_path = (Path(state_root) / "media-profiles.json") if state_root is not None else None
+        self._load_profile_cache()
+
+    def _load_profile_cache(self) -> None:
+        """重启后复用本机 SSD 上已探测过的媒体画像，避免 NAS / 机械硬盘每次重启重跑 ffprobe。"""
+        path = self._profile_cache_path
+        if path is None or not path.is_file():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(payload, dict) or payload.get("version") != PROFILE_CACHE_VERSION:
+            return
+        entries = payload.get("entries")
+        if not isinstance(entries, list):
+            return
+        loaded: dict[tuple[str, int, int], _MediaProfile] = {}
+        for row in entries[-PROFILE_CACHE_LIMIT:]:
+            if not isinstance(row, list) or len(row) != 9:
+                continue
+            try:
+                key = (str(row[0]), int(row[1]), int(row[2]))
+                profile = _MediaProfile(
+                    video_codec=str(row[3]),
+                    pixel_format=str(row[4]),
+                    audio_codec=str(row[5]),
+                    duration=float(row[6]),
+                    decode_order_timestamps=bool(row[7]),
+                    codec_tag=str(row[8]),
+                )
+            except (TypeError, ValueError):
+                continue
+            loaded[key] = profile
+        with self._locks_guard:
+            self._native_profiles.update(loaded)
+
+    def _save_profile_cache(self) -> None:
+        path = self._profile_cache_path
+        if path is None:
+            return
+        with self._locks_guard:
+            snapshot = [
+                [
+                    key[0], key[1], key[2],
+                    profile.video_codec, profile.pixel_format, profile.audio_codec,
+                    profile.duration, profile.decode_order_timestamps, profile.codec_tag,
+                ]
+                for key, profile in self._native_profiles.items()
+            ]
+        try:
+            with self._persist_lock:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with atomic_path(path) as temporary:
+                    temporary.write_text(
+                        json.dumps({"version": PROFILE_CACHE_VERSION, "entries": snapshot}, separators=(",", ":")),
+                        encoding="utf-8",
+                    )
+        except OSError:
+            logger.debug("media profile cache save skipped", exc_info=True)
 
     @staticmethod
     def needs_transcode(source: Path) -> bool:
@@ -277,12 +340,16 @@ class TranscodeService:
             try:
                 profile = self._probe(source, session, registry,
                                       time.monotonic() + PROBE_TIMEOUT_SECONDS)
+                persisted = False
                 with self._locks_guard:
                     if profile is None:
                         _remember(self._failed_probes, key, time.monotonic() + PROBE_FAILURE_SECONDS)
                     else:
                         self._failed_probes.pop(key, None)
                         _remember(self._native_profiles, key, profile)
+                        persisted = True
+                if persisted:
+                    self._save_profile_cache()
             finally:
                 with self._locks_guard:
                     if self._probing.get(key) is gate:

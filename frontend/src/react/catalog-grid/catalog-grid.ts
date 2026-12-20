@@ -26,6 +26,41 @@ export const catalogListChunk = routeChunk(() => import('./catalog-list-page'));
 /** Mix 卡插在每一页的这一位，也就是第 8 张。 */
 export const MIX_SLOT = 7;
 
+const CATALOG_SNAPSHOT_KEY = 'peach.catalogSnapshot.v1';
+const CATALOG_SNAPSHOT_TTL_MS = 24 * 3600_000;
+
+function snapshotEligible(params: string): boolean {
+  const query = new URLSearchParams(params);
+  if (query.has('q') || query.get('state') === 'trash') return false;
+  if (query.get('sort') === 'seed') return false;
+  return true;
+}
+
+function readCatalogSnapshot(params: string): GridPage | null {
+  if (!snapshotEligible(params) || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(CATALOG_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { params?: string; savedAt?: number; page?: GridPage };
+    if (parsed.params !== params || typeof parsed.savedAt !== 'number') return null;
+    if (Date.now() - parsed.savedAt > CATALOG_SNAPSHOT_TTL_MS) return null;
+    if (!parsed.page || !Array.isArray(parsed.page.items) || !parsed.page.items.length) return null;
+    return parsed.page;
+  } catch {
+    return null;
+  }
+}
+
+function saveCatalogSnapshot(params: string, page: GridPage): void {
+  if (!snapshotEligible(params) || !page.items.length || typeof localStorage === 'undefined') return;
+  try {
+    const compact: GridPage = { ...page, items: page.items.slice(0, 60) };
+    localStorage.setItem(CATALOG_SNAPSHOT_KEY, JSON.stringify({ params, savedAt: Date.now(), page: compact }));
+  } catch {
+    // 无痕模式或配额受限时静默跳过。
+  }
+}
+
 /** 一页的结果，外加第一页为空时「整个馆藏是不是空的」：空态据此说「还没有作品」还是
  *  「没有符合的」。 */
 export interface GridPage extends MediaPage {
@@ -81,6 +116,7 @@ export async function fetchCatalogPage(
   if (offset || !includeTotal) query.set('count', '0');
   const page = await apiGet<MediaPage>(`/api/items?${query}`, signal);
   const result: GridPage = { ...page, items: page.items || [], offset, batch };
+  if (!offset && result.items.length && !trash) saveCatalogSnapshot(params, result);
   if (!offset && !result.items.length && !trash) {
     const library = await apiGet<MediaPage>('/api/items?limit=1&thumb=0', signal);
     result.libraryEmpty = library.total === 0;
@@ -145,9 +181,23 @@ export async function prefetchCatalogGrid(props: CatalogGridProps, view: string,
   if (view === 'list' && !props.wall) { await catalogListChunk.preload(); return; }
   if (props.wall) await videoWallChunk.preload();
   const scope = catalogListScope(props);
-  const query = catalogQuery(catalogCardProps(props, getCatalogListPosition(scope).filters.column_filters));
+  const cardProps = catalogCardProps(props, getCatalogListPosition(scope).filters.column_filters);
+  const query = catalogQuery(cardProps);
   if (queryClient.getQueryData(query.queryKey) !== undefined) return;
   if ((props.restoreNavigation || props.wall) && latestCatalogPages(query.queryKey)) return;
+  const params = catalogParams(cardProps.filters || {}, !!cardProps.excludeVertical);
+  const snapshot = !props.wall && (props.revision || 0) === 0 ? readCatalogSnapshot(params) : null;
+  if (snapshot) {
+    /* 冷启动命中上次首页快照（SWR）：同步铺出卡片与本地缓存封面，后台静默刷新最新列表。 */
+    queryClient.setQueryData<InfiniteData<GridPage, number>>(query.queryKey, { pages: [snapshot], pageParams: [0] });
+    void queryClient.fetchInfiniteQuery({
+      queryKey: query.queryKey,
+      queryFn: ({ pageParam }) => query.queryFn({ pageParam: pageParam as number, signal }),
+      initialPageParam: 0,
+      getNextPageParam: query.getNextPageParam,
+    }).catch(() => {});
+    return;
+  }
   await queryClient.fetchInfiniteQuery({
     queryKey: query.queryKey,
     queryFn: ({ pageParam }) => query.queryFn({ pageParam: pageParam as number, signal }),

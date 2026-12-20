@@ -3,7 +3,7 @@
  * 只认「宿主元素 + 进度比例」，不认事件：Video.js 的进度条和沉浸自绘的那条各自把指针换成比例
  * 交进来。时间轴采集铺好了接触印相就按它取格；取不到、且有快照时退回九宫格那九格，没有可用图就收起预览。
  * 这里只读已经铺好的图，`/timeline` 不现抽，`/poster` 只从已有快照裁格、不读视频。 */
-import { api, fmtClock } from '@peach/legacy/core';
+import { fmtClock } from '@peach/legacy/core';
 
 import { timelineFrame, type TimelineSheets } from './timeline';
 
@@ -66,7 +66,7 @@ export function createSeekPreview(host: HTMLElement, item: SeekPreviewItem | nul
   const aspect = (width: number, height: number) => { frame?.style.setProperty('--seek-aspect', String(width / height)) };
   if (item?.width && item.height) aspect(item.width, item.height);
   let sheets: TimelineSheets | null = null, shown = '', indexedImage = false, cell = -1, primed = false, disposed = false;
-  let active = false, pointer = 0, span = 0;
+  let active = false, pointer = 0;
   const paint = () => {
     preview.hidden = disposed || !active || !frame || frame.hidden || !image?.complete || !image.naturalWidth;
     if (preview.hidden) return;
@@ -89,14 +89,7 @@ export function createSeekPreview(host: HTMLElement, item: SeekPreviewItem | nul
       }
     }
   };
-  if (frame) {
-    (api(`/api/timeline?id=${id}`) as Promise<TimelineSheets | null>).then((meta) => {
-      if (disposed || !meta || !(meta.frames > 0) || !(meta.interval > 0 || meta.cues?.length)) return;
-      sheets = meta; preload();
-      // 指针先停在进度条上、索引后到：按停着的位置换成拼图那一格，不等下一次移动。
-      if (active) show(pointer, span);
-    }).catch(() => {});
-  }
+  /* 时间轴预览已停用：起播时不再请求 `/api/timeline`，有九宫格快照时直接按需显示。 */
   const showSheetFrame = (seconds: number, sheet: TimelineSheets) => {
     const tile = sheetTile(seconds, sheet);
     if (!tile || !frame || !image) return false;
@@ -135,7 +128,7 @@ export function createSeekPreview(host: HTMLElement, item: SeekPreviewItem | nul
   const show = (ratio: number, duration: number) => {
     if (!duration || disposed) { active = false; paint(); return }
     const clamped = Math.min(1, Math.max(0, ratio)), seconds = duration * clamped;
-    active = true; pointer = clamped; span = duration;
+    active = true; pointer = clamped;
     label.textContent = fmtClock(seconds);
     if (frame && !(sheets && showSheetFrame(seconds, sheets)) && !(sheets?.fallback && showSheetFrame(seconds, sheets.fallback))) {
       showPoster(clamped);

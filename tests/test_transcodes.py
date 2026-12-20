@@ -799,3 +799,36 @@ class TranscodeServiceTests(unittest.TestCase):
             self.assertTrue(process.killed)
             self.assertEqual(registry.registered, ("s1", process))
             self.assertEqual(registry.unregistered, ("s1", process))
+
+    def test_media_profile_cache_persists_across_restarts_and_invalidates_on_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "movie.mp4"
+            source.write_bytes(b"mp4-v1")
+            state_dir = root / "state"
+            resolver = _Resolver(root / "ffmpeg.exe", root / "ffprobe.exe")
+            streams = [
+                {"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"},
+                {"codec_type": "audio", "codec_name": "aac"},
+            ]
+
+            commands = []
+            first = TranscodeService(resolver, root / "cache", prefer_hardware=False, state_root=state_dir)
+            with patch("peach.transcodes.subprocess.Popen", side_effect=_media_process(commands, streams)):
+                self.assertFalse(first.requires_conversion(source))
+            self.assertEqual(len(commands), 1)
+            self.assertTrue((state_dir / "media-profiles.json").is_file())
+
+            # 模拟重启：新实例直接命中磁盘缓存，不再启动 ffprobe。
+            restarted_commands = []
+            second = TranscodeService(resolver, root / "cache", prefer_hardware=False, state_root=state_dir)
+            with patch("peach.transcodes.subprocess.Popen", side_effect=_media_process(restarted_commands, streams)):
+                self.assertFalse(second.requires_conversion(source))
+            self.assertEqual(len(restarted_commands), 0)
+
+            # 文件内容/大小变化后自动失效并重新探测。
+            source.write_bytes(b"mp4-v2-changed-size")
+            changed_commands = []
+            with patch("peach.transcodes.subprocess.Popen", side_effect=_media_process(changed_commands, streams)):
+                self.assertFalse(second.requires_conversion(source))
+            self.assertEqual(len(changed_commands), 1)

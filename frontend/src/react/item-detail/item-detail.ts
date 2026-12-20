@@ -154,9 +154,13 @@ export const PREFERENCE_URL = '/api/preference';
 /** 条目已不在数据库里：服务端回 `{error}`，不是一次失败的请求。 */
 export class ItemGone extends Error {}
 
+const ITEM_FRESH_MS = 30_000;
+const itemFetchedAt = new Map<number, { at: number; data: DetailItem }>();
+
 export async function fetchItem(id: number, signal?: AbortSignal): Promise<DetailItem> {
   const item = await apiGet<DetailItem>(ITEM_URL(id), signal);
   if (item.error) throw new ItemGone(item.error);
+  itemFetchedAt.set(id, { at: Date.now(), data: item });
   return item;
 }
 
@@ -248,6 +252,26 @@ export function queueNext(queue: DetailQueue | null, id: number, mode: AfterPlay
   return next ?? (mode === 'repeat-all' ? items[0] ?? null : null);
 }
 
+let warmedItem: { id: number; at: number } | null = null;
+const WARM_ITEM_WINDOW_MS = 1500;
+
+/** 按下或点开卡片瞬间提前发起单条详情请求，随后 `prefetchItemDetail` 直接认领同一趟请求，不重复发包。
+ *  30 秒内已经真实取过且未失效的条目已有缓存可供 0ms 直出，按下瞬间不再提前发重复请求。 */
+export function warmItemDetail(id: number | null | undefined): void {
+  if (id == null || !Number.isFinite(id) || id <= 0) return;
+  const state = queryClient.getQueryState(itemKey(id));
+  const lastFetched = itemFetchedAt.get(id);
+  if (!state?.isInvalidated && lastFetched && state?.data === lastFetched.data && Date.now() - lastFetched.at < ITEM_FRESH_MS) {
+    return;
+  }
+  warmedItem = { id, at: Date.now() };
+  void queryClient.prefetchQuery({
+    queryKey: itemKey(id),
+    queryFn: ({ signal }) => fetchItem(id, signal),
+    staleTime: WARM_ITEM_WINDOW_MS,
+  }).catch(() => {});
+}
+
 /** 首屏：先定队列（这一下要不要重取由壳说），再定停在哪一条，最后取那一条。要转走的几种情形
  *  （在线作品转关注详情、队列取不到退回普通详情、播放列表空了回列表页、条目已不在）交给壳，
  *  壳一换舞台，这一次挂载就作废，不会画出来。 */
@@ -278,12 +302,18 @@ export async function prefetchItemDetail(props: ItemDetailProps, signal: AbortSi
     return;
   }
   let item: DetailItem;
-  /* 重开同一条也重取：缓存里那份是上一次打开时的，这期间封面、评分、标签都可能在别处改过，
-     而挂载不重取（`query.ts`）。只有 Mix 的种子不重取，取队列那一步刚把它写进缓存。 */
+  /* 重开同一条：舞台已用缓存 0ms 立即展示，这里后台静默刷新以跟进后台任务或其他标签页的改动；
+     Mix 种子与刚刚在按下/点开瞬间预热过且未超过 1.5 秒的同一条直接复用那趟请求，不重复发包。 */
   const cachedItem = seeded && id === queue?.seedId ? queryClient.getQueryData<DetailItem>(itemKey(id)) : undefined;
+  const justWarmed = warmedItem?.id === id && Date.now() - warmedItem.at < WARM_ITEM_WINDOW_MS;
+  if (justWarmed) warmedItem = null;
   try {
     item = cachedItem
-      || await queryClient.fetchQuery({ queryKey: itemKey(id), queryFn: () => fetchItem(id, signal), staleTime: 0 });
+      || await queryClient.fetchQuery({
+        queryKey: itemKey(id),
+        queryFn: () => fetchItem(id, signal),
+        staleTime: justWarmed ? WARM_ITEM_WINDOW_MS : 0,
+      });
   } catch (error) {
     if (signal.aborted) throw error;
     if (error instanceof ItemGone) { actions.redirect({ kind: 'gone' }); return }

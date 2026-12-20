@@ -25,7 +25,7 @@ export function CatalogStudioTile({ name, entityName, busy, pressed, title, logo
   return <button type="button" data-tier-studio="" data-entity-kind={entityName ? 'studio' : undefined}
     data-entity-name={entityName} aria-pressed={pressed} title={title} onClick={onClick}>
     <span data-tier-mark="" aria-hidden>{logo && !broken ? <img src={logo} alt="" width={28} height={28}
-      loading="lazy" decoding="async" onError={() => setBroken(true)}
+      loading="lazy" decoding="async" fetchPriority="low" onError={() => setBroken(true)}
       onLoad={event => { if (event.currentTarget.naturalWidth < 32) setBroken(true) }} /> : fallback}</span>
     <AsyncText text={name} busy={!!busy} />
     {children}

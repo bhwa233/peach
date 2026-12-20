@@ -23,6 +23,7 @@ export { detailPlayer, resizeSoon, setDetailPlayer } from './registry';
 export { fmtSpeed, streamSpeedBits } from './stats';
 export {
   cancelDetailStream, cancelStreamSession, directStreamSource, newStreamSession, playableStreamSource,
+  prefetchDetailStreamSource,
 } from './stream';
 export type { TelemetryOptions } from './telemetry';
 export { wireFollowTelemetry, wireTelemetry } from './telemetry';

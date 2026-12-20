@@ -13,6 +13,8 @@ export interface StageItemRequest extends Omit<ItemDetailProps, 'actions'> {
   actions: Omit<ItemDetailActions, 'mountPlayer'>;
   /** 深链带 `?t=` 进来：第一次挂上这一条时从这一刻接着放。 */
   resume?: PlayerResume | null;
+  /** 从卡片点进来时，卡片上已经解码显示的封面地址，直接复用给播放器首帧海报，避免重下原图。 */
+  cardPoster?: string | undefined;
 }
 
 export interface StageFollowRequest extends Omit<FollowDetailProps, 'actions'> {

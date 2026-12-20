@@ -151,7 +151,8 @@ export function entityFaceImg({
   const note = standIn && src === avatarSrc ? ` title="${STAND_IN_TITLE}" aria-label="${STAND_IN_TITLE}"` : '';
   const fallbackNote = standIn && fallbacks.includes(avatarSrc)
     ? ` data-fallback-note-src="${esc(avatarSrc)}" data-fallback-note="${STAND_IN_TITLE}"` : '';
-  return `<img src="${src}" width="128" height="128" alt="${alt}"${note}${fallbackNote}${lazy ? ' loading="lazy"' : ''} decoding="async"${framed ? framedStyle : ''} `
+  const priority = lazy && thumb ? ' fetchpriority="low"' : '';
+  return `<img src="${src}" width="128" height="128" alt="${alt}"${note}${fallbackNote}${lazy ? ' loading="lazy"' : ''} decoding="async"${priority}${framed ? framedStyle : ''} `
     + `${faceBox}${imageFallbackAttrs({
       dropStyle: (dropStyle || !!faceBox || !!framedStyle) && framed,
       fallbacks,
@@ -175,7 +176,7 @@ export function avatarInner(name: string, ref: FaceRef | null | undefined, repId
   const hint = focus === undefined ? (ref && ref.avatar_focus) || null : focus;
   const localPortrait = (ref?.has_avatar && ref.rep) || repId;
   const sourceFace = !ref?.has_image && !localPortrait && !logoName && ref?.source_avatar_url
-    ? `<img src="${esc(ref.source_avatar_url)}" width="128" height="128" alt="" loading="lazy" decoding="async" ${
+    ? `<img src="${esc(ref.source_avatar_url)}" width="128" height="128" alt="" loading="lazy" decoding="async" fetchpriority="low" ${
       imageFallbackAttrs({ fallbacks: ref.source_avatar_fallbacks || [] })}>` : '';
   return `<span class="ini">${esc(firstGrapheme(entityDisplayName(kind, name, ref?.id)))}</span>`
     + (sourceFace || entityFaceImg({
@@ -248,7 +249,7 @@ export interface CoverItem {
    要推多远，只有同时拿到图片和容器的比例才知道。人物在画面里的位置差别很大，写死的锚点会
    把一部分作品裁掉下巴或整个切出画外；取不到人脸就退回固定取景。 */
 export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = false,
-  options: { fill?: boolean; fallbacks?: string[] } = {}): string {
+  options: { fill?: boolean; fallbacks?: string[]; fetchPriority?: 'high' | 'low' } = {}): string {
   /* 装了 DMM 竖版正封的，大图位直接用它，小图位仍看整张横图；两张地址都挂在元素上，
      大图／小图原地切换时换图不换元素（`relayoutJavImages`）。 */
   const front = !options.fill && item.cover_frame?.front && item.poster_box?.method !== 'manual' ? cardFrontUrl(item) : '';
@@ -269,8 +270,9 @@ export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = fal
   const box = pb ? ` data-posterbox="${[pb.x0, (pb.px || [])[0], (pb.px || [])[1], pb.y0, pb.x1, pb.y1].map(Number).join(' ')}"` : '';
   const manual = pb?.method === 'manual' ? ' data-poster-manual' : '';
   // 小图看整张（含剧照拼贴），大图只取右侧正封。
+  const priority = options.fetchPriority ? ` fetchpriority="${options.fetchPriority}"` : '';
   return `<img class="poster cover ${layout === 'small' ? 'whole' : 'front'}" src="${src}"
-    width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" data-cover-code="${esc(item.code || '')}"${wide ? ' data-wide-sleeve="1"' : ''}${still ? ' data-cover-layout="still"' : ''}${face}${box}${manual}${pair}${options.fill ? ' data-cover-fill' : ''} ${imageFallbackAttrs({ fallbacks: options.fallbacks || [] })}>`;
+    width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority} data-cover-code="${esc(item.code || '')}"${wide ? ' data-wide-sleeve="1"' : ''}${still ? ' data-cover-layout="still"' : ''}${face}${box}${manual}${pair}${options.fill ? ' data-cover-fill' : ''} ${imageFallbackAttrs({ fallbacks: options.fallbacks || [] })}>`;
 }
 
 /** 封面格的两种图：官方封套（取景链接管）或预览图。空串是这一条没有可用的图。 */
@@ -285,16 +287,18 @@ const NO_ARTWORK: Artwork = { kind: '', html: '' };
 
 /** 番号作品的封面：按「JAV 默认封面」取官方封套或预览图，两种来源都挂在元素上，
  *  设置一换 `syncJavImages` 原地换图。取景数据跟着元素走，从预览图切回封面时还找得到框。 */
-export function javArtwork(item: CoverItem, layout: 'big' | 'small', eager: boolean, javImage: unknown): Artwork {
+export function javArtwork(item: CoverItem, layout: 'big' | 'small', eager: boolean, javImage: unknown,
+  fetchPriority?: 'high' | 'low'): Artwork {
   const kind = javImageKind(item, javImage);
   if (!kind) return NO_ARTWORK;
   const cover = item.has_cover && item.code ? cardCoverUrl(item) : '';
   const thumb = item.has_thumb || item.has_local_poster ? `/poster?id=${item.id}&c=4` : '';
-  const coverMarkup = coverImage(item, layout, eager);
+  const coverMarkup = coverImage(item, layout, eager, fetchPriority ? { fetchPriority } : {});
   const frame = (coverMarkup.match(/ data-(?:c[xy]|posterbox)="[^"]*"/g) || []).join('');
+  const priority = fetchPriority ? ` fetchpriority="${fetchPriority}"` : '';
   const image = kind === 'cover'
     ? coverMarkup
-    : `<img class="poster" src="${thumb}" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${frame}>`;
+    : `<img class="poster" src="${thumb}" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority}${frame}>`;
   return {
     kind: kind === 'cover' ? 'cover' : 'thumb',
     html: image.replace('<img ', `<img data-jav-image="${item.id}" data-jav-cover="${esc(cover)}" data-jav-thumb="${esc(thumb)}" data-jav-image-layout="${layout}" `),
@@ -304,31 +308,34 @@ export function javArtwork(item: CoverItem, layout: 'big' | 'small', eager: bool
 /** 一张作品卡的封面。番号作品走上面那条；关注来源的条目用来源自己的缩略图；其余取本地
  *  预览格。`size` 是这一屏的大图／小图，只施加给番号作品。 */
 export function cardArtwork(item: CoverItem & { follow_thumb_url?: string | null }, size: 'big' | 'small',
-  eager: boolean, javImage: unknown): Artwork {
-  if (item.is_jav) return javArtwork(item, size, eager, javImage);
+  eager: boolean, javImage: unknown, fetchPriority?: 'high' | 'low'): Artwork {
+  if (item.is_jav) return javArtwork(item, size, eager, javImage, fetchPriority);
   if (item.follow_thumb_url) {
+    const priority = fetchPriority ? ` fetchpriority="${fetchPriority}"` : '';
     return {
       kind: 'thumb',
-      html: `<img class="poster" src="${esc(item.follow_thumb_url)}" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer">`,
+      html: `<img class="poster" src="${esc(item.follow_thumb_url)}" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority} referrerpolicy="no-referrer">`,
     };
   }
-  return mixFace(item, size, eager, javImage);
+  return mixFace(item, size, eager, javImage, fetchPriority);
 }
 
 /** Mix 的一张画面，播放队列每一行的小图也是它：番号作品走封套链，其余取本地预览格，同一条
  *  在两处长得一样。`size` 只施加给番号作品。 */
-export function mixFace(item: CoverItem, size: 'big' | 'small', eager: boolean, javImage: unknown): Artwork {
-  if (item.is_jav) return javArtwork(item, size, eager, javImage);
-  if (item.has_cover && item.cover_key) return { kind: 'cover', html: coverImage(item, size, eager) };
-  return frameArtwork(item, eager);
+export function mixFace(item: CoverItem, size: 'big' | 'small', eager: boolean, javImage: unknown,
+  fetchPriority?: 'high' | 'low'): Artwork {
+  if (item.is_jav) return javArtwork(item, size, eager, javImage, fetchPriority);
+  if (item.has_cover && item.cover_key) return { kind: 'cover', html: coverImage(item, size, eager, fetchPriority ? { fetchPriority } : {}) };
+  return frameArtwork(item, eager, fetchPriority);
 }
 
 /** 视频自己的画面：本地预览格切出的帧图。没有帧图就是空，卡片写「无预览」。
  *  竖屏格（竖屏带与筛竖屏的网格）只展示竖屏比例的视频，番号作品在那里也只用它，不借番号官方
  *  封面：封面是整部作品的宣传图，多是横图，和这一卷竖屏视频不是同一个画面。 */
-export function frameArtwork(item: CoverItem, eager: boolean): Artwork {
+export function frameArtwork(item: CoverItem, eager: boolean, fetchPriority?: 'high' | 'low'): Artwork {
   if (!item.has_thumb && !item.has_local_poster) return NO_ARTWORK;
-  return { kind: 'thumb', html: `<img class="poster" src="/poster?id=${item.id}&c=4" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` };
+  const priority = fetchPriority ? ` fetchpriority="${fetchPriority}"` : '';
+  return { kind: 'thumb', html: `<img class="poster" src="/poster?id=${item.id}&c=4" width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority}>` };
 }
 
 /** 播放队列一行的小图：Mix 画面按小图取，没有可用的图就写「无预览」占住那一格。 */

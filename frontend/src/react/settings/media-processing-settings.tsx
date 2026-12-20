@@ -17,7 +17,6 @@ import { LIBRARY_PROCESSING_KEY } from '../library-processing/library-processing
 import { TaskProgress } from '../components/task-progress';
 import { ErrorText, Rows, Section, Stack } from './section';
 import { useAction } from './use-action';
-import { VideoThumbnailControls } from './service-preferences';
 import { t } from '../../i18n';
 
 export function MediaProcessingSettings({ receipt }: { receipt(message: string): void }) {
@@ -39,7 +38,6 @@ export function MediaProcessingSettings({ receipt }: { receipt(message: string):
               })} />
         </SettingsRow>
       </Rows>
-      <VideoThumbnailControls disabled={!policy.data || policy.data.metadata_only || !!action.busy} />
       <Rows>
         <SettingsRow label={t('settings:videoPreviews.decoder')} description={t('settings:videoPreviews.decoderHelp')}>
           <div id="previewAccelerationSetting">

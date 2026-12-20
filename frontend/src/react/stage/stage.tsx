@@ -21,19 +21,22 @@ import { fitSkeleton, revealTexts } from '@peach/legacy/ui';
 
 import { detailSkeletonBody } from '../../board-skeleton';
 import { revealCardCover, takeCardCover } from '../jav-detail/card-cover-entry';
-import { applyTheaterMode, closePlayerMenu, type PlayerResume } from '../../player';
+import { applyTheaterMode, closePlayerMenu, ensureVideojs, type PlayerResume } from '../../player';
 import { adoptToasts, overlayHost, topOverlay } from '../components/overlay-host';
 import { followItemKey, prefetchFollowDetail, type FollowDetailActions, type FollowDetailProps } from '../follow-detail/follow-detail';
-import { FollowDetailPage } from '../follow-detail/follow-detail-page';
 import { chooseItem, itemKey, prefetchItemDetail, queueKey, type DetailQueue, type ItemDetailActions, type ItemDetailProps } from '../item-detail/item-detail';
 import { ItemDetailPage } from '../item-detail/item-detail-page';
 import { javDetailKey, prefetchJavDetail, type JavDetailProps } from '../jav-detail/jav-detail';
 import { queryClient } from '../query';
-import { JavDetailPage } from '../jav-detail/jav-detail-page';
+import { routeChunk } from '../router/route-chunk';
 import { Miniplayer } from './miniplayer';
 import * as player from './stage-player';
 import type { StageApi, StageHost, StagePatch, StageRequest, StageReturnPosition } from './stage-api';
 import { t } from '../../i18n';
+
+/* 库外 JAV 详情（含下载/磁力）与关注详情各自按需装载：点普通本地作品时不拖进无关模块。 */
+const javDetailPageChunk = routeChunk(() => import('../jav-detail/jav-detail-page'), { priority: 'none' });
+const followDetailPageChunk = routeChunk(() => import('../follow-detail/follow-detail-page'), { priority: 'none' });
 
 type Phase = 'skeleton' | 'reveal' | 'content';
 
@@ -141,8 +144,15 @@ function StageDialog({ view: current }: { view: View }) {
      自己按条目给 `Detail` 换键，队列取数留在外层不重来。 */
   const body = content.kind === 'item'
     ? <ItemDetailPage {...content.props} />
-    : content.kind === 'jav' ? <JavDetailPage key={content.props.code} {...content.props} cardCover={current.cover} />
-    : <FollowDetailPage key={content.props.id} {...content.props} />;
+    : content.kind === 'jav'
+      ? (() => {
+        const { JavDetailPage } = javDetailPageChunk.get();
+        return <JavDetailPage key={content.props.code} {...content.props} cardCover={current.cover} />;
+      })()
+      : (() => {
+        const { FollowDetailPage } = followDetailPageChunk.get();
+        return <FollowDetailPage key={content.props.id} {...content.props} />;
+      })();
   return (
     <dialog ref={ref} id="stage" data-stage="" data-stage-kind={content.kind} data-cover-entry={current.cover ? '' : undefined} aria-label={t('catalog:stagePlayer.detailsLabel')}
       onKeyDown={(event) => {
@@ -199,7 +209,7 @@ function contentFor(request: StageRequest): Content {
   /* 原地换条沿用浮窗开着时的代次（dialog 不重建），所以按这一次打开的 request 认：换条与重开都换一份新的。 */
   const live = () => view?.request === request;
   if (request.kind === 'item') {
-    const { kind: _kind, resume: _resume, actions: base, ...props } = request;
+    const { kind: _kind, resume: _resume, cardPoster, actions: base, ...props } = request;
     const actions: ItemDetailActions = {
       ...base,
       close: requestClose,
@@ -212,6 +222,7 @@ function contentFor(request: StageRequest): Content {
       },
       mountPlayer: (frame, item, _media, options) => player.attachStagePlayer(frame, {
         kind: 'item', item, autoplay: options?.autoplay, resume: takeResume(item.id), id: 'vid',
+        poster: cardPoster,
       }),
     };
     return { kind: 'item', props: { ...props, actions } };
@@ -275,10 +286,14 @@ async function open(request: StageRequest, returnPosition?: StageReturnPosition 
   else player.prepareStageFor(request.kind, request.id ?? Number.NaN);
   const content = contentFor(request);
   view = { generation: mine, request, content, phase: 'skeleton' };
-  // 查询错误留在缓存，由详情呈现原因与重试。旧图快照可能晚于请求返回。
-  const waiting = (content.kind === 'item' ? prefetchItemDetail(content.props, abort.signal)
-    : content.kind === 'jav' ? prefetchJavDetail(content.props, abort.signal)
-    : prefetchFollowDetail(content.props, abort.signal)).catch(() => {});
+  // 与详情取数并行：提前拉起播放器核心 bundle，并按详情种类装入对应的子页面 chunk。
+  if (content.kind !== 'jav') void ensureVideojs().catch(() => {});
+  const waiting = (content.kind === 'item'
+    ? prefetchItemDetail(content.props, abort.signal)
+    : content.kind === 'jav'
+      ? Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal)])
+      : Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal)])
+  ).catch(() => {});
   if (mine !== generation || view?.request !== request) { await waiting; return }
   const cached = cachedContent(content);
   const card = request.kind === 'jav' ? takeCardCover(request.code) : undefined;
@@ -315,8 +330,8 @@ async function open(request: StageRequest, returnPosition?: StageReturnPosition 
 
 /** 可立即完整呈现的详情沿用查询缓存，刷新只更新内容。 */
 function cachedContent(content: Content): boolean {
-  if (content.kind === 'jav') return !!queryClient.getQueryData(javDetailKey(content.props.code));
-  if (content.kind === 'follow') return !!queryClient.getQueryData(followItemKey(content.props.id));
+  if (content.kind === 'jav') return !!javDetailPageChunk.loaded() && !!queryClient.getQueryData(javDetailKey(content.props.code));
+  if (content.kind === 'follow') return !!followDetailPageChunk.loaded() && !!queryClient.getQueryData(followItemKey(content.props.id));
   const { queue: ref, id } = content.props;
   const queue = ref ? queryClient.getQueryData<DetailQueue>(queueKey(ref)) : null;
   if (ref && !queue) return false;
@@ -325,8 +340,8 @@ function cachedContent(content: Content): boolean {
 }
 
 /* 详情开着时换到同一种的另一条（队列换卷、合集换版本、相关作品、后退前进）：浮窗、遮罩与进场都不
-   重演，也不回骨架。先把新的一条取齐，取的这段时间上一条照旧在放；取到再换内容，媒体框按条目卸下，
-   上一条的播放器随之拆掉（不进小窗）。 */
+   重演，也不回骨架。命中缓存时立即切过去，后台静默刷新；未命中时先把新的一条取齐，取的这段时间
+   上一条照旧在放，取到再换内容。 */
 async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<void> {
   const mine = ++generation;
   controller?.abort();
@@ -334,36 +349,41 @@ async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<v
   controller = abort;
   dismissArmed = false;
   const content = contentFor(request);
-  if (view && content.kind === 'jav' && !cachedContent(content)) {
+  const cached = cachedContent(content);
+  const applySwap = () => {
+    if (request.kind === 'jav') player.closeMiniplayer();
+    else player.prepareStageFor(request.kind, request.id ?? Number.NaN);
+    releaseHoverPreviews(dialog);
+    closePlayerMenu();
+    view = { ...view!, request, content, phase: 'content', cover: undefined };
+    paint();
+    /* 首次揭示还没走完就换了条：淡出那一层已经卸下，等不到它的 transitionend，模糊要当场摘掉。 */
+    dialog.removeAttribute('data-stage-reveal');
+    dialog.removeAttribute('data-stage-revealing');
+    dialog.querySelector<HTMLElement>(':scope > [data-stage-scroll]')?.scrollTo({ top: 0 });
+    revealTexts(dialog, ':scope>:not([data-stage-fade]) [data-reveal-line]');
+    /* 点下去的那一行随详情重建卸掉了，焦点落回 body：交给队列里新的当前行，没有队列交给关闭键。 */
+    const active = document.activeElement;
+    if (active === dialog || !dialog.contains(active)) {
+      (dialog.querySelector<HTMLElement>('[data-mix-item][aria-current="true"]')
+        || dialog.querySelector<HTMLElement>('#closeStage'))?.focus({ preventScroll: true });
+    }
+  };
+  if (cached) applySwap();
+  else if (view && content.kind === 'jav') {
     view = { ...view, request, content, phase: 'skeleton', cover: undefined };
     paint();
     fitSkeleton(dialog);
   }
   try {
     if (content.kind === 'item') await prefetchItemDetail(content.props, abort.signal);
-    else if (content.kind === 'jav') await prefetchJavDetail(content.props, abort.signal);
-    else await prefetchFollowDetail(content.props, abort.signal);
+    else if (content.kind === 'jav') await Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal)]);
+    else await Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal)]);
   } catch {
     if (abort.signal.aborted) return;
   }
   if (mine !== generation || !view || swappable(request.kind) !== dialog) return;
-  if (request.kind === 'jav') player.closeMiniplayer();
-  else player.prepareStageFor(request.kind, request.id ?? Number.NaN);
-  releaseHoverPreviews(dialog);
-  closePlayerMenu();
-  view = { ...view, request, content, phase: 'content', cover: undefined };
-  paint();
-  /* 首次揭示还没走完就换了条：淡出那一层已经卸下，等不到它的 transitionend，模糊要当场摘掉。 */
-  dialog.removeAttribute('data-stage-reveal');
-  dialog.removeAttribute('data-stage-revealing');
-  dialog.querySelector<HTMLElement>(':scope > [data-stage-scroll]')?.scrollTo({ top: 0 });
-  revealTexts(dialog, ':scope>:not([data-stage-fade]) [data-reveal-line]');
-  /* 点下去的那一行随详情重建卸掉了，焦点落回 body：交给队列里新的当前行，没有队列交给关闭键。 */
-  const active = document.activeElement;
-  if (active === dialog || !dialog.contains(active)) {
-    (dialog.querySelector<HTMLElement>('[data-mix-item][aria-current="true"]')
-      || dialog.querySelector<HTMLElement>('#closeStage'))?.focus({ preventScroll: true });
-  }
+  if (!cached) applySwap();
 }
 
 /* 详情浮窗的退场跟设置弹层同一条：`data-closing` 让 `board-dialog-out` 和遮罩淡出演完，再拆。等待有

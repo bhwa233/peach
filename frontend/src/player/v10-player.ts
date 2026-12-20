@@ -8,6 +8,7 @@ import { mountVolumeMemory } from './volume-memory';
 import { mountPlaybackLoudness } from './playback-loudness';
 import { mountAutoFullscreen } from './auto-fullscreen';
 import { wirePlayerInteractions } from './touch-controls';
+import { ensureDashVideo } from './videojs';
 
 interface HlsEngine {
   bandwidthEstimate: number;
@@ -173,15 +174,24 @@ export const createV10Player: VideojsFactory = (video, options) => {
       setLoudnessSource(next.src);
       sourceGeneration++; playGeneration++; selectionQueued = false; enabledLevels = []; levels.length = 0;
       const tag = next.type.toLowerCase().includes('dash') ? 'dash-video' : 'hlsjs-video';
-      if (media.localName !== tag) {
-        const previous = media;
-        media = document.createElement(tag) as MediaElement;
-        previous.replaceWith(media); media.append(video); previous.adapter.destroy();
-        media.addEventListener('error', () => showError(media.error || video.error), { signal });
-        enabledLevels = []; levels.length = 0;
+      const generation = sourceGeneration;
+      const applySource = () => {
+        if (disposed || generation !== sourceGeneration) return;
+        if (media.localName !== tag) {
+          const previous = media;
+          media = document.createElement(tag) as MediaElement;
+          previous.replaceWith(media); media.append(video); previous.adapter.destroy();
+          media.addEventListener('error', () => showError(media.error || video.error), { signal });
+          enabledLevels = []; levels.length = 0;
+        }
+        media.source = { src: new URL(next.src, location.href).href, type: next.type };
+        attachEngine();
+      };
+      if (tag === 'dash-video' && typeof customElements !== 'undefined' && !customElements.get('dash-video')) {
+        void ensureDashVideo().then(applySource, (error: unknown) => showError(error));
+        return;
       }
-      media.source = { src: new URL(next.src, location.href).href, type: next.type };
-      attachEngine();
+      applySource();
     },
     currentSrc: () => source.src, currentSource: () => source,
     qualityLevels: () => levels,

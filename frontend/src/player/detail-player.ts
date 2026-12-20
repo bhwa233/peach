@@ -385,6 +385,8 @@ export interface MountPlayerOptions {
   /** 不给就按设置（`detailAutoplay`）。 */
   autoplay?: boolean | undefined;
   resume?: PlayerResume | null;
+  /** 复用卡片已加载封面作为开场海报，避免重复拉取原图。 */
+  poster?: string | undefined;
   /** 挂载之前在媒体框里插氛围光画布与统计角标。默认插；小窗里换片不要这些。 */
   chrome?: boolean;
   /** 挂上之后把实例交出去：小窗与展开要认得这一个。挂不上（Video.js 拉不到、退回原生 video）
@@ -421,8 +423,11 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
       mediaPromise: (api(`/follow-qualities?id=${encodeURIComponent(item.id)}`) as Promise<MediaFacts | null>).catch(() => null),
     };
   } else {
-    const poster = detailPosterUrl(item, host.settings().javImage);
-    if (poster) video.poster = poster;
+    const poster = options.poster || detailPosterUrl(item, host.settings().javImage);
+    if (poster) {
+      video.poster = poster;
+      detail = { ...detail, poster };
+    }
   }
   let player: VjsPlayer | null = null, released = false, detachChrome = () => {}, trackedVideo = video;
   const resumeRequest = new AbortController();

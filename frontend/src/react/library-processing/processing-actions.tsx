@@ -83,10 +83,11 @@ export function ProcessingActions({ busy, occupied = false, scan = false, metada
   const selectedDirectory = useRef<string>(undefined);
   const selectDirectory = useCallback((path?: string) => { selectedDirectory.current = path }, []);
   const [open, setOpen] = useState(false);
-  const primary: ProcessingOption = { label: scan ? t('manage:syncMenu.syncNewFiles') : t('manage:syncMenu.syncTheseVideos'), description: '',
-    command: scan ? {incremental:true} : { stage: 'collect' as const } };
+  /* 主按钮默认走「仅快扫新文件入库」（几秒完成、首页立即可见），耗时的预览抽帧与联网刮削拆到菜单里按需触发。 */
+  const primary: ProcessingOption = { label: scan ? t('manage:syncMenu.findNewOnly') : t('manage:syncMenu.syncTheseVideos'), description: '',
+    command: scan ? { stage: 'scan', incremental: true } : { stage: 'collect' as const } };
   const dailyOptions: ProcessingOption[] = [
-    {label:t('manage:syncMenu.findNewOnly'), description:t('manage:syncMenu.findNewOnlyHint'), command:{stage:'scan',incremental:true}},
+    {label:t('manage:syncMenu.syncNewFiles'), description:metadataOnly ? t('manage:syncMenu.workSyncNewNoPreviews') : t('manage:syncMenu.workSyncNew'), command:{incremental:true}},
     {label:t('manage:syncMenu.scanDirectory'), description:t('manage:syncMenu.scanDirectoryHint'), command:{stage:'scan',directory:''}},
     {label:t('manage:syncMenu.fillPending'), description:libraryId ? t('manage:syncMenu.fillPendingHintLibrary')
       : pendingCount ? t('manage:syncMenu.fillPendingHintCount', { count: pendingCount }) : t('manage:syncMenu.noPending'),

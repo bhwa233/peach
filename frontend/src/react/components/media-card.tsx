@@ -18,7 +18,7 @@
  *
  * 点击的分流：多选与修饰键优先，然后是打开、实体链接、未归属、
  * 标签，其余落到整张卡上就是打开。 */
-import { memo, useCallback, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { memo, useCallback, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { hasSelectionModifier } from '../../selection';
 import { cardRatio as layoutRatio } from '@peach/appearance';
 import {
@@ -120,6 +120,8 @@ export interface MediaCardProps {
   /** 这张卡代表整组分卷或版本（「合并分卷与版本」开着）。关着时一卷一张卡，卡面只写这一个文件的
    *  名字、时长与大小，不标整组卷数；打开时照旧按条目上的分组进分卷或版本队列。默认开。 */
   grouped?: boolean;
+  /** 首屏封面提权：`high` 为第一排立刻高优加载，`eager` 为第二排立刻加载，其余保持懒加载。 */
+  artPriority?: 'high' | 'eager' | undefined;
 }
 
 /** 署名：头像和名字落到同一个身份上（`cardIdentity`）。共演只写第一位再给总人数。 */
@@ -194,7 +196,7 @@ function seekPreview(card: HTMLElement | null, delta: number) {
   video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
 }
 
-function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true }: MediaCardProps) {
+function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
@@ -222,8 +224,11 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   const jav = layout.active && !!item.is_jav;
   const ratio = cardRatio(item, variant, layout);
   const size = jav ? layout.size : 'small';
-  const drawn = cardArtwork(item, size, false, layout.javImage);
-  const identity = size === 'small' ? drawn.html : cardArtwork(item, 'small', false, layout.javImage).html;
+  const eager = artPriority === 'high' || artPriority === 'eager';
+  const fetchPriority = artPriority === 'high' ? 'high' : undefined;
+  const drawn = cardArtwork(item, size, eager, layout.javImage, fetchPriority);
+  /* 身份只认稳定那份小图片段：窗口改列数导致 `artPriority` 变化时，不能把已经画好的 `<img>` 拆掉重解。 */
+  const identity = cardArtwork(item, 'small', false, layout.javImage).html;
   /* 取失败记在当时那段片段上：换了图（补到封面、改了「JAV 默认封面」）就不再算失败。重试给地址
      添一个序号，身份跟着变，`ArtSlot` 才会换一个新元素重新取。 */
   const [failure, setFailure] = useState<{ html: string; gap: ArtworkGap | null } | null>(null);
@@ -253,6 +258,16 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   const { avatar, who, cast } = identityParts(item, actions.openEntity);
   const tags = (item.follow_tags || item.tags || []).slice(0, 3);
   const trash = item.disposal === 'trash';
+
+  const pointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || selectMode || hasSelectionModifier(event)) return;
+    const target = event.target as HTMLElement;
+    const el = card.current;
+    if (!el) return;
+    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-media-later], [data-media-seek] button:not([data-open]), [data-jav-actions]')) return;
+    if (target.closest('[data-entity-kind], [data-open-unowned], [data-tag]')) return;
+    actions.prepare?.(item, el);
+  };
 
   const click = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
@@ -334,7 +349,7 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
       data-jav-item={item.is_jav ? '' : undefined}
       data-part-seed={parts ? parts.seed_id : undefined} data-stacked={stacked ? '' : undefined}
       data-pending-delete={trash ? '' : undefined} data-jav-card={trash ? '' : undefined} data-selected={selected ? '' : undefined}
-      {...(selectMode ? undefined : context.touchProps)} onClick={click} onMouseDown={suppressShiftTextSelection}
+      {...(selectMode ? undefined : context.touchProps)} onPointerDown={pointerDown} onClick={click} onMouseDown={suppressShiftTextSelection}
       onContextMenu={event => context.onContextMenu(event, contextProps)} onKeyDown={event => context.onKeyDown(event, contextProps)}>
       {context.menu}
       <button type="button" data-media-open="" data-open="" aria-pressed={selectMode ? selected : undefined}
