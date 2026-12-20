@@ -9,12 +9,13 @@ import { cx } from '@/utils/cx';
  * 写操作（评分、移入回收站、播放列表排序与移出）都在岛里发，成功后把服务端回的那几个字段换进
  * `['item', id]`，目录网格缓存里的同一张卡一起换，不重读列表。 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Popover, VisuallyHidden } from 'react-aria-components';
 import { fmtDur, fmtSize, icon, registerEntityLink, requestErrorMessage } from '@peach/legacy/core';
 import { appSettingsStore } from '@peach/appearance';
 import {
-  coverUrl, logoUrl, mixLabel, performerLabel, queueAvatarHtml, queueThumbHtml,
+  cardCoverUrl, coverUrl, logoUrl, mixLabel, performerLabel, queueAvatarHtml, queueThumbHtml,
 } from '@peach/card-art';
 import { confirmModal } from '@peach/legacy/ui';
 
@@ -52,10 +53,7 @@ import { DetailContinuation } from '../components/detail-continuation';
 import { DetailTags } from '../components/detail-tags';
 import { RatingStars } from '../components/rating-stars';
 import { IdentityCell } from '../components/identity-cell';
-import { MediaCarousel } from '../components/media-carousel';
-import { CatalogPicture } from './catalog-picture';
 import { StageClose } from '../components/modal-frame';
-import { fetchJavDetail, javDetailKey } from '../jav-detail/jav-detail';
 import { busyProps } from '../settings/use-action';
 import { LIBRARY_PROCESSING_URL } from '../library-processing/library-processing';
 import { ExternalPlayback } from './external-playback';
@@ -184,41 +182,6 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
   /* 播放器挂在这块框里，`<video>` 由舞台建：Video.js 会把它包进自己的 div，从小窗展开回来时
      整个实例还要搬进来，那一截 DOM 不归 React。 */
   const frameRef = useRef<HTMLDivElement>(null);
-  const [image, setImage] = useState(-2);
-  /* 样张元数据属于非首屏内容：视频态下等首帧落定（或超时兜底）后再拉，避免开窗瞬间与起播抢连接。 */
-  const [samplesReady, setSamplesReady] = useState(false);
-  useEffect(() => {
-    setSamplesReady(false);
-    if (!item.is_jav || !item.code || item.sample_images?.length) return;
-    const node = frameRef.current;
-    const ready = () => setSamplesReady(true);
-    node?.addEventListener('loadeddata', ready, { capture: true, once: true });
-    node?.addEventListener('canplay', ready, { capture: true, once: true });
-    const timer = window.setTimeout(ready, 2000);
-    return () => {
-      clearTimeout(timer);
-      node?.removeEventListener('loadeddata', ready, true);
-      node?.removeEventListener('canplay', ready, true);
-    };
-  }, [item.id, item.is_jav, item.code, item.sample_images?.length]);
-  const refreshSamples = useRef(false);
-  const source = useQuery({ queryKey: javDetailKey(item.code || ''),
-    queryFn: ({ signal }) => {
-      const refresh = refreshSamples.current;
-      refreshSamples.current = false;
-      return fetchJavDetail(item.code!, signal, refresh);
-    }, staleTime: 6 * 3600_000,
-    enabled: !!item.is_jav && !!item.code && !item.sample_images?.length && (image !== -2 || samplesReady) });
-  const samples = item.sample_images?.length ? item.sample_images.map(sample => ({ index: sample.n, source: false }))
-    : Array.from({ length: Math.min(30, Math.max(0, source.data?.preview_count || 0)) }, (_, index) => ({ index: index + 1, source: true }));
-  const media = item.is_jav && item.code ? [...(item.has_cover ? [{ index: -1, label: t('catalog:shared.cover') }] : []),
-    ...samples.map((sample, index) => ({ ...sample, label: t('catalog:detailMedia.sampleNumber', { number: index + 1 }) })),
-    { index: -2, label: t('catalog:detailMedia.fullVideo'), video: true }] : [];
-  const hasPictures = media.length > 1;
-  const selectImage = (index: number) => {
-    if (index !== -2) frameRef.current?.querySelector('video')?.pause();
-    setImage(index);
-  };
   const mounting = useRef(item);
   const ended = useRef(onEnded);
   ended.current = onEnded;
@@ -234,30 +197,12 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
   }, [actions, started]);
   const badge = helpers.badgeHtml(item.location || '', item.cost || '', 'srcbig');
   return (
-    <div ref={frameRef} data-stage-media="" data-item-media={gate || 'video'} data-item-gallery={hasPictures ? '' : undefined}
-      data-item-picture={image !== -2 ? '' : undefined}>
+    <div ref={frameRef} data-stage-media="" data-item-media={gate || 'video'}>
       <StageClose onClose={actions.close} />
       <div data-player-toolbar="">
         <span data-player-stats-slot="" />
-        {hasPictures ? <button type="button" data-jav-preview-toggle="" aria-pressed={image !== -2}
-          onClick={() => selectImage(image === -2 ? media[0]!.index : -2)}><Glyph name={image === -2 ? 'image' : 'play'} />{image === -2 ? t('catalog:detailMedia.viewImages') : t('catalog:detailMedia.playFullVideo')}</button>
-          : null}
         <span data-player-net-slot="" />
       </div>
-      {hasPictures ? <>
-        {image !== -2 ? <CatalogPicture key={item.id} item={item} image={image} source={samples.find(sample => sample.index === image)?.source} /> : null}
-        <MediaCarousel items={media} position={Math.max(0, media.findIndex(entry => entry.index === image))} onSelect={selectImage}
-          below renderThumbnail={entry => <CatalogPicture item={item} image={entry.index === -2 ? media[0]!.index : entry.index}
-            source={samples.find(sample => sample.index === (entry.index === -2 ? media[0]!.index : entry.index))?.source} thumbnail />} />
-      </> : null}
-      {image !== -2 && item.is_jav && item.code && !item.sample_images?.length && (source.isPending || source.error || source.data?.state === 'partial') ?
-        <div data-item-samples-state="">{source.isPending ? <span data-skeleton="samples" role="status" aria-label={t('catalog:detailMedia.loadingSamples')} className="relative block h-12 w-20 skeleton-sheen" />
-          : <Note tone="warning" action={
-            <Button variant="secondary" size="small" {...busyProps(source.isFetching)}
-              aria-label={t('catalog:detailMedia.retrySamples')} onClick={() => { refreshSamples.current = true; void source.refetch() }}>
-              {t('catalog:shared.retryNow')}
-            </Button>
-          }>{source.error ? requestErrorMessage(source.error) : source.data?.message || t('shell:artworkGap.previewNotFound')}</Note>}</div> : null}
       {gate === 'offline' ? <OfflineGate item={item} badge={badge} helpers={helpers} actions={actions} />
         : gate === 'disc' ? (
           <div role="status" data-item-gate="disc">
@@ -508,6 +453,7 @@ function Side({ item, queue, write, helpers, actions }: {
     <div data-stage-side="" data-item-side="">
       <div data-stage-side-content="">
         <ItemHeader item={item} queue={queue} write={write} helpers={helpers} actions={actions} />
+        <SideCover item={item} />
         {online ? null : <span data-title-state="" aria-live="polite">{write.sourceState}</span>}
         <PendingWork work={item.pending_work} />
         <div className="mono" data-stage-meta="" data-reveal-line="">
@@ -538,6 +484,43 @@ function Side({ item, queue, write, helpers, actions }: {
         <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion} when={missingPreviews.length > 0}
           props={{ assetIds: missingPreviews, onComplete: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) } }} />
       </div>
+    </div>
+  );
+}
+
+/** 右侧信息栏里的封面缩略图：复用首页卡片封面缓存，点击在顶层弹窗中放大查看高清原图。 */
+function SideCover({ item }: { item: DetailItem }) {
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const hasCover = Boolean(item.has_cover && (item.cover_key || item.code));
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
+  if (!hasCover) return null;
+  const thumbSrc = cardCoverUrl(item);
+  const fullSrc = coverUrl(item, true);
+  const alt = t('catalog:catalogPicture.coverAlt', { code: item.code || item.title || '' });
+  return (
+    <div className="my-1 flex items-start">
+      <button type="button" onClick={() => setOpen(true)} title={t('catalog:shared.cover')} aria-label={alt}
+        className="group relative overflow-hidden rounded-lg border border-white/10 bg-black/30 transition hover:border-white/30 focus-visible:outline-2 focus-visible:outline-white/60 cursor-zoom-in">
+        <img src={thumbSrc} alt={alt} className="block h-28 w-auto max-w-50 object-cover transition duration-200 group-hover:scale-105" />
+      </button>
+      {open ? createPortal(
+        <dialog ref={dialogRef} aria-label={alt} onClose={() => setOpen(false)}
+          onCancel={event => { event.preventDefault(); setOpen(false) }}
+          onClick={event => { if (event.target === dialogRef.current) setOpen(false) }}
+          className="m-0 h-dvh w-screen max-h-none max-w-none bg-black/85 p-6 backdrop:bg-black/80 cursor-zoom-out">
+          <div className="flex size-full items-center justify-center" onClick={() => setOpen(false)}>
+            <img src={fullSrc} alt={alt} onClick={event => event.stopPropagation()}
+              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl cursor-default" />
+          </div>
+        </dialog>,
+        document.body,
+      ) : null}
     </div>
   );
 }
