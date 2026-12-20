@@ -359,8 +359,9 @@ def _local_playback(request: Request, id: int, player: str):
 @router.get("/api/desktop/media-path")
 def desktop_media_path(request: Request, id: int, args: dict[str, str] = Depends(require_auth)):
     """供本机桌面壳内嵌 MPV 直接读取本地/NAS 文件路径与断点，跳过 HLS/转码协商。"""
-    if not local_client(request):
-        raise HTTPException(403, message_fields('api.media.localOnly'))
+    from fastapi import HTTPException
+    if not _local_playback_client(request):
+        raise HTTPException(403, message_fields('api.media.localPlaybackUnavailable'))
     asset = request.app.state.media_engine.asset(id)
     path = request.app.state.media_engine.filesystem.file_for(asset, thumbnail=False)
     from . import local_playback as launcher

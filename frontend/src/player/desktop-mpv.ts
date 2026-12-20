@@ -203,7 +203,11 @@ export function mountDesktopMpvPlayer(
   fsBtn.setAttribute('aria-label', 'Fullscreen');
   fsBtn.textContent = '⛶';
 
-  controls.append(playBtn, timeEl, seekInput, audioSelect, subSelect, speedSelect, muteBtn, volInput, fsBtn);
+  const mpvBadge = document.createElement('span');
+  mpvBadge.setAttribute('data-mpv-badge', '');
+  mpvBadge.textContent = 'MPV';
+
+  controls.append(playBtn, timeEl, seekInput, audioSelect, subSelect, speedSelect, muteBtn, volInput, mpvBadge, fsBtn);
   root.append(surface, controls);
   frame.append(root);
 

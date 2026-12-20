@@ -16,6 +16,12 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.9] - 2026-12-20
+
+### Fixed / 修复
+
+- **Playback**: Fixed `/api/desktop/media-path` missing local-client helper import so embedded MPV activates in the desktop window, and added an MPV badge to the control bar (#1). / **播放**：修复桌面端 `/api/desktop/media-path` 缺少本地校验导入导致回退网页播放器的问题，并在控制条增加 MPV 标识（#1）。
+
 ## [2026.12.20.8] - 2026-12-20
 
 ### Added / 新增
@@ -1574,6 +1580,7 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
 [Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
+[2026.12.20.9]: https://github.com/bhwa233/peach/compare/v2026.12.20.8...v2026.12.20.9
 [2026.12.20.8]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...v2026.12.20.8
 [2026.12.20.7]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...v2026.12.20.7
 [2026.12.20.6]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...v2026.12.20.6
