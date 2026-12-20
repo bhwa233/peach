@@ -30,7 +30,7 @@
    一格详情，底色差 4% 就会在整幅宽度上留下一条界线，看着像两块面板拼起来；
    分块靠留白和小标题，不靠色差。 */
 [data-stage]{--detail-media-height:76dvh;
-  --stage-inline-inset:max(var(--shell-frame-gap),env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 1440px) / 2));
+  --stage-inline-inset:max(var(--shell-frame-gap),env(safe-area-inset-left),env(safe-area-inset-right));
   --stage-height:calc(100dvh - var(--shell-frame-top) - var(--shell-frame-bottom));
   --stage-content-height:calc(var(--stage-height) - 2px);
   --stage-content-radius:calc(var(--floating-radius) - 1px);

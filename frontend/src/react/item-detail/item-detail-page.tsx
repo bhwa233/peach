@@ -507,7 +507,7 @@ function SideCover({ item }: { item: DetailItem }) {
     <div className="my-1 flex items-start">
       <button type="button" onClick={() => setOpen(true)} title={t('catalog:shared.cover')} aria-label={alt}
         className="group relative overflow-hidden rounded-lg border border-white/10 bg-black/30 transition hover:border-white/30 focus-visible:outline-2 focus-visible:outline-white/60 cursor-zoom-in">
-        <img src={thumbSrc} alt={alt} className="block h-28 w-auto max-w-50 object-cover transition duration-200 group-hover:scale-105" />
+        <img src={thumbSrc} alt={alt} className="block h-36 w-auto max-w-64 object-cover transition duration-200 group-hover:scale-105" />
       </button>
       {open ? createPortal(
         <dialog ref={dialogRef} aria-label={alt} onClose={() => setOpen(false)}
