@@ -39,7 +39,8 @@ def installed() -> dict[str, tuple[str, str]]:
     else:
         for key, name, relatives in [
             ('vlc', 'VLC', ('VideoLAN/VLC/vlc.exe',)),
-            ('mpv', 'mpv', ('mpv/mpv.exe', 'mpv.net/mpv.exe', 'scoop/apps/mpv/current/mpv.exe', 'scoop/shims/mpv.exe')),
+            ('mpv', 'mpv', ('mpv/mpv.exe', 'MPV Player/mpv.exe', 'mpv.net/mpv.exe',
+                            'scoop/apps/mpv/current/mpv.exe', 'scoop/shims/mpv.exe')),
             ('potplayer', 'PotPlayer', ('DAUM/PotPlayer/PotPlayerMini64.exe', 'DAUM/PotPlayer/PotPlayerMini.exe',
                                       'PotPlayer/PotPlayerMini64.exe', 'PotPlayer/PotPlayerMini.exe')),
         ]:
