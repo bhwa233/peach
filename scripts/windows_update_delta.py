@@ -40,7 +40,7 @@ def create(previous: Path, current: Path, output: Path, base: str, version: str)
             prior = _inventory(old)
             target = _inventory(new)
             reuse = {}
-            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as patch:
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as patch:
                 for path, member in target.items():
                     previous_member = prior.get(path)
                     if (path != f"Peach/{MANIFEST}" and previous_member is not None

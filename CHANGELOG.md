@@ -16,6 +16,13 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.4] - 2026-12-20
+
+### Changed / 变更
+
+- **Interface**: Widened the detail modal to 1840px, removed the bottom carousel, and moved the cover to a zoomable sidebar thumbnail (#1). / **界面**：详情弹窗加宽至 1840px，移除底部轮播条并将封面移至右侧信息栏点击放大（#1）。
+- **Updates**: Switched Windows builds to loose bytecode and deterministic WebView output so future delta updates stay small (#1). / **更新**：Windows 独立包改为松散字节码并启用确定性编译，大幅减小后续增量更新体积（#1）。
+
 ## [2026.12.20.3] - 2026-12-20
 
 ### Changed / 变更
@@ -1533,7 +1540,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.3...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.4...HEAD
+[2026.12.20.4]: https://github.com/bhwa233/peach/compare/v2026.12.20.3...v2026.12.20.4
 [2026.12.20.3]: https://github.com/bhwa233/peach/compare/v2026.12.20.2...v2026.12.20.3
 [2026.12.20.2]: https://github.com/bhwa233/peach/compare/v2026.12.20.1...v2026.12.20.2
 [2026.12.20.1]: https://github.com/bhwa233/peach/compare/v0.66.1...v2026.12.20.1

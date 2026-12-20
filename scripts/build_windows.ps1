@@ -93,7 +93,7 @@ $BuildMode = @('--onefile')
 $BuildDestination = $OutputPath
 # 独立包用 onedir：托盘会自启动子服务进程，onefile 下每起一个进程都要把整包重新解到临时目录。
 if ($Standalone) {
-    $BuildMode = @('--onedir', '--add-data', "$(Join-Path $PSScriptRoot 'standalone.txt');.")
+    $BuildMode = @('--onedir', '--noarchive', '--add-data', "$(Join-Path $PSScriptRoot 'standalone.txt');.")
     $BuildDestination = Split-Path -Parent $OutputPath
 }
 $CloudflaredSource = $null
@@ -170,6 +170,7 @@ VSVersionInfo(ffi=FixedFileInfo(filevers=($Numbers), prodvers=($Numbers)),
     StringStruct('FileVersion', '$FileVersion'), StringStruct('ProductVersion', '$FileVersion')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 "@ | Set-Content -LiteralPath $VersionFile -Encoding utf8NoBOM
+$env:PYTHONHASHSEED = '0'
 & $Python -m PyInstaller --noconfirm --clean @BuildMode @ResourceArguments --windowed --name Peach --version-file $VersionFile `
     --distpath $BuildDestination --workpath $WorkPath --specpath $BuildPath `
     --paths (Join-Path $ProjectRoot 'src') --python-option 'X utf8' `
