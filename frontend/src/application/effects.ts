@@ -22,7 +22,8 @@ export class ApplicationEffects {
     return (...args) => this.isActive ? callback(...args) : undefined;
   }
 
-  handler(target: object, key: string, listener: EventListener): void {
+  handler(target: object | null | undefined, key: string, listener: EventListener): void {
+    if (!target) return;
     const object = target as unknown as Record<string, unknown>;
     const previous = object[key];
     const current: EventListener = event => { if (this.isActive) listener.call(target, event); };

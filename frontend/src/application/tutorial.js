@@ -10,8 +10,8 @@ export function installTutorial8() {
   const clean = new URL(location.href);
   const fromSetup = clean.searchParams.get('onboarding') === '1';
   writeShell({ cameFromSetup: fromSetup });
-  applicationEffects.handler(document.getElementById('tutorialBtn'), 'onclick', () => openGuide());
-  openGuide({ invitation: true });
+  const btn = document.getElementById('tutorialBtn');
+  if (btn) applicationEffects.handler(btn, 'onclick', () => openGuide());
   if (fromSetup) clean.searchParams.delete('onboarding');
   const flag = clean.searchParams.get('agentation');
   try { localStorage.removeItem('peach.agentation') } catch { /* 禁用本地存储时保留页面功能。 */ }

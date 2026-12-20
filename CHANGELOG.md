@@ -16,6 +16,16 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.6] - 2026-12-20
+
+### Fixed / 修复
+
+- **Interface**: Fixed a startup blank screen caused by attaching an event handler to the removed tutorial button (#1). / **界面**：修复移除新手教程按钮后启动阶段空引用导致首页白屏的问题（#1）。
+
+### Removed / 移除
+
+- **Updates**: Removed the Windows lite installer from release artifacts in favor of the standalone installer and delta updates (#1). / **更新**：移除 Windows 轻量安装包构建，只保留完整安装包与极小增量更新包（#1）。
+
 ## [2026.12.20.5] - 2026-12-20
 
 ### Added / 新增
@@ -1546,7 +1556,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...HEAD
+[2026.12.20.6]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...v2026.12.20.6
 [2026.12.20.5]: https://github.com/bhwa233/peach/compare/v2026.12.20.4...v2026.12.20.5
 [2026.12.20.4]: https://github.com/bhwa233/peach/compare/v2026.12.20.3...v2026.12.20.4
 [2026.12.20.3]: https://github.com/bhwa233/peach/compare/v2026.12.20.2...v2026.12.20.3
