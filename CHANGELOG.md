@@ -16,6 +16,13 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.2] - 2026-12-20
+
+### Fixed / 修复
+
+- **Interface**: Fixed missing home filters caused by dual loading of the main ES module entry when lazy chunks load (#1). / **界面**：修复懒加载模块重复执行主入口导致首页筛选栏消失与 React 报错的问题（#1）。
+- **Interface**: Fixed performer and studio detail pages getting stuck on loading due to a missing state import (#1). / **界面**：修复艺人及厂牌详情页缺少状态导入导致一直卡在加载中的问题（#1）。
+
 ## [2026.12.20.1] - 2026-12-20
 
 ### Changed / 变更
@@ -1515,7 +1522,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.2...HEAD
+[2026.12.20.2]: https://github.com/bhwa233/peach/compare/v2026.12.20.1...v2026.12.20.2
 [2026.12.20.1]: https://github.com/bhwa233/peach/compare/v0.66.1...v2026.12.20.1
 [0.66.1]: https://github.com/bhwa233/peach/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/bhwa233/peach/compare/v0.65.0...v0.66.0

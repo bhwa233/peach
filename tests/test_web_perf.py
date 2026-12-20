@@ -283,7 +283,9 @@ class PageAssetDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_page_versions_fixed_assets_for_long_term_caching(self):
         page = await self.client.get("/")
-        for url in ("/dist/peach-app.js", "/dist/peach-app.css", "/app.css", "/board.css"):
+        self.assertIn('src="/dist/peach-app.js"', page.text)
+        self.assertNotIn('/dist/peach-app.js?v=', page.text)
+        for url in ("/dist/peach-app.css", "/app.css", "/board.css"):
             match = re.search(re.escape(url) + r'\?v=([^"]+)', page.text)
             self.assertIsNotNone(match, url)
             versioned = await self.client.get(f"{url}?v={match[1]}")

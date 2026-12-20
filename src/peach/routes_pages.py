@@ -214,9 +214,13 @@ def _stylesheet_version(web: Path) -> str:
 
 
 def _versioned_asset_html(html: str, web: Path) -> str:
-    """给主页面引用的固定名资产补上版本查询串，让页面重开时这些大文件直接命中强缓存。"""
+    """给主页面引用的固定名样式表补上版本查询串，让页面重开时直接命中强缓存。
+
+    ES 模块入口 `/dist/peach-app.js` 不能加查询串：按需拆分出的 chunk 会以无查询串的
+    `./peach-app.js` 导入共享依赖，入口带 `?v=` 会导致浏览器把同一入口当成两个模块执行，
+    进而产生双份 React 实例（React #321）与重复挂载。入口文件走 ETag 304 复验即可。
+    """
     versions = {
-        "/dist/peach-app.js": _asset_version(web / "dist" / "peach-app.js"),
         "/dist/peach-app.css": _asset_version(web / "dist" / "peach-app.css"),
         "/app.css": _stylesheet_version(web),
         "/board.css": _asset_version(web / "board.css"),
@@ -224,7 +228,7 @@ def _versioned_asset_html(html: str, web: Path) -> str:
     versions = {url: version for url, version in versions.items() if version}
     if not versions:
         return html
-    pattern = re.compile(r'(?P<attr>href|src)="(?P<url>/dist/peach-app\.(?:js|css)|/app\.css|/board\.css)"')
+    pattern = re.compile(r'(?P<attr>href|src)="(?P<url>/dist/peach-app\.css|/app\.css|/board\.css)"')
     return pattern.sub(lambda match: f'{match["attr"]}="{match["url"]}?v={versions.get(match["url"], "")}"'
                        if match["url"] in versions else match[0], html)
 
