@@ -14,7 +14,6 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tarfile
@@ -23,14 +22,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from peach import release_version  # noqa: E402
 from peach.interface_text import dev as t  # noqa: E402
 from peach.update_packages import MANIFEST, SELF_PROVISIONED  # noqa: E402
 
-#: 支持自动更新到新版的最旧客户端。更早的版本要求工具集合与它认得的完全相等，0.48.0 加入人脸
-#: 模型后它们只能手动装一次完整包。放弃一批旧客户端要改这里，并在变更日志里写明怎么手动升级。
-OLDEST_CLIENT = "0.48.0"
-
-#: 在旧版本的源码树里执行：只走它自己的检查与清单读取，网络换成本次的发布条目。
 PROBE = r"""
 import inspect, json, sys, tempfile
 from pathlib import Path
@@ -41,8 +36,14 @@ if not Path(peach.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()
     raise SystemExit(f"导入的不是旧版本源码：{peach.__file__}")
 from peach import release_updates, update_packages
 payload = json.load(sys.stdin)
+if "sums" in payload:
+    from peach import release_signing
+    verified = release_signing.verify(payload["sums"].encode(), payload["signature"].encode())
+    for asset in payload["rows"][0]["assets"]:
+        if verified[asset["name"]] != asset["sha256"]:
+            raise ValueError(asset["name"])
 def transport(request, *_):
-    if request.url == release_updates.DOWNLOADS_API:
+    if request.url == "https://api.github.com/repos/bhwa233/peach/releases?per_page=100":
         return SimpleNamespace(status=200, headers={}, body=json.dumps(payload["rows"]).encode(), url=request.url)
     return SimpleNamespace(status=404, headers={}, body=b"", url=request.url)
 # 这道核对针对 Windows 更新包。0.53.0 起检查按本机平台选包，在 macOS 上只认 DMG，所以明确按
@@ -66,23 +67,25 @@ print(json.dumps(result, ensure_ascii=False))
 """
 
 
-def _version(value: str) -> tuple[int, ...]:
-    return tuple(map(int, value.removeprefix("v").split(".")))
-
-
-def client_tags(root: Path, version: str, oldest: str = OLDEST_CLIENT) -> list[str]:
-    """已发布、不早于 `oldest`、早于本版的版本标签。"""
-    listed = subprocess.run(["git", "-C", str(root), "tag", "--list", "v*"], capture_output=True, text=True,
-                            encoding="utf-8", check=True)
-    tags = [tag for tag in listed.stdout.split() if re.fullmatch(r"v\d+\.\d+\.\d+", tag)
-            and _version(oldest) <= _version(tag) < _version(version)]
-    if not tags:
-        raise ValueError(t("update_compat.noClientTags", oldest=oldest))
-    return sorted(tags, key=_version)
+def client_tags(root: Path, version: str, published: list[str] | None = None) -> list[str]:
+    """只验收本仓库较早的正式日期标签，首次发行没有历史客户端。"""
+    current = release_version.calendar_tag("v" + version)
+    if not current:
+        raise ValueError(version)
+    listed = subprocess.run(["git", "-C", str(root), "tag", "--list", "v*"], capture_output=True,
+                            text=True, encoding="utf-8", check=True)
+    local = set(listed.stdout.split())
+    candidates = local if published is None else published
+    required = sorted((tag for tag in candidates
+                       if (key := release_version.calendar_tag(tag)) and key < current),
+                      key=release_version.calendar_tag)
+    if missing := set(required) - local:
+        raise ValueError(f"缺少已发布客户端标签 {sorted(missing)}")
+    return required
 
 
 def release_row(packages: Path, version: str) -> dict:
-    """这一版在 `releases.json` 里的那一条，字段同 `release_r2.publish` 写出的。"""
+    """模拟 GitHub Releases 的制品列表。"""
     assets = []
     for path in sorted(packages.glob(f"Peach-{version}-windows-x64*")):
         if path.is_file() and path.suffix in {".zip", ".exe"}:
@@ -90,7 +93,7 @@ def release_row(packages: Path, version: str) -> dict:
                 checksum = hashlib.file_digest(source, "sha256").hexdigest()
             assets.append({"name": path.name, "size": path.stat().st_size, "sha256": checksum,
                            "digest": "sha256:" + checksum, "state": "uploaded"})
-    return {"tag_name": "v" + version, "draft": False, "prerelease": True, "assets": assets}
+    return {"tag_name": "v" + version, "draft": False, "prerelease": False, "assets": assets}
 
 
 def package_manifest(packages: Path, version: str) -> dict:
@@ -109,19 +112,26 @@ def probe(root: Path, tag: str, payload: dict) -> dict:
                                   capture_output=True, check=True).stdout
         with tarfile.open(fileobj=io.BytesIO(exported)) as archive:
             archive.extractall(folder, filter="data")
-        completed = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", PROBE, str(Path(folder) / "src")],
-                                   input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8")
+        return run_probe(Path(folder) / "src", payload)
+
+
+def run_probe(source: Path, payload: dict) -> dict:
+    completed = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", PROBE, str(source)],
+                               input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8")
     if completed.returncode != 0:
-        return {"error": (completed.stderr or completed.stdout).strip().splitlines()[-1:] or [t("update_compat.noOutput")]}
+        return {"error": (completed.stderr or completed.stdout).strip() or t("update_compat.noOutput")}
     return json.loads(completed.stdout.strip().splitlines()[-1])
 
 
 def check_clients(root: Path, rows: list[dict], manifest: dict, version: str,
-                  oldest: str = OLDEST_CLIENT) -> dict[str, list[str]]:
+                  *, signed: Path | None = None, published: list[str] | None = None) -> dict[str, list[str]]:
     """逐个旧版本核对；返回每个过不了的版本与原因，全部通过时为空。"""
     payload = {"rows": rows, "manifest": manifest, "version": version}
+    if signed is not None:
+        payload["sums"] = (signed / "SHA256SUMS.txt").read_bytes().decode()
+        payload["signature"] = (signed / "SHA256SUMS.txt.sig").read_bytes().decode()
     problems: dict[str, list[str]] = {}
-    for tag in client_tags(root, version, oldest):
+    for tag in client_tags(root, version, published):
         result, reasons = probe(root, tag, payload), []
         if result.get("state") != "available" or result.get("latest") != version:
             reasons.append(t("update_compat.notSelected", state=str(result.get("state")),
@@ -146,9 +156,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=t("update_compat.description"))
     parser.add_argument("--packages", type=Path, required=True, help=t("update_compat.packagesHelp"))
     parser.add_argument("--version", required=True)
+    parser.add_argument("--published-tags", type=Path, required=True, help="GitHub 正式发行标签列表")
     args = parser.parse_args(argv)
-    problems = verify(args.packages, args.version)
-    print(json.dumps({"version": args.version, "oldest_client": OLDEST_CLIENT, "problems": problems},
+    problems = check_clients(ROOT, [release_row(args.packages, args.version)],
+                             package_manifest(args.packages, args.version), args.version, signed=args.packages,
+                             published=args.published_tags.read_text(encoding="utf-8").splitlines())
+    print(json.dumps({"version": args.version, "problems": problems},
                      ensure_ascii=False, indent=2))
     return 1 if problems else 0
 

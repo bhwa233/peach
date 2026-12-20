@@ -4,13 +4,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from filelock import FileLock, Timeout
 
-from . import __version__, posthog_reporting
+from . import __version__, posthog_reporting, release_version
 from .fsutil import atomic_write_text
 from .reporting_identity import event_metadata
 
@@ -157,7 +156,7 @@ def _items(days):
         day, _, release = key.partition('/')
         try:
             if (datetime.fromisoformat(day).date().isoformat() != day or not isinstance(daily, dict)
-                    or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', release)):
+                    or not release_version.parse(release)):
                 continue
         except ValueError:
             continue

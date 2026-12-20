@@ -148,7 +148,7 @@ describe('界面语言', () => {
   });
 
   it('仓库文档链接按界面语言选英文版或 docs/zh-CN 下的中文', () => {
-    const base = 'https://github.com/peach-mitao/peach/blob/master/docs/';
+    const base = 'https://github.com/bhwa233/peach/blob/master/docs/';
     expect(repositoryDocument('guide/CLOUDDRIVE.md', 'en')).toBe(`${base}guide/CLOUDDRIVE.md`);
     expect(repositoryDocument('guide/CLOUDDRIVE.md', 'zh-CN')).toBe(`${base}zh-CN/guide/CLOUDDRIVE.md`);
   });

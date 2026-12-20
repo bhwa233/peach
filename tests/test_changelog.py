@@ -658,10 +658,10 @@ class ShippedChangelogTests(unittest.TestCase):
         self.assertTrue(headings, "至少要留一节已发布版本，compare 链条才接得上")
         for heading in headings:
             with self.subTest(heading=heading):
-                self.assertRegex(heading, r"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$")
+                self.assertRegex(heading, r"^## \[\d+\.\d+\.\d+(?:\.\d+)?\] - \d{4}-\d{2}-\d{2}$")
 
     def _released_versions(self):
-        return re.findall(r"(?m)^## \[(\d+\.\d+\.\d+)\]", self.document)
+        return re.findall(r"(?m)^## \[(\d+\.\d+\.\d+(?:\.\d+)?)\]", self.document)
 
     def test_every_released_section_has_its_compare_link(self):
         for version in self._released_versions():

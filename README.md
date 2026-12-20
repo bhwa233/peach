@@ -2,12 +2,16 @@
 
 # Peach
 
+This fork independently maintains Windows builds of [Peach](https://github.com/peach-mitao/peach). To switch from upstream or this fork’s v0.66.0, manually install the first four-part calendar release or a later build. The client then checks only this repository for updates. macOS and Docker releases remain upstream.
+
+Versions use year.month.day.sequence in Beijing time, starting at 1 each day. On a clean master, maintainers can preview the version and bilingual notes with `python scripts/release_tag.py --calver`. Adding `--apply` commits the version and pushes the branch and tag. The tag triggers the Windows release. Download links change after publication. Rerun a failed build for the same tag in Actions.
+
 A local-first video metadata scraper and media manager.
 
 [Website](https://peach.video) · [Download](#download-and-use) · [Live demo](https://demo.peach.video) · [Documentation](#documentation) · [Telegram channel](https://t.me/peach_mitao) · [简体中文](README.zh-CN.md)
 
-[![Release](https://img.shields.io/github/v/release/peach-mitao/peach?include_prereleases&sort=semver&label=release&logo=github)](https://github.com/peach-mitao/peach/releases)
-[![CI pipelines](https://img.shields.io/github/actions/workflow/status/peach-mitao/peach/test.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/peach-mitao/peach/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/bhwa233/peach?include_prereleases&sort=semver&label=release&logo=github)](https://github.com/bhwa233/peach/releases)
+[![CI pipelines](https://img.shields.io/github/actions/workflow/status/bhwa233/peach/test.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/bhwa233/peach/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?logo=gnu&logoColor=white)](LICENSE)
 [![Translation status](https://hosted.weblate.org/widget/peach/svg-badge.svg)](https://hosted.weblate.org/engage/peach/)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](docs/deploy/INSTALL_WINDOWS.md)
@@ -56,8 +60,8 @@ Movie demo data; see [asset credits and licenses](https://peach.video/en/credits
 
 | Method | Get started |
 | --- | --- |
-| Windows x64 | [Installer](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-windows-x64-setup.exe) · [Portable](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-windows-x64.zip) |
-| macOS | [Apple Silicon / ARM64](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-macos-arm64.dmg) · [Intel / x86_64](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-macos-x86_64.dmg) |
+| Windows x64 | [Installer](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64-setup.exe) · [Portable](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64.zip) |
+| macOS | [Upstream builds](https://github.com/peach-mitao/peach/releases) |
 | Docker / NAS | [Deployment guide](docs/deploy/DOCKER.md) |
 | Source | [Setup instructions](docs/deploy/INSTALL_SOURCE.md); requires Git, uv and Python 3.14+ |
 
@@ -75,7 +79,7 @@ Development: [Contributing](CONTRIBUTING.md) · [Getting started with developmen
 
 ## Reporting problems
 
-[Report a bug or suggest a feature](https://github.com/peach-mitao/peach/issues/new/choose) with your version, steps and error message. Use demo data in public screenshots and redact private information; do not upload videos or databases. Report vulnerabilities privately through the [security policy](SECURITY.md).
+[Report a bug or suggest a feature](https://github.com/bhwa233/peach/issues/new/choose) with your version, steps and error message. Use demo data in public screenshots and redact private information; do not upload videos or databases. Report vulnerabilities privately through the [security policy](SECURITY.md).
 
 ## Translation
 

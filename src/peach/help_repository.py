@@ -14,7 +14,7 @@ from .help_guide import (GUIDES, HELP_ROUTING, MANUALS, limit_excerpt, manual as
 from .http import USER_AGENT, HttpRequest, HttpxTransport, response_text
 from .user_messages import UserValueError
 
-REPO = "peach-mitao/peach"
+REPO = "bhwa233/peach"
 SITE_REPO = "peach-mitao/peach-site"
 _RAW = "https://raw.githubusercontent.com"
 _API = "https://api.github.com"

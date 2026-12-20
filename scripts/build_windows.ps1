@@ -156,7 +156,19 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime resource manifest is incomplete.' }
 foreach ($ResourceEntry in $ResourceEntries) {
     $ResourceArguments += @('--add-data', $ResourceEntry)
 }
-& $Python -m PyInstaller --noconfirm --clean @BuildMode @ResourceArguments --windowed --name Peach `
+$VersionFile = Join-Path $BuildPath 'version.txt'
+$FileVersion = $BuildInfo.version
+$Parts = $FileVersion.Split('.')
+if ($Parts.Count -eq 3) { $Parts += '0' }
+# Windows 文件版本每段只有 16 位，防止直接构建时 PyInstaller 静默截断。
+$Numbers = [uint16[]]$Parts -join ', '
+@"
+VSVersionInfo(ffi=FixedFileInfo(filevers=($Numbers), prodvers=($Numbers)),
+  kids=[StringFileInfo([StringTable('040904B0', [
+    StringStruct('FileVersion', '$FileVersion'), StringStruct('ProductVersion', '$FileVersion')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])])
+"@ | Set-Content -LiteralPath $VersionFile -Encoding utf8NoBOM
+& $Python -m PyInstaller --noconfirm --clean @BuildMode @ResourceArguments --windowed --name Peach --version-file $VersionFile `
     --distpath $BuildDestination --workpath $WorkPath --specpath $BuildPath `
     --paths (Join-Path $ProjectRoot 'src') --python-option 'X utf8' `
     --collect-all curl_cffi --collect-all resvg_py `

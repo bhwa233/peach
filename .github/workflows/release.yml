@@ -29,7 +29,7 @@ jobs:
   validate:
     name: 核对发布提交与版本
     # 其余作业都依赖它：普通的 master 推送在这里就结束，只有版本提交、标签与手动运行往下走。
-    if: "${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release): 版本 ') }}"
+    if: "${{ github.repository == 'peach-mitao/peach' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release): 版本 ')) }}"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -767,7 +767,7 @@ jobs:
 
   publication-report:
     name: 发布同步回执
-    if: always() && github.ref_type == 'tag'
+    if: always() && github.repository == 'peach-mitao/peach' && github.ref_type == 'tag'
     needs: [release, docker-publish, r2-mirror, sparkle-appcast, project-board, gitgud-backup]
     runs-on: ubuntu-latest
     timeout-minutes: 5

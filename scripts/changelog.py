@@ -353,7 +353,7 @@ def _too_long(line: str) -> bool:
 def _long_entries(document: str) -> list[str]:
     """全部已发布版本里超长的条目，按读到的长度算。"""
     return [t("changelog.longEntry", version=released, line=split(line)[1][:40])
-            for released in re.findall(r"^## \[(\d+\.\d+\.\d+)\]", document, re.M)
+            for released in re.findall(r"^## \[(\d+\.\d+\.\d+(?:\.\d+)?)\]", document, re.M)
             for line in section_of(document, released).splitlines()
             if line.startswith("- ") and _too_long(line)]
 
@@ -364,7 +364,7 @@ def review_candidate(root: Path, version: str, revision: str = "HEAD") -> str:
     match = version_bump.VERSION_PATTERN.search(text)
     if match is None:
         raise version_bump.VersionError(t("release_tag.noVersion"))
-    committed = ".".join(match.group(index) for index in (2, 3, 4))
+    committed = match["version"]
     if committed == version:
         parent = f"{revision}^"
         changed = version_bump.git(root, "diff", "--name-only", parent, revision).splitlines()
@@ -378,7 +378,7 @@ def review_key(document: str, version: str, candidate: str) -> dict:
     version_link = re.search(rf"^\[{re.escape(version)}\]:\s*(\S+)$", document, re.M)
     if not version_link:
         raise version_bump.VersionError(t("changelog.noLinkForNotes", file=CHANGELOG, version=version))
-    baseline = re.search(r"/compare/(v\d+\.\d+\.\d+)\.\.\.", version_link[1])
+    baseline = re.search(r"/compare/(v\d+\.\d+\.\d+(?:\.\d+)?)\.\.\.", version_link[1])
     section = section_of(document, version)
     if not section:
         raise version_bump.VersionError(t("changelog.noSectionForNotes", file=CHANGELOG, version=version))
@@ -411,7 +411,7 @@ def review_checklist(root: Path, document: str, version: str, repo: str, *, cand
     key = review_key(document, version, candidate)
     baseline = key["baseline"]
     history = version_bump.git(root, "show", f"{baseline}:{CHANGELOG}") if baseline else ""
-    history_versions = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", history, re.M)
+    history_versions = re.findall(r"^## \[(\d+\.\d+\.\d+(?:\.\d+)?)\]", history, re.M)
     related = []
     for previous in history_versions:
         for line in section_of(history, previous).splitlines():
@@ -612,9 +612,9 @@ def merged_reference(root: Path, line: str) -> str | None:
     """
     subjects = version_bump.git(root, "log", "--first-parent", "--format=%s", f"-S{line}", "--", CHANGELOG)
     for subject in reversed(subjects.splitlines()):
-        found = re.search(r"\(#(\d+)\)\s*$", subject)
+        found = re.search(r"(?:\(#(\d+)\)\s*$|^Merge pull request #(\d+) from )", subject)
         if found:
-            return found[1]
+            return found[1] or found[2]
     return None
 
 
@@ -684,7 +684,7 @@ def release(root: Path, version: str, *, repo: str, spec: str, today: str | None
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=t("changelog.description"),
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--repo", default="peach-mitao/peach")
+    parser.add_argument("--repo", default="bhwa233/peach")
     parser.add_argument("--range", dest="spec", help=t("changelog.helpRange"))
     parser.add_argument("--release", help=t("changelog.helpRelease", unreleased=UNRELEASED))
     parser.add_argument("--apply", action="store_true", help=t("changelog.helpApply", file=CHANGELOG))
@@ -713,10 +713,10 @@ def main(argv=None) -> int:
                 print(text, end="")
             return 0
         if args.notes:
-            # Release 正文带下载段：发布工作流都出轻量安装包。
+            # 独立日期版仅发布 Windows，直接使用 Release 附件，避免列出不存在的 macOS 包。
             from .package_windows_release import download_sections
             text = notes((ROOT / CHANGELOG).read_text(encoding="utf-8"), args.notes,
-                         download_sections(args.notes, lite_installer=True))
+                         None if args.notes.count('.') == 3 else download_sections(args.notes, lite_installer=True))
             if args.to:
                 Path(args.to).write_bytes(text.encode("utf-8"))
             else:

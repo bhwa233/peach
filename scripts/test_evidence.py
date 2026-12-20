@@ -75,7 +75,7 @@ def manifest(root: Path) -> dict:
             raise ValueError(t("test_evidence.snapshotFailed", name=name))
     version = root / "src/peach/__init__.py"
     body = version.read_text(encoding="utf-8") if version.is_file() else ""
-    body = re.sub(r'(?m)^__version__ = "\d+\.\d+\.\d+"$', '__version__ = "VERSION"', body)
+    body = re.sub(r'(?m)^__version__ = "\d+\.\d+\.\d+(?:\.\d+)?"$', '__version__ = "VERSION"', body)
     result = {"files": files, "signatures": signatures, "version_body": digest(body)}
     if locale_sources:
         result["locale_sources"] = locale_sources

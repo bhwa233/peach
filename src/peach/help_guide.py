@@ -85,6 +85,6 @@ def find_guide(query: str, topic: object, language: str) -> list[dict[str, str]]
     for key in matches:
         path = manual(key, language)
         url = (path if path.startswith("https://") else
-               f"https://github.com/peach-mitao/peach/blob/{repository_ref()}/docs/{unquote(path)}")
+               f"https://github.com/bhwa233/peach/blob/{repository_ref()}/docs/{unquote(path)}")
         result.append({"url": url, "excerpt": guides[key]["excerpt"]})
     return result

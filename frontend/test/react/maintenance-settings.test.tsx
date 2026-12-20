@@ -14,7 +14,7 @@ import { actionOrder, buttonNamed, choose, click, fetchMock, mount, section, sen
 const automatic = { mode: 'off', interval_hours: 24, available: true, download_available: true };
 const release: ReleaseState = {
   current_version: '0.9.0', latest_version: null, channel: '测试版', installation: '独立测试包', installation_code: 'standalone', in_app_update: true,
-  state: 'unchecked', message: '尚未检查', release_url: 'https://github.com/peach-mitao/peach/releases',
+  state: 'unchecked', message: '尚未检查', release_url: 'https://github.com/bhwa233/peach/releases',
 };
 const uninstall = { available: true, full_available: true, message: '', data_root: 'fixture', directories: ['fixture', 'fixture/cache'] };
 
@@ -285,8 +285,8 @@ describe('检查更新', () => {
     expect([...updates.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]))
       .toEqual([
         ['官网', 'https://peach.video/#download'],
-        ['GitHub', 'https://github.com/peach-mitao/peach'],
-        ['查看发布页', 'https://github.com/peach-mitao/peach/releases'],
+        ['GitHub', 'https://github.com/bhwa233/peach'],
+        ['查看发布页', 'https://github.com/bhwa233/peach/releases'],
       ]);
     expect(updates.textContent).not.toContain('暂无法更新');
     expect(document.activeElement).toBe(check);
@@ -299,7 +299,7 @@ describe('检查更新', () => {
   });
 
   it('macOS 独立包没有应用内安装，给本机架构的安装镜像下载键', async () => {
-    const dmg = 'https://github.com/peach-mitao/peach/releases/download/v1.0.0/Peach-1.0.0-macos-arm64.dmg';
+    const dmg = 'https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-macos-arm64.dmg';
     const host = await mount(<ReleaseUpdates initial={{ ...release, in_app_update: false, state: 'available',
       latest_version: '1.0.0', message: '有新版本可下载。', package_kind: 'installer', asset_url: dmg, asset_size: 300 * 1048576 }} />);
     const updates = section(host, '检查更新')!;

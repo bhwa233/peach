@@ -13,14 +13,12 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 
-import httpx
 from filelock import FileLock
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .fsutil import atomic_path
 from .peach_proxy import http_client
-from .release_updates import DOWNLOADS_BASE, RELEASES_URL, download_sources
 
 
 @dataclass(frozen=True)
@@ -68,24 +66,14 @@ class Archive:
             except (ValueError, InvalidSignature):
                 path.unlink(missing_ok=True)
         with http_client(follow_redirects=True, timeout=30) as client:
-            sources = download_sources(self.url)
-            if path.suffix == ".delta" and self.url.startswith(RELEASES_URL + "/download/"):
-                sources = (self.url, DOWNLOADS_BASE + "/sparkle/deltas/" + self.url.rsplit("/", 1)[1])
-            for source in sources:
-                try:
-                    with atomic_path(path) as partial:
-                        with client.stream("GET", source) as response, partial.open("wb") as stream:
-                            response.raise_for_status()
-                            for chunk in response.iter_bytes(256 * 1024):
-                                if stream.tell() + len(chunk) > self.size:
-                                    raise ValueError("Oversized Sparkle download")
-                                stream.write(chunk)
-                        self.verify(partial, key)
-                    break
-                except (httpx.HTTPError, ValueError, InvalidSignature) as exc:
-                    last_error = exc
-            else:
-                raise last_error
+            with atomic_path(path) as partial:
+                with client.stream("GET", self.url) as response, partial.open("wb") as stream:
+                    response.raise_for_status()
+                    for chunk in response.iter_bytes(256 * 1024):
+                        if stream.tell() + len(chunk) > self.size:
+                            raise ValueError("Oversized Sparkle download")
+                        stream.write(chunk)
+                self.verify(partial, key)
         for old in path.parent.glob("*"):
             if old != path and len(old.stem) == 64 and old.suffix in {".dmg", ".delta"}:
                 old.unlink(missing_ok=True)

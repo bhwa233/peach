@@ -24,34 +24,8 @@ from scripts.smoke_split_update import verify as verify_split
 from support.ledger import fresh_ledger
 
 
-class ReleaseDownloadFailoverTests(unittest.TestCase):
-    def test_both_sources_fall_back_to_identical_verified_bytes(self):
-        suffix = 'v1.0.0/Peach-1.0.0-windows-x64-update.zip'
-        urls = ('https://github.com/peach-mitao/peach/releases/download/' + suffix,
-                'https://downloads.peach.video/' + suffix)
-        content = b'verified release bytes'
-        for primary in urls:
-            for failure in ('unavailable', 'corrupt'):
-                with self.subTest(primary=primary, failure=failure), tempfile.TemporaryDirectory() as folder:
-                    calls = []
-
-                    def respond(request, primary=primary, failure=failure, calls=calls):
-                        calls.append(str(request.url))
-                        if str(request.url) == primary:
-                            return httpx.Response(503) if failure == 'unavailable' else httpx.Response(200, content=b'damaged')
-                        return httpx.Response(200, content=content)
-
-                    def client(respond=respond, **_kwargs):
-                        return httpx.Client(transport=httpx.MockTransport(respond))
-
-                    archive = Path(folder).resolve() / 'update.zip'
-                    archive.write_bytes(b'previous partial download')
-                    with patch('peach.peach_proxy.http_client', side_effect=client):
-                        update.download(primary, archive, len(content), hashlib.sha256(content).hexdigest(), lambda _count: None)
-                    self.assertEqual(calls, [primary, next(url for url in urls if url != primary)])
-                    self.assertEqual(archive.read_bytes(), content)
-
-    def test_two_corrupt_sources_cannot_bypass_the_original_digest(self):
+class ReleaseDownloadTests(unittest.TestCase):
+    def test_corrupt_download_fails_without_contacting_another_source(self):
         calls = []
 
         def respond(request):
@@ -63,12 +37,12 @@ class ReleaseDownloadFailoverTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, patch('peach.peach_proxy.http_client', side_effect=client):
             with self.assertRaisesRegex(ValueError, '校验失败'):
-                update.download('https://github.com/peach-mitao/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip',
+                update.download('https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip',
                                 Path(folder).resolve() / 'package.zip', 3, hashlib.sha256(b'yes').hexdigest(), lambda _count: None)
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 1)
 
-    def test_a_lagging_mirror_does_not_hide_why_the_primary_source_failed(self):
-        github = 'https://github.com/peach-mitao/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip'
+    def test_download_reports_the_fork_failure(self):
+        github = 'https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip'
 
         def client(primary, **_kwargs):
             return httpx.Client(transport=httpx.MockTransport(
@@ -104,7 +78,7 @@ class MediaToolInstallTests(unittest.TestCase):
         self.addCleanup(supported.stop)
 
     def locate(self, _tool, digest=None):
-        return {'url': 'https://github.com/peach-mitao/peach/releases/download/v1.0.0/' + self.package.name,
+        return {'url': 'https://github.com/bhwa233/peach/releases/download/v1.0.0/' + self.package.name,
                 'size': self.package.stat().st_size, 'version': '1.0.0',
                 'digest': 'sha256:' + (digest or update_packages.digest(self.package))}
 
@@ -400,28 +374,28 @@ class StandaloneUpdateTests(unittest.TestCase):
         launch.assert_not_called()
         lock.release.assert_called_once()
 
-    def release_fixture(self):
+    def release_fixture(self, version='1.0.0'):
         source = self.root / "dist/Peach"
         (source / "_internal").mkdir(parents=True)
         (source / "Peach.exe").write_bytes(b"new application")
         (source / "_internal/standalone.txt").touch()
         (source / "_internal/build-info.json").write_text(
-            json.dumps({"version": "1.0.0", "commit": None, "built_at": "fixture"}), encoding="utf-8")
+            json.dumps({"version": version, "commit": None, "built_at": "fixture"}), encoding="utf-8")
         for prefix, required in update_packages.TOOL_PATHS.values():
             for name in required | ({"bin/codec.dll"} if prefix == "tools/ffmpeg" else set()):
                 path = source / prefix / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((prefix + name).encode())
         output = self.root / "release"
-        manifest = package_release(source, output, "1.0.0")
+        manifest = package_release(source, output, version)
         target = self.root / "installed"
         shutil.copytree(source, target)
         (target / "Peach.exe").write_bytes(b"old application")
         (target / "unins000.exe").write_bytes(b"uninstaller")
-        archive = output / "Peach-1.0.0-windows-x64-update.zip"
-        release = dict(state="available", latest_version="1.0.0", asset_size=archive.stat().st_size,
+        archive = output / f"Peach-{version}-windows-x64-update.zip"
+        release = dict(state="available", latest_version=version, asset_size=archive.stat().st_size,
                        asset_digest="sha256:" + update_packages.digest(archive),
-                       asset_url="https://github.com/peach-mitao/peach/releases/download/v1.0.0/" + archive.name,
+                       asset_url=f"https://github.com/bhwa233/peach/releases/download/v{version}/" + archive.name,
                        package_kind="update")
         return source, output, manifest, target, archive, release
 
@@ -549,13 +523,10 @@ class StandaloneUpdateTests(unittest.TestCase):
 
         def respond(request):
             requests.append(str(request.url))
-            r2 = request.url.host == 'downloads.peach.video'
-            if not r2 and outcome == 'unavailable':
+            if outcome == 'unavailable':
                 return httpx.Response(503)
-            if r2 and outcome == 'github':
-                raise httpx.ConnectError('R2 unavailable', request=request)
             name = request.url.path.rsplit('/', 1)[-1]
-            bad = outcome == 'both-corrupt' or (not r2 and outcome == 'mismatch')
+            bad = outcome == 'mismatch'
             return httpx.Response(200, content=b'corrupt' if bad else (output / name).read_bytes())
 
         with patch('peach.__version__', '1.0.0'), patch.object(update.httpx, 'Client', side_effect=lambda **kwargs:
@@ -569,32 +540,19 @@ class StandaloneUpdateTests(unittest.TestCase):
         self.assertEqual(result, 0, error.read_text(encoding='utf-8') if error.exists() else '')
         required_tools = update_packages.TOOL_PATHS.keys() - update_packages.SELF_PROVISIONED
         self.assertEqual(len(requests), len(required_tools))
-        self.assertTrue(all(url.startswith('https://github.com/peach-mitao/peach/releases/download/v1.0.0/') for url in requests))
+        self.assertTrue(all(url.startswith('https://github.com/bhwa233/peach/releases/download/v1.0.0/') for url in requests))
         for tool in required_tools:
             self.assertTrue(update_packages.matches(stage, manifest['tools'][tool]['files']))
 
-    def test_lite_installer_uses_same_version_r2_when_github_is_unavailable(self):
-        result, requests, manifest, stage, _ = self.prepare_online_lite('unavailable')
-        self.assertEqual(result, 0)
-        required_tools = update_packages.TOOL_PATHS.keys() - update_packages.SELF_PROVISIONED
-        self.assertEqual(len(requests), 2 * len(required_tools))
-        self.assertTrue(all(url.startswith('https://downloads.peach.video/v1.0.0/')
-                            for url in requests[1::2]))
-        for tool in required_tools:
-            self.assertTrue(update_packages.matches(stage, manifest['tools'][tool]['files']))
-
-    def test_lite_installer_accepts_only_the_embedded_manifest_digest_across_sources(self):
-        result, requests, manifest, stage, _ = self.prepare_online_lite('mismatch')
-        self.assertEqual(result, 0)
-        required_tools = update_packages.TOOL_PATHS.keys() - update_packages.SELF_PROVISIONED
-        self.assertEqual(len(requests), 2 * len(required_tools))
-        for tool in required_tools:
-            self.assertTrue(update_packages.matches(stage, manifest['tools'][tool]['files']))
-
-    def test_lite_installer_rejects_both_sources_when_their_bytes_do_not_match(self):
-        result, requests, manifest, stage, error = self.prepare_online_lite('both-corrupt')
+    def test_lite_installer_reports_unavailable_fork(self):
+        result, requests, _, _, _ = self.prepare_online_lite('unavailable')
         self.assertEqual(result, 1)
-        self.assertEqual(len(requests), 2)
+        self.assertEqual(len(requests), 1)
+
+    def test_lite_installer_rejects_corrupt_download(self):
+        result, requests, manifest, stage, error = self.prepare_online_lite('mismatch')
+        self.assertEqual(result, 1)
+        self.assertEqual(len(requests), 1)
         self.assertIn('校验失败', error.read_text(encoding='utf-8'))
         self.assertFalse(update_packages.matches(stage, manifest['tools']['ffmpeg']['files']))
 
@@ -822,18 +780,23 @@ class StandaloneUpdateTests(unittest.TestCase):
     def test_supported_older_clients_can_install_this_release(self):
         """旧版本标签里的更新代码原样读这一版的发布条目与更新包（ADR-0120）。"""
         from scripts import update_compat
-        source, output, manifest, target, archive, release = self.release_fixture()
-        self.assertEqual(update_compat.verify(output, "1.0.0"), {})
-        rows = [update_compat.release_row(output, "1.0.0")]
-        strict = update_compat.check_clients(update_compat.ROOT, rows, manifest, "1.0.0", oldest="0.47.3")
-        self.assertIn("更新包工具清单无效", " ".join(strict["v0.47.3"]),
-                      "0.47.x 要求工具集合完全相等，人脸模型加入后它读不了更新包")
-        future = json.loads(json.dumps(manifest))
-        future["tools"]["future-tool"] = {"files": {"tools/future/x.bin": "a" * 64}, "asset": {}}
-        orphaned = update_compat.check_clients(update_compat.ROOT, rows, future, "1.0.0")
-        self.assertTrue(orphaned)
-        for reasons in orphaned.values():
-            self.assertIn("future-tool", " ".join(reasons), "新增工具旧版不认得、又没登记为运行时补齐时拒绝发布")
+        version = "2099.12.31.10"
+        source, output, manifest, target, archive, release = self.release_fixture(version)
+
+        def current_source(root, tag, payload):
+            return update_compat.run_probe(root / "src", payload)
+
+        with patch.object(update_compat, "client_tags", return_value=["WORKTREE"]), patch.object(
+                update_compat, "probe", current_source):
+            self.assertEqual(update_compat.verify(output, version), {})
+            rows = [update_compat.release_row(output, version)]
+            (output / "SHA256SUMS.txt").write_bytes(b"invalid")
+            (output / "SHA256SUMS.txt.sig").write_bytes(b"invalid")
+            failed = update_compat.check_clients(update_compat.ROOT, rows, manifest, version, signed=output)
+            self.assertIn("signature verification failed", " ".join(failed["WORKTREE"]))
+            manifest["tools"]["future-tool"] = {"files": {"tools/future/x.bin": "a" * 64}, "asset": {}}
+            orphaned = update_compat.check_clients(update_compat.ROOT, rows, manifest, version)
+            self.assertIn("future-tool", " ".join(orphaned["WORKTREE"]))
 
     def test_tool_archive_cannot_replace_application_files(self):
         archive = self.archive(["Peach/tools/ffmpeg/bin/ffmpeg.exe", "Peach/Peach.exe"])

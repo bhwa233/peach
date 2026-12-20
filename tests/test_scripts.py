@@ -5315,7 +5315,7 @@ class ReleaseDownloadNotesTests(unittest.TestCase):
         for section in download_sections('1.0.0', lite_installer=True):
             links = {url for url in re.findall(r'https://[^\s)]+', section) if not url.startswith(DOCS)}
             self.assertEqual(len(links), 9)
-            self.assertTrue(all(url.startswith('https://github.com/peach-mitao/peach/releases/download/v1.0.0/')
+            self.assertTrue(all(url.startswith('https://github.com/bhwa233/peach/releases/download/v1.0.0/')
                                 for url in links))
 
     def test_each_language_has_one_table_covering_windows_macos_and_docker(self):
@@ -5896,7 +5896,7 @@ class ReleaseAnnouncementTests(unittest.TestCase):
                     mock.patch.object(self.release, method, return_value={"applied": True, "tag": "v0.8.0"}), \
                     mock.patch.object(self.release, "finish_release", return_value=0) as finish:
                 self.assertEqual(self.release.main([mode, "--apply", "--timeout", "60"]), 0)
-                finish.assert_called_once_with("peach-mitao/peach", {"applied": True, "tag": "v0.8.0"}, timeout=60)
+                finish.assert_called_once_with("bhwa233/peach", {"applied": True, "tag": "v0.8.0"}, timeout=60)
 
     def test_dry_run_keeps_the_release_plan_without_running_the_announcement(self):
         result = {"applied": False, "tag": "v0.8.0"}
