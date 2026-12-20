@@ -16,36 +16,6 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
-## [2026.12.20.11] - 2026-12-20
-
-### Added / 新增
-
-- **Playback**: Added forced MPV click-to-pause and wheel volume, unified shortcuts, hold-Right 2.5x speed, OSD text feedback, and a dual-color buffered seek bar (#1). / **播放**：强绑定单击画面暂停与滚轮调音量，新增统一快捷键、长按右方向键 2.5x 倍速、MPV 原生文字反馈与已缓冲双色进度条（#1）。
-
-## [2026.12.20.10] - 2026-12-20
-
-### Fixed / 修复
-
-- **Interface**: Fixed desktop cover cards showing "image load interrupted" by restoring direct `/cover` loading instead of speculative virtual-host `.webp` URLs (#1). / **界面**：修复桌面端封面卡片大面积显示「图片加载中断」的问题，恢复稳定的 `/cover` 缓存加载（#1）。
-
-### Changed / 变更
-
-- **Playback**: Pre-warmed resident MPV on desktop startup, switched seeking to live keyframe jumps with hover time preview, wheel volume, and 150 MiB NAS cache (#1). / **播放**：桌面端预热 MPV、改用关键帧快拖与防回弹，新增悬停时间预览、滚轮调音量与 150 MiB NAS 缓冲（#1）。
-- **Updates**: Added a rate-limit fallback via `/releases/latest` and `SHA256SUMS.txt` when the GitHub API returns 403/429 (#1). / **更新**：新增 GitHub API 403/429 限流兜底，自动改走 `/releases/latest` 与 `SHA256SUMS.txt` 检查和下载增量更新（#1）。
-
-## [2026.12.20.9] - 2026-12-20
-
-### Fixed / 修复
-
-- **Playback**: Fixed `/api/desktop/media-path` missing local-client helper import so embedded MPV activates in the desktop window, and added an MPV badge to the control bar (#1). / **播放**：修复桌面端 `/api/desktop/media-path` 缺少本地校验导入导致回退网页播放器的问题，并在控制条增加 MPV 标识（#1）。
-
-## [2026.12.20.8] - 2026-12-20
-
-### Added / 新增
-
-- **Playback**: Embedded resident local MPV playback inside the Windows desktop window with a flush bottom control bar and bidirectional progress sync (#1). / **播放**：Windows 桌面端内嵌常驻本地 MPV 硬解播放与下置贴合控制条，支持进度双向同步与弹窗自动避让（#1）。
-- **Desktop**: Added WebView2 direct local SSD cover cache reads, tray window keep-alive instant reopen, and one-time loopback auto-login (#1). / **桌面**：新增 WebView2 本地 SSD 封面缓存直读、窗口托盘保活秒开与本机桌面端免密直进（#1）。
-
 ## [2026.12.20.7] - 2026-12-20
 
 ### Added / 新增
@@ -1597,10 +1567,6 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
 [Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
-[2026.12.20.11]: https://github.com/bhwa233/peach/compare/v2026.12.20.10...v2026.12.20.11
-[2026.12.20.10]: https://github.com/bhwa233/peach/compare/v2026.12.20.9...v2026.12.20.10
-[2026.12.20.9]: https://github.com/bhwa233/peach/compare/v2026.12.20.8...v2026.12.20.9
-[2026.12.20.8]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...v2026.12.20.8
 [2026.12.20.7]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...v2026.12.20.7
 [2026.12.20.6]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...v2026.12.20.6
 [2026.12.20.5]: https://github.com/bhwa233/peach/compare/v2026.12.20.4...v2026.12.20.5

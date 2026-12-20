@@ -1068,11 +1068,6 @@ def normal_url(config) -> str:
 
 def open_application(config, *, waiting: bool, open_browser: Callable[[str], object] | None = None) -> None:
     url = setup_url(config) if waiting else normal_url(config)
-    if open_browser is None or open_browser is webbrowser.open:
-        if sys.platform == "win32":
-            from . import windows_webview
-            if windows_webview.open_window(url, config.data_root):
-                return
     (open_browser or webbrowser.open)(url)
 
 
@@ -1635,9 +1630,6 @@ class PeachTray:
     def exit(self, icon=None, _item=None, *, reason="menu-exit") -> None:
         if self.lifecycle is not None:
             self.lifecycle.stop(reason, os.getpid())
-        if sys.platform == "win32":
-            from . import windows_webview
-            windows_webview.close_window(self.gate.open_url(), self.gate.config.data_root)
         self._stop_event.set()
         self.manager.stop_owned()
         (icon or self.icon).stop()

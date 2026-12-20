@@ -164,65 +164,9 @@ def _release_notes(rows: list, current: tuple[int, ...], latest: tuple[int, ...]
     return [found[version] for version in sorted(found, reverse=True)[:NOTES_LIMIT]]
 
 
-def _asset_content_length(client, url: str) -> int:
-    try:
-        head = client(HttpRequest("HEAD", url, {}), 10.0, 64_000)
-        if head.status == 200:
-            for key, value in (head.headers or {}).items():
-                if key.lower() == "content-length":
-                    length = int(str(value).strip())
-                    if length > 0:
-                        return length
-    except (OSError, ValueError, TypeError, TimeoutError, httpx.HTTPError):
-        pass
-    return 0
-
-
-def _listing_web_fallback(client) -> list[dict] | None:
-    """GitHub API 触发 403/429 限流时，改走网页 /releases/latest + SHA256SUMS.txt 零限流兜底。"""
-    latest = client(HttpRequest("GET", f"{RELEASES_URL}/latest", {"Accept": "text/html"}), 12.0, 512_000)
-    if latest.status != 200:
-        return None
-    tag = ""
-    if latest.url:
-        matched = re.search(r"/releases/tag/([^/?#]+)", latest.url)
-        if matched:
-            tag = matched.group(1)
-    if not tag:
-        matched = re.search(rf"/{re.escape(REPO)}/releases/tag/(v[0-9][0-9A-Za-z._-]*)",
-                            latest.body.decode("utf-8", "ignore"))
-        if matched:
-            tag = matched.group(1)
-    if not tag or _version(tag) is None:
-        return None
-    directory = f"{RELEASES_URL}/download/{tag}"
-    sums = client(HttpRequest("GET", f"{directory}/SHA256SUMS.txt", {}), 12.0, 256_000)
-    if sums.status != 200:
-        return None
-    ver = tag.removeprefix("v")
-    from .update_delta import name as delta_name
-    size_targets = {f"Peach-{ver}-windows-x64-update.zip", f"Peach-{ver}-windows-x64.zip",
-                    delta_name(ver, __version__)}
-    assets = []
-    for raw in sums.body.decode("utf-8", "ignore").splitlines():
-        matched = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", raw)
-        if not matched:
-            continue
-        digest, filename = matched.group(1).lower(), matched.group(2).strip().removeprefix("./")
-        size = _asset_content_length(client, f"{directory}/{filename}") if filename in size_targets else 0
-        assets.append({"name": filename, "state": "uploaded", "digest": f"sha256:{digest}", "size": size})
-    if not assets:
-        return None
-    return [{"tag_name": tag, "draft": False, "body": "", "assets": assets}]
-
-
 def _listing(client):
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     response = client(HttpRequest("GET", API_URL, headers), 12.0, 2_000_000)
-    if response.status in (403, 429):
-        fallback = _listing_web_fallback(client)
-        if fallback is not None:
-            return fallback
     if response.status != 200:
         raise ValueError(f"GitHub Releases HTTP {response.status}")
     rows = json.loads(response.body)

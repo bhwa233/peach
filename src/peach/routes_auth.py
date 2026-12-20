@@ -406,40 +406,6 @@ def _wants_page(request: Request) -> bool:
     return "text/html" in request.headers.get("accept", "")
 
 
-@router.get("/desktop-auth")
-def desktop_auth(request: Request, ticket: str = "", next: str = "/"):
-    """本机桌面壳一次性免密登录入口：仅允许回环访问，票据消费一次即删。"""
-    next_path = safe_next(next)
-    peer = request.client.host if request.client else ""
-    if peer not in ("127.0.0.1", "::1") or not ticket:
-        return RedirectResponse(f"/login?next={next_path}", status_code=303)
-    if _authorized(request, request.app.state.settings.token, _first_query_values(request)):
-        return RedirectResponse(next_path, status_code=303)
-    import json as _json
-    from .windows_webview import DESKTOP_TICKET_FILENAME
-    state_root = request.app.state.settings.follow_state_root
-    ticket_path = state_root / DESKTOP_TICKET_FILENAME
-    saved = None
-    try:
-        raw = ticket_path.read_text(encoding="utf-8")
-        ticket_path.unlink(missing_ok=True)
-        saved = _json.loads(raw)
-    except (OSError, ValueError):
-        saved = None
-    if (not isinstance(saved, dict)
-            or not isinstance(saved.get("ticket"), str)
-            or not isinstance(saved.get("expires"), (int, float))
-            or time.time() > float(saved["expires"])
-            or not hmac.compare_digest(ticket.encode(), saved["ticket"].encode())):
-        return RedirectResponse(f"/login?next={next_path}", status_code=303)
-    response = RedirectResponse(next_path, status_code=303)
-    try:
-        set_auth_cookie(response, request, days=30, login=True, with_token=False)
-    except OSError:
-        return RedirectResponse(f"/login?next={next_path}", status_code=303)
-    return response
-
-
 @router.get("/login", response_class=HTMLResponse)
 def login(request: Request, next: str = "/"):
     next_path = safe_next(next)

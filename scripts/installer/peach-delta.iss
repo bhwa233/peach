@@ -61,5 +61,4 @@ begin
   begin
     Exec(ExePath, '--installer-stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
-  Exec('taskkill.exe', '/F /IM PeachWindow.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
