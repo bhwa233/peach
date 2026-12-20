@@ -1574,6 +1574,7 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
 [Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
+[2026.12.20.8]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...v2026.12.20.8
 [2026.12.20.7]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...v2026.12.20.7
 [2026.12.20.6]: https://github.com/bhwa233/peach/compare/v2026.12.20.5...v2026.12.20.6
 [2026.12.20.5]: https://github.com/bhwa233/peach/compare/v2026.12.20.4...v2026.12.20.5
