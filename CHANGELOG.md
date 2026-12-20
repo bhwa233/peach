@@ -16,9 +16,18 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.1] - 2026-12-20
+
 ### Changed / 变更
 
 - **Updates**: Windows releases now use Beijing dates and a daily number; install the first dated build manually to receive future updates from this fork (#1). / **更新**：Windows 版改用北京时间日期和当日序号，首次请手动安装日期版，后续由本仓库提供更新（#1）。
+- **Interface**: Home covers load with first-row priority, instant local snapshots, and card-cover reuse when opening details (#1). / **界面**：首页封面按首屏优先级加载并支持本地快照秒开，点进详情直接复用卡片封面（#1）。
+- **Playback**: Video.js is bundled into one chunk with parallel stream planning and persistent media-profile caching (#1). / **播放**：Video.js 合并为单文件打包，点击并行请求播放计划并持久化媒体探测缓存（#1）。
+- **Library**: The primary sync action runs fast incremental scanning and skips 3×3 previews when official covers exist (#1). / **馆藏**：主同步按钮改为快速增量扫描，已有官方封面时跳过九宫格抽帧（#1）。
+
+### Removed / 移除
+
+- **Playback**: Timeline seek preview generation and its settings controls have been removed (#1). / **播放**：移除时间轴缩略图预览生成及其设置项（#1）。
 
 ## [0.66.1] - 2026-12-20
 
@@ -1506,7 +1515,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v0.66.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.1...HEAD
+[2026.12.20.1]: https://github.com/bhwa233/peach/compare/v0.66.1...v2026.12.20.1
 [0.66.1]: https://github.com/bhwa233/peach/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/bhwa233/peach/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/peach-mitao/peach/compare/v0.64.0...v0.65.0

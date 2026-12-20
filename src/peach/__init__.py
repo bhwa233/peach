@@ -1,3 +1,3 @@
 """Peach application package."""
 
-__version__ = "0.66.1"
+__version__ = "2026.12.20.1"
