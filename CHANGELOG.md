@@ -16,6 +16,16 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.10] - 2026-12-20
+
+### Fixed / 修复
+
+- **Interface**: Fixed desktop cover cards showing "image load interrupted" by restoring direct `/cover` loading instead of speculative virtual-host `.webp` URLs (#1). / **界面**：修复桌面端封面卡片大面积显示「图片加载中断」的问题，恢复稳定的 `/cover` 缓存加载（#1）。
+
+### Changed / 变更
+
+- **Playback**: Pre-warmed resident MPV on desktop window startup and tuned SMB cache, keyframe seek, and directory-scan flags for faster NAS playback (#1). / **播放**：桌面窗口启动即后台预热常驻 MPV，并针对 NAS SMB 机械硬盘优化 128 MiB 预读缓冲与关键帧秒拖（#1）。
+
 ## [2026.12.20.9] - 2026-12-20
 
 ### Fixed / 修复
@@ -1580,6 +1590,7 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
 [Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
+[2026.12.20.10]: https://github.com/bhwa233/peach/compare/v2026.12.20.9...v2026.12.20.10
 [2026.12.20.9]: https://github.com/bhwa233/peach/compare/v2026.12.20.8...v2026.12.20.9
 [2026.12.20.8]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...v2026.12.20.8
 [2026.12.20.7]: https://github.com/bhwa233/peach/compare/v2026.12.20.6...v2026.12.20.7

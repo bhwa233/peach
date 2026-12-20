@@ -282,6 +282,7 @@ internal sealed class PeachWindow : Form
                 if (!result.IsSuccess && result.HttpStatusCode == 0) { FallBack(); return; }
                 ready = true;
                 Show();
+                EnsureMpv();
             };
             core.NavigationCompleted += loaded;
             core.WebMessageReceived += OnWebMessage;
@@ -613,6 +614,8 @@ internal sealed class MpvHost : IDisposable
         args.Append(" --input-ipc-server=\\\\.\\pipe\\").Append(pipeName);
         args.Append(" --idle=yes --keep-open=yes --force-window=yes");
         args.Append(" --hwdec=auto-safe --osc=yes --script-opts=osc-visibility=never --osd-level=0");
+        args.Append(" --cache=yes --demuxer-max-bytes=128MiB --demuxer-max-back-bytes=64MiB --demuxer-readahead-secs=30");
+        args.Append(" --hr-seek=no --autoload-files=no --cover-art-auto=no --audio-file-auto=no");
         args.Append(" --no-terminal --really-quiet");
 
         var startInfo = new ProcessStartInfo(executable, args.ToString())

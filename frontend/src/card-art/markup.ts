@@ -63,18 +63,6 @@ export const CARD_COVER_SMALL_DPR = 1.5;
 export const cardCoverUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string }): string =>
   coverUrl(item, (window.devicePixelRatio || 1) <= CARD_COVER_SMALL_DPR ? 2 : 1);
 
-/** 桌面端 WebView2 虚拟主机直读本地 SSD 封面缩略图，绕过 Python HTTP 栈；若尚未生成由 `fallbacks` 自动回退 `/cover`。 */
-const desktopCoverThumbUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string }, front: boolean): string => {
-  const host = (window as unknown as { peachDesktop?: { coverVirtualHost?: string } }).peachDesktop?.coverVirtualHost;
-  if (!host) return '';
-  const key = (item.cover_key || item.code || '').trim();
-  if (!key || key.includes('/') || key.includes('\\')) return '';
-  const small = (window.devicePixelRatio || 1) <= CARD_COVER_SMALL_DPR;
-  const stem = front ? `${key}.front` : key;
-  const spec = small ? '800.85' : '1600.90';
-  return withVersion(`${host}/${encodeURIComponent(stem)}.${spec}.previews-v2.webp`, item.cover_version);
-};
-
 /** 装好的 DMM 竖版正封（`/cover?front=1`），派生档与版本同封面。取景提示带 `front` 时才有。 */
 export const cardFrontUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string }): string =>
   cardCoverUrl(item).replace('/cover?', '/cover?front=1&');
@@ -266,10 +254,7 @@ export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = fal
      大图／小图原地切换时换图不换元素（`relayoutJavImages`）。 */
   const front = !options.fill && item.cover_frame?.front && item.poster_box?.method !== 'manual' ? cardFrontUrl(item) : '';
   const whole = cardCoverUrl(item);
-  const httpSrc = front && layout === 'big' ? front : whole;
-  const direct = desktopCoverThumbUrl(item, Boolean(front && layout === 'big'));
-  const src = direct || httpSrc;
-  const fallbacks = direct ? [httpSrc, ...(options.fallbacks || [])] : (options.fallbacks || []);
+  const src = front && layout === 'big' ? front : whole;
   const pair = front ? ` data-cover-front="${esc(front)}" data-cover-whole="${esc(whole)}"` : '';
   const wide = /ブルーレイ|blu[\s-]?ray/i.test(String(item.title || item.display_title || item.name || ''));
   const f = item.cover_frame || {};
@@ -287,7 +272,7 @@ export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = fal
   // 小图看整张（含剧照拼贴），大图只取右侧正封。
   const priority = options.fetchPriority ? ` fetchpriority="${options.fetchPriority}"` : '';
   return `<img class="poster cover ${layout === 'small' ? 'whole' : 'front'}" src="${src}"
-    width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority} data-cover-code="${esc(item.code || '')}"${wide ? ' data-wide-sleeve="1"' : ''}${still ? ' data-cover-layout="still"' : ''}${face}${box}${manual}${pair}${options.fill ? ' data-cover-fill' : ''} ${imageFallbackAttrs({ fallbacks })}>`;
+    width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority} data-cover-code="${esc(item.code || '')}"${wide ? ' data-wide-sleeve="1"' : ''}${still ? ' data-cover-layout="still"' : ''}${face}${box}${manual}${pair}${options.fill ? ' data-cover-fill' : ''} ${imageFallbackAttrs({ fallbacks: options.fallbacks || [] })}>`;
 }
 
 /** 封面格的两种图：官方封套（取景链接管）或预览图。空串是这一条没有可用的图。 */
