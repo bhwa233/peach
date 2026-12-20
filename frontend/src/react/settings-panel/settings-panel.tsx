@@ -674,6 +674,15 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
           onToggle={(on) => { settings.completionPrompt = on; save() }} />
       </SettingsCard>
       <SettingsCard title={t('navigation:sidebar.home')}>
+        <Row title={t('settings:preferencesPanel.gridColumns')} description={t('settings:preferencesPanel.gridColumnsHelp')}>
+          <SelectField id="gridColumnsSetting" label={t('settings:preferencesPanel.gridColumns')}
+            options={[
+              ['0', t('settings:preferencesPanel.gridColumnsAuto')] as const,
+              ...[2, 3, 4, 5, 6, 7, 8].map((count) => [String(count), t('settings:preferencesPanel.gridColumnsCount', { count })] as const),
+            ]}
+            value={String(settings.gridColumns || 0)} epoch={epoch}
+            onPick={(value) => { settings.gridColumns = Number(value) || 0; save(); current.changed('gridColumns') }} />
+        </Row>
         <ToggleRow id="homeTiersSetting" title={t('settings:preferencesPanel.homeTiers')} checked={settings.homeTiers}
           onToggle={(on) => { settings.homeTiers = on; save(); current.changed('homeTiers') }} />
         <ToggleRow id="homePreviewOnlySetting" title={t('settings:preferencesPanel.homePreviewOnly')}

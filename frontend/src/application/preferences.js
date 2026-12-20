@@ -253,8 +253,15 @@ preferencesState.settingsEffects = {
     state.thumb=preferencesState.appSettings.homePreviewOnly?'1':'0';notifyShell();
     paintCatalogFilter({previewOnly:state.thumb==='1'});replaceCatalogAddress();
   },
+  gridColumns:()=>{
+    const cols=preferencesState.appSettings.gridColumns;
+    const root=document.documentElement;
+    if(cols>=2&&cols<=8){root.dataset.gridColumns=String(cols);root.style.setProperty('--grid-columns',String(cols))}
+    else{delete root.dataset.gridColumns;root.style.removeProperty('--grid-columns')}
+  },
   containHomeScroll:()=>document.documentElement.toggleAttribute('data-contain-home-scroll',preferencesState.appSettings.containHomeScroll),
 };
+preferencesState.settingsEffects.gridColumns();
 preferencesState.settingsEffects.containHomeScroll();
 preferencesState.syncGlassOptics = ()=>{};
 preferencesState.placeSidebarHead = ()=>{};

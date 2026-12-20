@@ -62,6 +62,11 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile)), 1fr));
   gap: 24px;
 }
+@media (min-width: 721px) {
+  :root[data-grid-columns] .peach-react [data-media-grid] {
+    grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  }
+}
 /* 同一网格行里的卡片共享完整高度。 */
 .peach-react [data-media-grid] > [data-media-card] { align-self: stretch; }
 /* 详情页接着看那一排：岛根挂在作品详情的横排 `[data-related-row]` 里，卡片在这一层横着排，卡距同那一排。 */

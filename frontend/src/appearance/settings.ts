@@ -90,6 +90,8 @@ export interface AppSettings extends BrowsePreferences {
   homeTiers: boolean;
   /** 首页默认只显示有预览图的作品；首页读数旁的「显示全部」临时看全部。 */
   homePreviewOnly: boolean;
+  /** 网格每行固定列数；0 表示按卡片宽度自动计算。 */
+  gridColumns: number;
   containHomeScroll: boolean;
   /** 网格、列表与详情里的缺图补全提示条；条上的关闭钮把它写成 false。 */
   completionPrompt: boolean;
@@ -129,7 +131,7 @@ export const DEFAULT_SETTINGS = {
   sortControls: {},
   libraryOrder: [],
   catalogView: 'cards', recentTags: [] as string[], queueSort: {}, pageSizes: {}, localAppearance: false,
-  homeTiers: true, homePreviewOnly: false, autoChineseSubtitles: false,
+  homeTiers: true, homePreviewOnly: false, gridColumns: 0, autoChineseSubtitles: false,
 } as const;
 
 /** 白名单里的值原样给回，否则给 `fallback`。 */
@@ -179,6 +181,8 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.uiSounds = settings.uiSounds !== false;
   settings.homeTiers = settings.homeTiers !== false;
   settings.homePreviewOnly = settings.homePreviewOnly === true;
+  const rawCols = +(settings.gridColumns as number);
+  settings.gridColumns = Number.isInteger(rawCols) && rawCols >= 2 && rawCols <= 8 ? rawCols : 0;
   settings.containHomeScroll = settings.containHomeScroll === true;
   settings.completionPrompt = settings.completionPrompt !== false;
   settings.searchRecommendations = settings.searchRecommendations !== false;

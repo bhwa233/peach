@@ -37,6 +37,7 @@ export interface PanelSettings {
   systemLanguage: InterfaceLanguage | null;
   homeTiers: boolean;
   homePreviewOnly: boolean;
+  gridColumns?: number;
   containHomeScroll: boolean;
   completionPrompt: boolean;
   searchRecommendations: boolean;
@@ -82,6 +83,7 @@ export type SettingsEffect =
   | 'groupCollapse' | 'feedCompilations' | 'miniplayer' | 'javImage'
   | 'searchHistoryLimit' | 'performerNameLanguage'
   | 'homeTiers' | 'homePreviewOnly'
+  | 'gridColumns'
   | 'containHomeScroll'
   | 'searchRecommendations';
 

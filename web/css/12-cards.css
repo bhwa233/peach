@@ -72,6 +72,7 @@ h2[data-page-title]{margin:0;font:var(--board-title)}
    两张卡的悬停面就顶到邻卡上。 */
 .grid{gap:24px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile)),1fr))}
+@media (min-width:721px){:root[data-grid-columns] .grid{grid-template-columns:repeat(var(--grid-columns),minmax(0,1fr))}}
 .card{cursor:pointer;display:flex;flex-direction:column;gap:8px;min-width:0;border-radius:var(--surface-radius);
   position:relative;transition:transform .18s ease,filter .18s ease,background-color .15s ease,box-shadow .15s ease;transform-origin:center}
 /* 垃圾文件队列里，视口外的卡片跳过渲染：滚动和侧栏开合时要算的只剩屏上那几十张。
