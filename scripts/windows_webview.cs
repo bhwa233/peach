@@ -355,6 +355,15 @@ internal sealed class PeachWindow : Form
                     SetMpvFullscreen(!mpvFullscreen);
                 else if (command == "peach-exit-fullscreen")
                     SetMpvFullscreen(false);
+                else if (command == "peach-escape")
+                {
+                    if (mpvFullscreen) SetMpvFullscreen(false);
+                    else PostMpvEvent(new Dictionary<string, object> { { "type", "escape" } });
+                }
+                else if (command == "peach-focus-web")
+                {
+                    if (!mpvFullscreen) view.Focus();
+                }
             }));
         }
         catch (InvalidOperationException) { }
@@ -377,7 +386,11 @@ internal sealed class PeachWindow : Form
             mpvPanel.Bounds = ClientRectangle;
             mpvPanel.Visible = true;
             mpvPanel.BringToFront();
-            if (mpv != null) mpv.SetOscVisibility("auto");
+            if (mpv != null)
+            {
+                mpv.SetEmbedMouseEnabled(false);
+                mpv.SetOscVisibility("auto");
+            }
         }
         else
         {
@@ -388,7 +401,12 @@ internal sealed class PeachWindow : Form
             if (!savedMpvBounds.IsEmpty)
                 mpvPanel.Bounds = savedMpvBounds;
             mpvPanel.Visible = savedMpvVisible;
-            if (mpv != null) mpv.SetOscVisibility("never");
+            if (mpv != null)
+            {
+                mpv.SetOscVisibility("never");
+                mpv.SetEmbedMouseEnabled(true);
+            }
+            view.Focus();
         }
         PostMpvEvent(new Dictionary<string, object>
         {
@@ -511,6 +529,10 @@ internal sealed class PeachWindow : Form
         }
         else if (type == "mpv:speed")
             mpv.SetProperty("speed", GetDouble(msg, "speed", 1.0));
+        else if (type == "mpv:osd")
+            mpv.ShowText(GetString(msg, "text"), (int)Math.Round(GetDouble(msg, "duration", 800.0)));
+        else if (type == "mpv:frame-step")
+            mpv.FrameStep(GetBool(msg, "back", false));
         else if (type == "mpv:track")
         {
             string kind = GetString(msg, "kind");
@@ -587,6 +609,7 @@ internal sealed class MpvHost : IDisposable
     private Thread worker;
     private volatile bool disposed;
     private long lastTimeTick;
+    private long lastCacheTick;
 
     public MpvHost(string executable, IntPtr hostHandle, Action<Dictionary<string, object>> onEvent, Action<string> onClientCommand)
     {
@@ -614,7 +637,8 @@ internal sealed class MpvHost : IDisposable
         args.Append(" --input-ipc-server=\\\\.\\pipe\\").Append(pipeName);
         args.Append(" --idle=yes --keep-open=yes --force-window=yes");
         args.Append(" --vo=gpu --gpu-api=d3d11 --hwdec=auto-safe --vd-lavc-fast --volume-max=100");
-        args.Append(" --osc=yes --script-opts=osc-visibility=never --osd-level=0");
+        args.Append(" --osc=yes --script-opts=osc-visibility=never --osd-level=1 --osd-bar=no --osd-duration=800");
+        args.Append(" --osd-font-size=28 --osd-margin-x=20 --osd-margin-y=18 --osd-border-size=1.5");
         args.Append(" --cache=yes --demuxer-max-bytes=150MiB --demuxer-max-back-bytes=64MiB --demuxer-readahead-secs=60 --stream-buffer-size=4MiB");
         args.Append(" --hr-seek=no --hr-seek-framedrop=yes --autoload-files=no --cover-art-auto=no --audio-file-auto=no");
         args.Append(" --no-terminal --really-quiet");
@@ -664,6 +688,27 @@ internal sealed class MpvHost : IDisposable
     public void SetOscVisibility(string mode)
     {
         SendCommand(new object[] { "script-message", "osc-visibility", mode });
+    }
+
+    public void SetEmbedMouseEnabled(bool enabled)
+    {
+        if (enabled)
+            SendCommand(new object[] { "enable-section", "peach-embed", "allow-hide-cursor+allow-vo-dragging" });
+        else
+            SendCommand(new object[] { "disable-section", "peach-embed" });
+    }
+
+    public void ShowText(string text, int durationMs)
+    {
+        if (string.IsNullOrEmpty(text))
+            SendCommand(new object[] { "show-text", "", 1 });
+        else
+            SendCommand(new object[] { "show-text", text, Math.Max(100, durationMs) });
+    }
+
+    public void FrameStep(bool back)
+    {
+        SendCommand(new object[] { back ? "frame-back-step" : "frame-step" });
     }
 
     private void SendCommand(object[] cmd)
@@ -731,15 +776,29 @@ internal sealed class MpvHost : IDisposable
                 WriteRaw(sw, new object[] { "observe_property", 8, "eof-reached" });
                 WriteRaw(sw, new object[] { "observe_property", 9, "track-list" });
                 WriteRaw(sw, new object[] { "observe_property", 10, "seeking" });
-                WriteRaw(sw, new object[] { "keybind", "MBTN_LEFT", "cycle pause" });
-                WriteRaw(sw, new object[] { "keybind", "MBTN_LEFT_DBL", "script-message peach-toggle-fullscreen" });
-                WriteRaw(sw, new object[] { "keybind", "ESC", "script-message peach-exit-fullscreen" });
-                WriteRaw(sw, new object[] { "keybind", "f", "script-message peach-toggle-fullscreen" });
-                WriteRaw(sw, new object[] { "keybind", "SPACE", "cycle pause" });
-                WriteRaw(sw, new object[] { "keybind", "LEFT", "seek -5 relative+keyframes" });
-                WriteRaw(sw, new object[] { "keybind", "RIGHT", "seek 5 relative+keyframes" });
-                WriteRaw(sw, new object[] { "keybind", "WHEEL_UP", "add volume 5" });
-                WriteRaw(sw, new object[] { "keybind", "WHEEL_DOWN", "add volume -5" });
+                WriteRaw(sw, new object[] { "observe_property", 11, "demuxer-cache-time" });
+                string globalBinds =
+                    "WHEEL_UP add volume 5\n" +
+                    "WHEEL_DOWN add volume -5\n" +
+                    "SPACE cycle pause\n" +
+                    "LEFT seek -5 relative+keyframes\n" +
+                    "RIGHT seek 5 relative+keyframes\n" +
+                    "Shift+LEFT seek -30 relative+keyframes\n" +
+                    "Shift+RIGHT seek 30 relative+keyframes\n" +
+                    "UP add volume 5\n" +
+                    "DOWN add volume -5\n" +
+                    "m cycle mute\n" +
+                    ", frame-back-step\n" +
+                    ". frame-step\n" +
+                    "f script-message peach-toggle-fullscreen\n" +
+                    "ESC script-message peach-escape\n";
+                string embedBinds =
+                    "MBTN_LEFT cycle pause; script-message peach-focus-web\n" +
+                    "MBTN_LEFT_DBL cycle pause; script-message peach-toggle-fullscreen\n";
+                WriteRaw(sw, new object[] { "define-section", "peach-global", globalBinds, "force" });
+                WriteRaw(sw, new object[] { "enable-section", "peach-global", "allow-hide-cursor+allow-vo-dragging" });
+                WriteRaw(sw, new object[] { "define-section", "peach-embed", embedBinds, "force" });
+                WriteRaw(sw, new object[] { "enable-section", "peach-embed", "allow-hide-cursor+allow-vo-dragging" });
                 while (pending.Count > 0)
                     sw.WriteLine(pending.Dequeue());
                 sw.Flush();
@@ -795,6 +854,12 @@ internal sealed class MpvHost : IDisposable
                 long now = Stopwatch.GetTimestamp();
                 if (now - lastTimeTick < Stopwatch.Frequency / 10) return;
                 lastTimeTick = now;
+            }
+            else if (name == "demuxer-cache-time")
+            {
+                long now = Stopwatch.GetTimestamp();
+                if (now - lastCacheTick < Stopwatch.Frequency / 4) return;
+                lastCacheTick = now;
             }
             object data = null;
             msg.TryGetValue("data", out data);

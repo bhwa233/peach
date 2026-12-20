@@ -38,7 +38,9 @@ interface DesktopMediaPath {
 }
 
 const VOLUME_STORAGE_KEY = 'peach.mpv.volume.v1';
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const HOLD_SPEED = 2.5;
+const HOLD_DELAY_MS = 250;
 const MEDIA_PATH_CACHE_TTL_MS = 15_000;
 const mediaPathCache = new Map<number, { at: number; promise: Promise<DesktopMediaPath> }>();
 
@@ -142,10 +144,15 @@ export function mountDesktopMpvPlayer(
   let paused = !(options.autoplay ?? true);
   let duration = realDuration(item.duration) || 0;
   let currentTime = options.resume?.time && options.resume.time > 0 ? options.resume.time : 0;
+  let bufferedTime = 0;
   let seeking = false;
   let seekGuardUntil = 0;
   let scrubTimer = 0;
   let progressTimer = 0;
+  let holdTimer = 0;
+  let holdActive = false;
+  let holdBaseSpeed = 1;
+  let rightDownAt = 0;
   let lastScrubSent = 0;
   let pendingScrubTarget: number | null = null;
   let fullscreen = false;
@@ -157,6 +164,7 @@ export function mountDesktopMpvPlayer(
   let tracks: MpvTrack[] = [];
   let lastSavedTime = -1;
   let lastSaveStamp = 0;
+  let initialVolumeSynced = false;
 
   const key = playbackKey('item', item);
   const controller = new AbortController();
@@ -199,6 +207,17 @@ export function mountDesktopMpvPlayer(
   seekTip.setAttribute('data-mpv-seek-tip', '');
   seekTip.hidden = true;
 
+  const seekTrack = document.createElement('div');
+  seekTrack.setAttribute('data-mpv-track', '');
+
+  const seekBuffered = document.createElement('div');
+  seekBuffered.setAttribute('data-mpv-buffered', '');
+
+  const seekPlayed = document.createElement('div');
+  seekPlayed.setAttribute('data-mpv-played', '');
+
+  seekTrack.append(seekBuffered, seekPlayed);
+
   const seekInput = document.createElement('input');
   seekInput.type = 'range';
   seekInput.min = '0';
@@ -207,7 +226,7 @@ export function mountDesktopMpvPlayer(
   seekInput.value = String(currentTime);
   seekInput.setAttribute('data-mpv-seek', '');
 
-  seekWrap.append(seekTip, seekInput);
+  seekWrap.append(seekTip, seekTrack, seekInput);
 
   const speedSelect = document.createElement('select');
   speedSelect.setAttribute('data-mpv-select', 'speed');
@@ -259,12 +278,70 @@ export function mountDesktopMpvPlayer(
   root.append(surface, controls);
   frame.append(root);
 
+  const showOsd = (text: string, durationMs = 800) => {
+    bridge.send({ type: 'mpv:osd', text, duration: durationMs });
+  };
+
+  const renderBars = () => {
+    if (duration <= 0) {
+      seekPlayed.style.width = '0%';
+      seekBuffered.style.width = '0%';
+      return;
+    }
+    const playedPct = Math.max(0, Math.min(100, (currentTime / duration) * 100));
+    const bufPct = Math.max(playedPct, Math.min(100, (bufferedTime / duration) * 100));
+    seekPlayed.style.width = `${playedPct.toFixed(2)}%`;
+    seekBuffered.style.width = `${bufPct.toFixed(2)}%`;
+  };
+
   const renderTime = () => {
     timeEl.textContent = `${fmtClock(currentTime)} / ${fmtClock(duration)}`;
     if (!seeking) {
       if (duration > 0) seekInput.max = String(duration);
       seekInput.value = String(Math.min(duration || currentTime, currentTime));
     }
+    renderBars();
+  };
+
+  const applyVolume = (nextVolume: number, nextMuted: boolean, notifyOsd = true) => {
+    volume = Math.max(0, Math.min(100, Math.round(nextVolume)));
+    muted = nextMuted || volume === 0;
+    volInput.value = String(volume);
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    persistVolume(volume, muted);
+    bridge.send({ type: 'mpv:volume', volume, mute: muted });
+    if (notifyOsd) showOsd(muted ? '🔇 Muted' : `🔊 ${volume}%`);
+  };
+
+  const applySpeed = (nextSpeed: number, notifyOsd = true) => {
+    speed = nextSpeed;
+    speedSelect.value = String(speed);
+    bridge.send({ type: 'mpv:speed', speed });
+    if (notifyOsd) showOsd(`${speed}x`);
+  };
+
+  const stepSpeed = (delta: number) => {
+    const idx = SPEED_OPTIONS.findIndex((s) => Math.abs(s - speed) < 0.01);
+    const base = idx >= 0 ? idx : SPEED_OPTIONS.indexOf(1);
+    const nextIdx = Math.max(0, Math.min(SPEED_OPTIONS.length - 1, base + delta));
+    applySpeed(SPEED_OPTIONS[nextIdx] ?? 1, true);
+  };
+
+  const doRelativeSeek = (deltaSec: number) => {
+    currentTime = Math.max(0, duration > 0 ? Math.min(duration, currentTime + deltaSec) : currentTime + deltaSec);
+    seekGuardUntil = performance.now() + 800;
+    renderTime();
+    bridge.send({ type: 'mpv:seek', time: deltaSec, relative: true });
+    showOsd(deltaSec > 0 ? `⏩ +${deltaSec}s` : `⏪ ${deltaSec}s`);
+    scheduleProgressSave();
+  };
+
+  const endHoldSpeed = () => {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0 }
+    if (!holdActive) return;
+    holdActive = false;
+    applySpeed(holdBaseSpeed, false);
+    showOsd(`${holdBaseSpeed}x`, 600);
   };
 
   const renderTracks = () => {
@@ -379,6 +456,7 @@ export function mountDesktopMpvPlayer(
     paused = !paused;
     playBtn.textContent = paused ? '▶' : '⏸';
     bridge.send({ type: 'mpv:pause', paused });
+    showOsd(paused ? '⏸ Paused' : '▶ Playing', 700);
     if (paused) reportProgress(true);
   });
 
@@ -410,12 +488,7 @@ export function mountDesktopMpvPlayer(
   controls.addEventListener('wheel', (event) => {
     event.preventDefault();
     const step = event.deltaY < 0 ? 5 : -5;
-    volume = Math.max(0, Math.min(100, Math.round(volume) + step));
-    muted = volume === 0;
-    volInput.value = String(volume);
-    muteBtn.textContent = muted ? '🔇' : '🔊';
-    persistVolume(volume, muted);
-    bridge.send({ type: 'mpv:volume', volume, mute: muted });
+    applyVolume(volume + step, false, true);
   }, { passive: false });
 
   seekInput.addEventListener('input', () => {
@@ -423,6 +496,7 @@ export function mountDesktopMpvPlayer(
     const target = Number(seekInput.value) || 0;
     currentTime = target;
     timeEl.textContent = `${fmtClock(currentTime)} / ${fmtClock(duration)}`;
+    renderBars();
     const now = performance.now();
     const elapsed = now - lastScrubSent;
     if (elapsed >= 150) {
@@ -454,8 +528,7 @@ export function mountDesktopMpvPlayer(
   });
 
   speedSelect.addEventListener('change', () => {
-    speed = Number(speedSelect.value) || 1;
-    bridge.send({ type: 'mpv:speed', speed });
+    applySpeed(Number(speedSelect.value) || 1, true);
   });
 
   audioSelect.addEventListener('change', () => {
@@ -468,18 +541,11 @@ export function mountDesktopMpvPlayer(
   });
 
   muteBtn.addEventListener('click', () => {
-    muted = !muted;
-    muteBtn.textContent = muted || volume === 0 ? '🔇' : '🔊';
-    persistVolume(volume, muted);
-    bridge.send({ type: 'mpv:volume', mute: muted });
+    applyVolume(volume, !muted, true);
   });
 
   volInput.addEventListener('input', () => {
-    volume = Number(volInput.value) || 0;
-    muted = volume === 0;
-    muteBtn.textContent = muted ? '🔇' : '🔊';
-    persistVolume(volume, muted);
-    bridge.send({ type: 'mpv:volume', volume, mute: muted });
+    applyVolume(Number(volInput.value) || 0, false, true);
   });
 
   fsBtn.addEventListener('click', () => {
@@ -497,27 +563,74 @@ export function mountDesktopMpvPlayer(
       playBtn.click();
     } else if (event.code === 'ArrowLeft') {
       event.preventDefault();
-      currentTime = Math.max(0, currentTime - 5);
-      seekGuardUntil = performance.now() + 800;
-      renderTime();
-      bridge.send({ type: 'mpv:seek', time: -5, relative: true });
-      scheduleProgressSave();
+      doRelativeSeek(event.shiftKey ? -30 : -5);
     } else if (event.code === 'ArrowRight') {
       event.preventDefault();
-      currentTime = duration > 0 ? Math.min(duration, currentTime + 5) : currentTime + 5;
-      seekGuardUntil = performance.now() + 800;
-      renderTime();
-      bridge.send({ type: 'mpv:seek', time: 5, relative: true });
-      scheduleProgressSave();
+      if (event.shiftKey) {
+        doRelativeSeek(30);
+        return;
+      }
+      if (event.repeat) return;
+      rightDownAt = performance.now();
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        if (released || rightDownAt === 0) return;
+        holdBaseSpeed = speed;
+        holdActive = true;
+        applySpeed(HOLD_SPEED, false);
+        showOsd(`▶▶ ${HOLD_SPEED}x`, 30000);
+      }, HOLD_DELAY_MS);
+    } else if (event.code === 'ArrowUp') {
+      event.preventDefault();
+      applyVolume(volume + 5, false, true);
+    } else if (event.code === 'ArrowDown') {
+      event.preventDefault();
+      applyVolume(volume - 5, false, true);
     } else if (event.code === 'KeyF') {
       event.preventDefault();
       bridge.send({ type: 'mpv:fullscreen', active: !fullscreen });
     } else if (event.code === 'KeyM') {
       event.preventDefault();
       muteBtn.click();
+    } else if (event.code === 'BracketLeft') {
+      event.preventDefault();
+      stepSpeed(-1);
+    } else if (event.code === 'BracketRight') {
+      event.preventDefault();
+      stepSpeed(1);
+    } else if (event.code === 'Backspace') {
+      event.preventDefault();
+      applySpeed(1, true);
+    } else if (event.code === 'Comma') {
+      event.preventDefault();
+      bridge.send({ type: 'mpv:frame-step', back: true });
+      showOsd('⏮ -1f', 600);
+    } else if (event.code === 'Period') {
+      event.preventDefault();
+      bridge.send({ type: 'mpv:frame-step', back: false });
+      showOsd('⏭ +1f', 600);
     }
   };
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (event.code !== 'ArrowRight') return;
+    if (rightDownAt === 0) return;
+    const heldMs = performance.now() - rightDownAt;
+    rightDownAt = 0;
+    if (holdActive) {
+      endHoldSpeed();
+      return;
+    }
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0 }
+    if (heldMs < HOLD_DELAY_MS) doRelativeSeek(5);
+  };
+  const onWindowBlur = () => {
+    rightDownAt = 0;
+    endHoldSpeed();
+  };
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
 
   const onMessage = (event: { data: unknown }) => {
     if (released) return;
@@ -549,6 +662,11 @@ export function mountDesktopMpvPlayer(
       scheduleRect();
       return;
     }
+    if (type === 'escape') {
+      const stage = document.getElementById('stage') as HTMLDialogElement | null;
+      if (stage?.open) stage.dispatchEvent(new Event('cancel', { cancelable: true }));
+      return;
+    }
     if (type === 'property') {
       const name = String(payload.name || '');
       const val = payload.value;
@@ -558,6 +676,9 @@ export function mountDesktopMpvPlayer(
           renderTime();
         }
         reportProgress(false);
+      } else if (name === 'demuxer-cache-time' && typeof val === 'number' && Number.isFinite(val)) {
+        bufferedTime = Math.max(0, val);
+        renderBars();
       } else if (name === 'seeking' && typeof val === 'boolean') {
         if (!val) seekGuardUntil = 0;
         spinner.hidden = !val && !buffering;
@@ -576,10 +697,14 @@ export function mountDesktopMpvPlayer(
         buffering = val;
         spinner.hidden = !buffering;
       } else if (name === 'volume' && typeof val === 'number' && Number.isFinite(val)) {
-        volume = Math.max(0, Math.min(100, val));
-        volInput.value = String(Math.round(volume));
+        const nextVol = Math.max(0, Math.min(100, Math.round(val)));
+        const changed = initialVolumeSynced && Math.abs(nextVol - Math.round(volume)) >= 1;
+        initialVolumeSynced = true;
+        volume = nextVol;
+        volInput.value = String(volume);
         muteBtn.textContent = muted || volume === 0 ? '🔇' : '🔊';
         persistVolume(volume, muted);
+        if (changed) showOsd(muted || volume === 0 ? '🔇 Muted' : `🔊 ${volume}%`);
       } else if (name === 'mute' && typeof val === 'boolean') {
         muted = val;
         muteBtn.textContent = muted || volume === 0 ? '🔇' : '🔊';
@@ -630,6 +755,7 @@ export function mountDesktopMpvPlayer(
     if (rafRect) cancelAnimationFrame(rafRect);
     if (scrubTimer) clearTimeout(scrubTimer);
     if (progressTimer) clearTimeout(progressTimer);
+    if (holdTimer) clearTimeout(holdTimer);
     mediaPathCache.delete(item.id);
     reportProgress(true);
     bridge.send({ type: 'mpv:stop' });
@@ -639,6 +765,8 @@ export function mountDesktopMpvPlayer(
     window.removeEventListener('resize', scheduleRect);
     document.removeEventListener('visibilitychange', scheduleRect);
     window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onWindowBlur);
     webview.removeEventListener('message', onMessage);
     root.remove();
   };
