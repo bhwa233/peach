@@ -337,7 +337,9 @@ def _local_playback(request: Request, id: int, player: str):
     try:
         if player == 'custom':
             return {'opened': launcher.open_custom_media(path)}
-        launcher.open_media(path, player, track=_playback_tracker(request.app.state, id))
+        start_seconds = _saved_resume_seconds(request.app.state, id)
+        launcher.open_media(path, player, track=_playback_tracker(request.app.state, id),
+                            start_seconds=start_seconds)
     except PickerBusy as exc:
         raise HTTPException(409, error_detail(exc)) from None
     except PickerUnavailable as exc:
@@ -354,18 +356,40 @@ def _local_playback(request: Request, id: int, player: str):
     return {'opened': True}
 
 
+def _saved_resume_seconds(state, asset_id: int) -> float:
+    """读回该作品上次保存的续播秒数，交给外部播放器（mpv/IINA/VLC）直接从断点起播。"""
+    try:
+        from . import subtitle_memory
+        memory = subtitle_memory.SubtitleMemory(state.web_contract.follow_state_root / 'player-subtitles',
+                                                f'item:{asset_id}').read()
+        pos = memory.get('position')
+        if isinstance(pos, dict) and isinstance(pos.get('seconds'), (int, float)) and pos['seconds'] > 1:
+            return float(pos['seconds'])
+    except Exception:
+        pass
+    return 0.0
+
+
 def _playback_tracker(state, asset_id: int):
-    """外部播放器回报的进度按网页播放器同一口径写：首次前进计一次播放，其余进活动记录。"""
+    """外部播放器回报的进度按网页播放器同一口径写：首次前进计一次播放，其余进活动记录并同步续播断点。"""
+    from . import subtitle_memory
     from .playback_tracking import Session
     from .web_activity import w_activity, w_play
     trackers, contract = state.playback_trackers, state.web_contract
     if not trackers.has_room():
         return None
+    memory_root = contract.follow_state_root / 'player-subtitles'
 
     def report(body: dict, first: bool) -> None:
         if first:
             w_play(contract, {'id': asset_id})
         w_activity(contract, body)
+        try:
+            seconds = 0.0 if body.get('ended') else max(0.0, float(body.get('position') or 0.0))
+            subtitle_memory.SubtitleMemory(memory_root, f'item:{asset_id}').patch(
+                {'position': {'seconds': seconds, 'updated_at': int(time.time() * 1000)}})
+        except Exception:
+            LOGGER.debug('Failed to sync external player resume position: asset=%s', asset_id, exc_info=True)
 
     return lambda connect, alive: trackers.start(Session(asset_id, connect, alive, report))
 

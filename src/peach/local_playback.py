@@ -39,13 +39,15 @@ def installed() -> dict[str, tuple[str, str]]:
     else:
         for key, name, relatives in [
             ('vlc', 'VLC', ('VideoLAN/VLC/vlc.exe',)),
-            ('mpv', 'mpv', ('mpv/mpv.exe',)),
+            ('mpv', 'mpv', ('mpv/mpv.exe', 'mpv.net/mpv.exe', 'scoop/apps/mpv/current/mpv.exe', 'scoop/shims/mpv.exe')),
             ('potplayer', 'PotPlayer', ('DAUM/PotPlayer/PotPlayerMini64.exe', 'DAUM/PotPlayer/PotPlayerMini.exe',
                                       'PotPlayer/PotPlayerMini64.exe', 'PotPlayer/PotPlayerMini.exe')),
         ]:
             candidates = [shutil.which(Path(relative).name) for relative in relatives]
+            if key == 'mpv':
+                candidates.append(str(Path(sys.executable).resolve().parent / 'tools' / 'mpv' / 'mpv.exe'))
             candidates.extend(str(Path(os.environ[root]) / relative) for relative in relatives
-                              for root in ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'] if os.environ.get(root))
+                              for root in ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA', 'USERPROFILE'] if os.environ.get(root))
             found = next((path for path in candidates if path and Path(path).is_file()), None)
             if found:
                 result[key] = (name, found)
@@ -55,10 +57,24 @@ def installed() -> dict[str, tuple[str, str]]:
 Track = Callable[[Callable[[], 'tracking.Probe'], Callable[[], bool]], bool]
 
 
-def _tracked_command(key: str, program: str, path: Path) -> tuple[list[str], Callable[[], 'tracking.Probe']] | None:
+def _resume_args(key: str, start_seconds: float) -> list[str]:
+    if start_seconds <= 1.0:
+        return []
+    if key == 'mpv':
+        return [f'--start={start_seconds:.1f}']
+    if key == 'iina':
+        return [f'--mpv-start={start_seconds:.1f}']
+    if key == 'vlc':
+        return [f'--start-time={int(start_seconds)}']
+    return []
+
+
+def _tracked_command(key: str, program: str, path: Path, *,
+                     start_seconds: float = 0.0) -> tuple[list[str], Callable[[], 'tracking.Probe']] | None:
     """mpv 与 IINA 开 JSON IPC，VLC 开只听回环的 HTTP 接口；名字、端口、密码每次随机。"""
     token = secrets.token_hex(12)
     mac = sys.platform == 'darwin'
+    resume = _resume_args(key, start_seconds)
     if key in {'mpv', 'iina'}:
         address = tracking.mpv_address(token)
         if key == 'iina':
@@ -66,21 +82,21 @@ def _tracked_command(key: str, program: str, path: Path) -> tuple[list[str], Cal
                 return None
             # DEVNULL can be mistaken for piped media. Keep the CLI alive for the IPC tracker.
             command = [str(Path(program) / 'Contents/MacOS/iina-cli'), f'--mpv-input-ipc-server={address}',
-                       '--no-stdin', '--keep-running']
+                       '--no-stdin', '--keep-running', *resume]
         else:
             binary = str(Path(program) / 'Contents/MacOS/mpv') if mac else program
-            command = [binary, f'--input-ipc-server={address}']
+            command = [binary, f'--input-ipc-server={address}', '--force-window=yes', '--hwdec=auto-safe', *resume]
         return command, lambda: tracking.MpvProbe(tracking.connect_mpv(address))
     if key == 'vlc' and not mac:
         port, password = tracking.free_port(), secrets.token_urlsafe(18)
         command = [program, '--extraintf=http', '--http-host=127.0.0.1', f'--http-port={port}',
-                   f'--http-password={password}']
+                   f'--http-password={password}', *resume]
         return command, lambda: tracking.VlcProbe(port, password, path.name)
     return None
 
 
 def open_media(path: Path, player: str = 'default', *, track: Track | None = None,
-               extra_args: Sequence[str] = ()) -> bool:
+               extra_args: Sequence[str] = (), start_seconds: float = 0.0) -> bool:
     """打开文件；`track` 给了且播放器能回报进度时接上跟踪，返回是否接上。
 
     `extra_args` 只给人工验收用（静音、暂停起播），接口不暴露。
@@ -91,14 +107,14 @@ def open_media(path: Path, player: str = 'default', *, track: Track | None = Non
     if player != 'default' and chosen is None:
         raise UserValueError("errors.localPlayback.playerMissing")
     program = chosen[1] if chosen else None
-    tracked = _tracked_command(player, program, path) if program and track else None
+    tracked = _tracked_command(player, program, path, start_seconds=start_seconds) if program and track else None
     if tracked:
         command, connect = tracked
         process = subprocess.Popen([*command, *extra_args, str(path)], stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    cwd=str(Path(command[0]).parent))
         return track(connect, lambda: process.poll() is None)
-    _open_untracked(path, program)
+    _open_untracked(path, program, extra_args=_resume_args(player, start_seconds) if program else ())
     return False
 
 
@@ -132,14 +148,14 @@ def _media_path(path: Path) -> Path:
     return path
 
 
-def _open_untracked(path: Path, program: str | None) -> None:
+def _open_untracked(path: Path, program: str | None, *, extra_args: Sequence[str] = ()) -> None:
     if sys.platform == 'darwin':
         command = ['/usr/bin/open']
         if program:
             command.extend(['-a', program])
         subprocess.run([*command, str(path)], check=True, timeout=10, capture_output=True)
     elif program:
-        subprocess.Popen([program, str(path)], stdin=subprocess.DEVNULL,
+        subprocess.Popen([program, *extra_args, str(path)], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          cwd=str(Path(program).parent))
     else:
