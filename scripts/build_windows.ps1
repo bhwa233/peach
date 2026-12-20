@@ -143,9 +143,13 @@ $ResourceArguments = @()
 $WebViewRuntime = Join-Path $ProjectRoot 'build/windows-webview'
 $ResourceArguments += @('--add-data', "${WebViewRuntime};tools/peach-webview")
 $AmaneRuntime = Join-Path $BuildPath 'amane-runtime'
-& $Python -X utf8 (Join-Path $PSScriptRoot 'build_amane_runtime.py') --destination $AmaneRuntime `
-    --work (Join-Path $BuildPath 'amane-build')
-if ($LASTEXITCODE -ne 0) { throw 'amane runtime build or offline self-check failed.' }
+if ($env:PEACH_REUSE_AMANE_CACHE -eq '1' -and (Test-Path -LiteralPath (Join-Path $AmaneRuntime 'manifest.json') -PathType Leaf)) {
+    Write-Host "Reusing cached amane-runtime at $AmaneRuntime"
+} else {
+    & $Python -X utf8 (Join-Path $PSScriptRoot 'build_amane_runtime.py') --destination $AmaneRuntime `
+        --work (Join-Path $BuildPath 'amane-build')
+    if ($LASTEXITCODE -ne 0) { throw 'amane runtime build or offline self-check failed.' }
+}
 $ResourceArguments += @('--add-data', "${AmaneRuntime};tools/amane-runtime")
 $ResourceEntries = & $Python -X utf8 (Join-Path $ProjectRoot 'src/peach/bundle_resources.py') --root $ProjectRoot
 if ($LASTEXITCODE -ne 0) { throw 'Runtime resource manifest is incomplete.' }
