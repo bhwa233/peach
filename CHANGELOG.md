@@ -16,6 +16,13 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.8] - 2026-12-20
+
+### Added / 新增
+
+- **Playback**: Embedded resident local MPV playback inside the Windows desktop window with a flush bottom control bar and bidirectional progress sync (#1). / **播放**：Windows 桌面端内嵌常驻本地 MPV 硬解播放与下置贴合控制条，支持进度双向同步与弹窗自动避让（#1）。
+- **Desktop**: Added WebView2 direct local SSD cover cache reads, tray window keep-alive instant reopen, and one-time loopback auto-login (#1). / **桌面**：新增 WebView2 本地 SSD 封面缓存直读、窗口托盘保活秒开与本机桌面端免密直进（#1）。
+
 ## [2026.12.20.7] - 2026-12-20
 
 ### Added / 新增

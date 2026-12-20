@@ -57,6 +57,19 @@
 [data-stage]:is([data-stage-kind="item"],[data-stage-kind="jav"]) [data-stage-media]{height:var(--detail-media-height);min-height:0}
 /* 普通视频也受媒体格高度约束，控制条不能落到 overflow 裁切区外。 */
 [data-stage] [data-stage-media]>.video-js{max-height:100%}
+/* 桌面端内嵌 MPV：上方原生视频槽位 + 正下方 44px 贴合式暗色控制条（零重叠、零遮挡）。 */
+[data-stage] [data-mpv-player]{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:#000}
+[data-stage] [data-mpv-surface]{position:relative;flex:1 1 0;min-height:0;width:100%;background:#000;overflow:hidden;display:grid;place-items:center}
+[data-stage] [data-mpv-poster]{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+[data-stage] [data-mpv-surface][data-mpv-ready] [data-mpv-poster]{opacity:0;transition:opacity .15s ease}
+[data-stage] [data-mpv-status]{position:relative;z-index:1;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.65);color:rgba(255,255,255,.88);font-size:12px}
+[data-stage] [data-mpv-controls]{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--detail-surface,#14171c);border-top:1px solid var(--line-soft,rgba(255,255,255,.08));color:var(--ink,#f3f4f6);font-size:12px;user-select:none}
+[data-stage] [data-mpv-btn]{appearance:none;border:0;background:transparent;color:inherit;cursor:pointer;padding:4px 6px;border-radius:6px;font-size:14px;line-height:1}
+[data-stage] [data-mpv-btn]:hover{background:rgba(255,255,255,.1)}
+[data-stage] [data-mpv-time]{font-variant-numeric:tabular-nums;color:var(--muted,#9ca3af);white-space:nowrap;min-width:96px}
+[data-stage] [data-mpv-seek]{flex:1 1 auto;min-width:80px;accent-color:var(--accent,#ff7a90);cursor:pointer;height:4px}
+[data-stage] [data-mpv-volume]{width:72px;accent-color:var(--accent,#ff7a90);cursor:pointer;height:4px}
+[data-stage] [data-mpv-select]{background:rgba(255,255,255,.06);color:inherit;border:1px solid var(--line-soft,rgba(255,255,255,.12));border-radius:6px;padding:2px 6px;font-size:12px;cursor:pointer;max-width:110px}
 [data-stage] [data-skeleton="detail"] [data-stage-media]{width:100%;max-width:100%}
 [data-stage]:is([data-stage-kind="item"],[data-stage-kind="jav"]) [data-skeleton="detail"] [data-stage-media]{aspect-ratio:auto;max-height:none}
 [data-stage] [data-stage-scroll] :is([data-jav-art],[data-item-gallery]){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 116px;align-items:center;justify-items:center}

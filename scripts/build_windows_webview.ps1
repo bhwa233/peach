@@ -44,7 +44,7 @@ try {
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $exe = Join-Path $output 'PeachWindow.exe'
 $icon = Join-Path $project 'resources/peach.ico'
-& $compiler /nologo /target:winexe /platform:x64 /define:TRACE "/win32icon:$icon" "/out:$exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll `
+& $compiler /nologo /target:winexe /platform:x64 /define:TRACE "/win32icon:$icon" "/out:$exe" /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll `
     "/reference:$output/Microsoft.Web.WebView2.Core.dll" "/reference:$output/Microsoft.Web.WebView2.WinForms.dll" `
     (Join-Path $PSScriptRoot 'windows_webview.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Peach WebView2 host build failed.' }
