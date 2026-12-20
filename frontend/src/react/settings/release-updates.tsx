@@ -29,14 +29,14 @@ const STOPS = [65, 75, 90];
 /** 横幅的快照连续这么多次没取得（按 2、4、8、16、30 秒退避，约 2 分钟）就说明连不上。 */
 const LOST_AFTER_FAILURES = 7;
 /** 服务端没给发布页时的去处；检查到新版本后服务端给的是那一版自己的发布页。 */
-const RELEASES_URL = 'https://github.com/peach-mitao/peach/releases';
+const RELEASES_URL = 'https://github.com/bhwa233/peach/releases';
 
 /** 条目里的 issue 或 PR 编号：`#123` 指本仓库，`owner/repo#123` 指别的仓库。 */
 const REFERENCE = /((?:[\w.-]+\/[\w.-]+)?#\d+)/;
 
 function referenceUrl(reference: string): string {
   const [repo, number] = reference.split('#');
-  return `https://github.com/${repo || 'peach-mitao/peach'}/issues/${number}`;
+  return `https://github.com/${repo || 'bhwa233/peach'}/issues/${number}`;
 }
 
 /** 条目文字里反引号包住的片段显示成代码，issue 与 PR 编号显示成链接（GitHub 会把 PR 的 issues 地址转到 PR）。 */
@@ -211,7 +211,7 @@ export function ReleaseUpdates({ initial, initialJob }: { initial: ReleaseState;
       </Stack>}
       <Footer status={<div className="flex flex-wrap items-center gap-3">
         <ExternalLink href="https://peach.video/#download">{t('settings:shared.officialSite')}</ExternalLink>
-        <ExternalLink href="https://github.com/peach-mitao/peach">GitHub</ExternalLink>
+        <ExternalLink href="https://github.com/bhwa233/peach">GitHub</ExternalLink>
         <ExternalLink href={data.release_url || RELEASES_URL}>{t('settings:releaseUpdates.releasePage')}</ExternalLink>
       </div>}>
         <Button variant="ghost" onClick={() => document.dispatchEvent(new Event(RELEASE_NOTICE_EVENT))}>{t('settings:releaseUpdates.whatsNew')}</Button>

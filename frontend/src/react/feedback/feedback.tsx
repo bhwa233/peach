@@ -80,7 +80,7 @@ type FeedbackDiagnostics = {
   health: { ready: boolean; checks: Record<string, boolean>; setup?: boolean; background_deferred: boolean };
   logs: string | null;
 };
-const GITHUB_ISSUES = 'https://github.com/peach-mitao/peach/issues';
+const GITHUB_ISSUES = 'https://github.com/bhwa233/peach/issues';
 const TOP_LAYERS = 'dialog:modal, [data-modal-surface], [data-settings-panel], [role=dialog][aria-modal=true]';
 const TITLE_LIMIT = 120;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];

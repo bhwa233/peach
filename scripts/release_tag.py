@@ -1,21 +1,11 @@
-"""版本号推进与版本标签：发布的唯一入口。
+"""Windows 独立发行使用 --calver 预览，附加 --apply 定版并推送日期标签。
 
-一次发布走两条命令，中间夹一次人的确认：
-
-    python scripts/release_tag.py --bump auto --apply   # 推版本号、起草那一节
-    #  → 人看一眼 `CHANGELOG.md` 新那一节的措辞，这是使用者唯一读到的说明
-    python scripts/release_tag.py --ship --apply        # 提交、推送、等 CI、打标签，
-                                                        # 制品齐了再把 README 直链换到新版本
-
-确认点只有一个，剩下的判据都由脚本挡：`--ship` 拒绝夹带别的改动，拒绝在 Test 转绿前
-打标签，中途停下再跑一次就接着走。人要决定的只是措辞对不对，不是流程走到哪一步了。
-
-版本号只在这里动：每个 `X.Y.Z` 都对应一份可下载的制品，日常集成的提交由 commit
-标识（ADR-0012）。
+标签触发 Windows 构建，制品发布后更新 README。其余模式保留给原有发布流程。
 """
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -29,6 +19,7 @@ if not __package__:
     __package__ = "scripts"
 if str(Path(__file__).resolve().parents[1] / "src") not in sys.path:
     sys.path.insert(1, str(Path(__file__).resolve().parents[1] / "src"))
+from peach import release_version
 from peach.interface_text import dev as t
 
 from . import changelog, github_release_candidate, version_bump
@@ -491,7 +482,7 @@ def plan_commit(repo: str, sha: str) -> dict:
     match = version_bump.VERSION_PATTERN.search(text)
     if match is None:
         raise ValueError(t("release_tag.noVersion"))
-    version = ".".join(match.group(index) for index in (2, 3, 4))
+    version = match["version"]
     document = command("git", "show", f"{sha}:{changelog.CHANGELOG}")
     if not changelog.has_section(document, version):
         raise ValueError(t("release_tag.selectedSectionMissing", file=changelog.CHANGELOG, version=version))
@@ -539,10 +530,58 @@ def finish_release(repo: str, result: dict, *, timeout: float, require_announcem
     return int("announcement_error" in result)
 
 
+def calendar_release(repo: str, *, apply: bool) -> dict:
+    """北京时间定版。分支与新标签一起推送，失败后可从本地定版提交继续。"""
+    _require_clean_master()
+    remote = remote_url(repo)
+    refs = command("git", "ls-remote", "--refs", "--tags", remote)
+    tags = {ref.removeprefix("refs/tags/"): sha for sha, ref in (line.split() for line in refs.splitlines())}
+    current = version_bump.read_version(ROOT)
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    subject = command("git", "log", "-1", "--format=%s")
+    resume = subject == f"chore(release): 版本 {current}" and f"v{current}" not in tags
+    version = current if resume else version_bump.next_calendar(today, list(tags))
+    tag = "v" + version
+    key = release_version.calendar_tag(tag)
+    if not key or command("git", "tag", "--list", tag):
+        raise ValueError(t("release_tag.tagExists", tag=tag))
+    # Windows VS_FIXEDFILEINFO 的每段只有 16 位，PyInstaller 会静默截掉更高位。
+    if key[-1] > 0xffff:
+        raise ValueError(f"{tag} 超出 Windows 文件版本序号范围")
+    path = ROOT / changelog.CHANGELOG
+    document = path.read_text(encoding="utf-8")
+    if not resume:
+        previous = "v" + current
+        if previous not in tags or command("git", "rev-parse", "refs/tags/" + previous) != tags[previous]:
+            raise ValueError(f"本地与远端上一版标签不一致 {previous}")
+        if command("git", "rev-parse", previous + "^{commit}") == command("git", "rev-parse", "HEAD"):
+            raise ValueError(f"请核对上一版标签 {previous} 和待发布提交")
+        command("git", "merge-base", "--is-ancestor", previous, "HEAD")
+        spec = previous + "..HEAD"
+        document = changelog.promote(document, version, date=today.isoformat(), repo=repo,
+                                     previous=previous, fallback=changelog.draft(ROOT, spec),
+                                     reference=lambda line: changelog.merged_reference(ROOT, line))
+    changelog.require_labeled_entries(document, version)
+    result = {"version": version, "tag": tag, "repo": repo, "applied": apply,
+              "notes": changelog.notes(document, version)}
+    if not apply:
+        return result
+    require_clean_dependencies()
+    if not resume:
+        version_bump.write_version(ROOT, version)
+        path.write_bytes(document.encode("utf-8"))
+        command("git", "add", *RELEASE_FILES)
+        command("git", "-c", f"{MASTER_WRITER}=release", "commit", "-m", f"chore(release): 版本 {version}")
+    sha = command("git", "rev-parse", "HEAD")
+    command("git", "push", "--atomic", remote, f"{sha}:refs/heads/master", f"{sha}:refs/tags/{tag}")
+    command("git", "fetch", remote, f"refs/tags/{tag}:refs/tags/{tag}")
+    return {**result, "sha": sha, "release": release_url(repo, tag)}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=t("release_tag.description"),
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--repo", default="peach-mitao/peach")
+    parser.add_argument("--repo", default="bhwa233/peach")
     parser.add_argument("--reference-evidence", action="append", default=[], metavar="SOURCE=FILE",
                         help=t("release_tag.helpReferenceEvidence"))
     parser.add_argument("--apply", action="store_true",
@@ -550,6 +589,7 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=float, default=TEST_TIMEOUT,
                         help=t("release_tag.helpTimeout", seconds=f"{TEST_TIMEOUT:.0f}"))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--calver", action="store_true", help="按北京时间定版并推送 Windows 发行标签")
     mode.add_argument("--bump", choices=("auto", "patch", "minor", "major"),
                       help=t("release_tag.helpBump"))
     mode.add_argument("--ship", action="store_true",
@@ -562,6 +602,13 @@ def main(argv=None) -> int:
     mode.add_argument("--release-sha", help=t("release_tag.helpReleaseSha"))
     args = parser.parse_args(argv)
     try:
+        if args.calver:
+            result = calendar_release(args.repo, apply=args.apply)
+            if args.apply:
+                print(result["release"], flush=True)
+                result["readme"] = point_readme(args.repo, apply=True, timeout=args.timeout)["readme"]
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if args.reference_evidence and not args.bump:
             raise ValueError(t("release_tag.referenceEvidenceBumpOnly"))
         if args.verify_sha:
@@ -581,7 +628,7 @@ def main(argv=None) -> int:
             result = point_readme(args.repo, apply=args.apply, timeout=args.timeout)
             return finish_release(args.repo, result, timeout=args.timeout)
         if args.announce_tag is not None:
-            if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.announce_tag):
+            if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", args.announce_tag):
                 raise ValueError(t("release_tag.announceTagFormat"))
             result = {"tag": args.announce_tag, "release": release_url(args.repo, args.announce_tag),
                       "applied": args.apply}

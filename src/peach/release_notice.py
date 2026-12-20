@@ -28,7 +28,7 @@ PLATFORM_TOKENS = frozenset({'windows', 'macos', 'linux', 'docker', 'standalone'
 #: `when` 可用的条件，由调用方按本机数据给出。
 FACTS = frozenset({'display_reprobe', 'system_files', 'garbled_performers', 'javdb_entries',
                    'display_cloud_pending'})
-RELEASES_URL = 'https://github.com/peach-mitao/peach/releases/tag/v'
+RELEASES_URL = 'https://github.com/bhwa233/peach/releases/tag/v'
 
 
 def version_key(version: str) -> tuple[int, ...]:

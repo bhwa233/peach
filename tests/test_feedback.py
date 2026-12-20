@@ -136,7 +136,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_github_publication_needs_only_server_credentials_and_sends_selected_images(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        repo = "/repos/peach-mitao/peach"
+        repo = "/repos/bhwa233/peach"
         branch = "peach-feedback-screenshots"
         path = ".peach/feedback/42/image-1.png"
         replies = {
@@ -202,7 +202,7 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(attachment["branch"], branch)
         self.assertEqual(base64.b64decode(attachment["content"]), private.call_args.args[2][1][1])
         self.assertEqual(requests["POST", f"{repo}/issues/42/comments"]["body"],
-                         f"![Feedback image 1](https://raw.githubusercontent.com/peach-mitao/peach/{branch}/{path})")
+                         f"![Feedback image 1](https://raw.githubusercontent.com/bhwa233/peach/{branch}/{path})")
 
     def test_feedback_stays_received_if_github_sync_is_unavailable(self):
         with mock.patch.dict(os.environ, {"PEACH_REPORTING_TEST_MODE": "0", "PEACH_FEEDBACK_GITHUB_TOKEN": "",

@@ -25,76 +25,26 @@ class ReleaseUpdateTests(unittest.TestCase):
         windows.start()
         self.addCleanup(windows.stop)
 
-    def test_r2_release_is_available_when_github_is_unavailable_and_uses_verified_digest(self):
-        row = release("1.0.0")
-        row["assets"][0].update(size=123, digest="sha256:" + "a" * 64,
-                                browser_download_url="https://untrusted.invalid/package.zip")
-
-        def transport(request, *_args):
-            if request.url == release_updates.API_URL:
-                raise httpx.ConnectError("GitHub unavailable")
-            return HttpResponse(200, {}, json.dumps([row]).encode())
-
-        with patch.object(release_updates, "__version__", "0.9.0"):
-            result = release_updates.check(transport=transport)
-        self.assertEqual(result["state"], "available")
-        self.assertEqual(result["asset_url"], "https://downloads.peach.video/v1.0.0/Peach-1.0.0-windows-x64.zip")
-        self.assertEqual(result["asset_digest"], "sha256:" + "a" * 64)
-        self.assertEqual(result["release_url"], release_updates.RELEASES_URL + "/tag/v1.0.0")
-
-    def test_latest_version_can_come_from_either_source_and_r2_requires_a_digest(self):
-        r2 = release("1.0.0")
-        github = release("2.0.0")
-
-        def transport(request, *_args):
-            row = r2 if request.url == release_updates.DOWNLOADS_API else github
-            return HttpResponse(200, {}, json.dumps([row]).encode())
-
-        self.assertEqual(release_updates.check(transport=transport)["latest_version"], "2.0.0")
-        r2["assets"][0]["digest"] = "sha256:" + "a" * 64
-        r2["tag_name"] = "v3.0.0"
-        r2["assets"][0]["name"] = "Peach-3.0.0-windows-x64.zip"
-        self.assertEqual(release_updates.check(transport=transport)["latest_version"], "3.0.0")
-
-    def test_mirror_without_newer_release_cannot_confirm_current_or_ahead(self):
-        for github_status, github_body in ((403, []), (200, {}), (200, []),
-                                            (200, [dict(release("0.56.0"), assets=[])])):
-            for mirror_version in ("0.50.0", "0.54.0"):
-                with self.subTest(github_status=github_status, github_body=github_body,
-                                  mirror_version=mirror_version):
-                    row = release(mirror_version)
-                    row["assets"][0]["digest"] = "sha256:" + "a" * 64
-
-                    def transport(request, *_args, github_status=github_status,
-                                  github_body=github_body, row=row):
-                        if request.url == release_updates.API_URL:
-                            return HttpResponse(github_status, {}, json.dumps(github_body).encode())
-                        return HttpResponse(200, {}, json.dumps([row]).encode())
-
-                    with patch.object(release_updates, "__version__", "0.54.0"):
-                        result = release_updates.check(transport=transport)
-                    self.assertEqual(result["state"], "error")
-                    self.assertIsNone(result["latest_version"])
-                    self.assertNotIn("asset_url", result)
-
-    def test_current_macos_mirror_without_github_cannot_confirm_no_update(self):
-        row = release("0.54.0")
-        row["assets"].append({"name": "Peach-0.54.0-macos-arm64.dmg", "state": "uploaded",
-                              "digest": "sha256:" + "a" * 64})
-
-        def transport(request, *_args):
-            return HttpResponse(403 if request.url == release_updates.API_URL else 200,
-                                {}, json.dumps([row]).encode())
-
-        with patch.object(release_updates, "__version__", "0.54.0"):
-            result = release_updates.check(transport=transport, system="darwin", machine="arm64")
-        self.assertEqual(result["state"], "error")
-        self.assertIsNone(result["latest_version"])
+    def test_failed_fork_request_never_checks_upstream(self):
+        transport = Mock(side_effect=httpx.ConnectError("offline"))
+        self.assertEqual(release_updates.check(transport=transport)["state"], "error")
+        transport.assert_called_once()
+        self.assertEqual(transport.call_args.args[0].url,
+                         "https://api.github.com/repos/bhwa233/peach/releases?per_page=100")
 
     def check(self, rows, status=200):
         transport = Mock(return_value=HttpResponse(status, {}, json.dumps(rows).encode()))
         with patch.object(release_updates, "__version__", "0.9.0"):
             return release_updates.check(transport=transport)
+
+    def test_calendar_versions_compare_numerically_and_validate_dates(self):
+        versions = ["0.66.0", "2026.12.20.9", "2026.12.20.10", "2027.1.1.1"]
+        self.assertEqual(self.check([release(v) for v in versions])["latest_version"], "2027.1.1.1")
+        with patch.object(release_updates, "__version__", versions[1]):
+            transport = Mock(return_value=HttpResponse(200, {}, json.dumps([release(versions[2])]).encode()))
+            self.assertEqual(release_updates.check(transport=transport)["state"], "available")
+        for invalid in ("2026.2.29.1", "2026.01.1.1", "2026.1.1.0", "2026.1.1.1-rc.1"):
+            self.assertIsNone(release_updates._version(invalid))
 
     def test_channel_includes_prereleases_and_orders_versions_numerically(self):
         result = self.check([release("0.9.0"), release("0.10.0")])
@@ -168,7 +118,7 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.assertEqual(result["package_kind"], "update")
         self.assertTrue(result["asset_url"].endswith("-update.zip"))
         self.assertEqual(result["asset_size"], 123)
-        self.assertEqual(result["full_url"], release_updates.RELEASES_URL + "/download/v1.0.0/Peach-1.0.0-windows-x64.zip",
+        self.assertEqual(result["full_url"], "https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip",
                          "应用更新包准备不下去时改下的同版本完整包")
         row["assets"][1]["state"] = "new"
         self.assertEqual(self.check([row])["package_kind"], "full")
@@ -199,11 +149,9 @@ class ReleaseUpdateTests(unittest.TestCase):
         match["size"] = 100
         self.assertNotIn("delta", self.check([row]))
 
-    def test_github_can_report_current_and_ahead_when_r2_is_unavailable(self):
+    def test_github_can_report_current_and_ahead(self):
         def transport(github_version):
             def answer(request, *_args):
-                if request.url == release_updates.DOWNLOADS_API:
-                    raise httpx.ConnectError("R2 unreachable")
                 return HttpResponse(200, {}, json.dumps([release(github_version)]).encode())
             return answer
 
@@ -215,7 +163,7 @@ class ReleaseUpdateTests(unittest.TestCase):
             self.assertEqual(release_updates.check(transport=transport("0.49.0"))["state"], "available",
                              "GitHub 上真有更新的版本时照样可以升")
 
-    def test_identical_versions_prefer_github_downloads(self):
+    def test_downloads_use_only_fork_github(self):
         row = release("1.0.0")
         row["assets"][0].update(size=123, digest="sha256:" + "a" * 64)
         calls = []
@@ -225,8 +173,8 @@ class ReleaseUpdateTests(unittest.TestCase):
             return HttpResponse(200, {}, json.dumps([row]).encode())
 
         result = release_updates.check(transport=transport)
-        self.assertEqual(calls, [release_updates.API_URL, release_updates.DOWNLOADS_API])
-        self.assertEqual(result["asset_url"], release_updates.RELEASES_URL + "/download/v1.0.0/Peach-1.0.0-windows-x64.zip")
+        self.assertEqual(calls, [release_updates.API_URL])
+        self.assertEqual(result["asset_url"], "https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-windows-x64.zip")
 
     def test_tool_package_is_the_newest_release_carrying_that_tool_with_a_digest(self):
         def tools(version, digest=True):
@@ -236,10 +184,9 @@ class ReleaseUpdateTests(unittest.TestCase):
             return row
 
         github = [tools("2.0.0", digest=False), tools("1.5.0"), release("3.0.0")]
-        mirror = [tools("1.0.0")]
 
         def transport(request, *_args):
-            rows = mirror if request.url == release_updates.DOWNLOADS_API else github
+            rows = github
             return HttpResponse(200, {}, json.dumps(rows).encode())
 
         self.assertEqual(release_updates.tool_package("ffmpeg", transport=transport), {
@@ -270,7 +217,7 @@ class ReleaseUpdateTests(unittest.TestCase):
             intel = release_updates.check(transport=transport, system="darwin", machine="x86_64")
         self.assertEqual(result["state"], "available")
         self.assertEqual(result["package_kind"], "installer")
-        self.assertEqual(result["asset_url"], release_updates.RELEASES_URL + "/download/v1.0.0/Peach-1.0.0-macos-arm64.dmg")
+        self.assertEqual(result["asset_url"], "https://github.com/bhwa233/peach/releases/download/v1.0.0/Peach-1.0.0-macos-arm64.dmg")
         self.assertEqual(result["asset_size"], 456)
         self.assertTrue(intel["asset_url"].endswith("Peach-1.0.0-macos-x86_64.dmg"))
         with patch("peach.distribution.standalone", return_value=True):

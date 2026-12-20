@@ -1,14 +1,7 @@
-"""版本号档位判定与写入，供发布入口调用。
-
-版本号只在发布点动：每个 `X.Y.Z` 都对应一个真实发布物，minor 位记的是「第几批带新
-功能的发布」。日常集成的提交由 commit 标识——`build-info.json` 随包走，托盘按 commit
-算自己落后几个提交——它们不需要各自占掉一个版本号。
-
-档位判定的输入是「上一个版本标签到 HEAD」这段区间：`feat`／破坏性标记／新增迁移推
-minor，其余推 patch，major 只在 1.0 那一次手工给（ADR-0012）。
-"""
+"""按北京时间生成独立发行版本，兼容历史三段版本和旧发布工具。"""
 from __future__ import annotations
 
+from datetime import date
 import re
 import subprocess
 import sys
@@ -19,16 +12,17 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from peach import release_version  # noqa: E402
 from peach.interface_text import dev as t  # noqa: E402
 
 #: 版本号的唯一来源。GitHub Release 的 `v<版本>` tag 必须与它相等。
 VERSION_FILE = "src/peach/__init__.py"
-VERSION_PATTERN = re.compile(r'(__version__\s*=\s*")(\d+)\.(\d+)\.(\d+)(")')
+VERSION_PATTERN = re.compile(r'(__version__\s*=\s*")(?P<version>\d+\.\d+\.\d+(?:\.\d+)?)(")')
 
 #: README 的下载直链带着版本号；靠人记得改，曾在 v0.50.0 停了六个版本。`--ship` 在 Release
 #: 制品齐了以后才把它们换到新版本，发布前后读者都拿得到能下载的链接。
 README_FILES = ("README.md", "README.zh-CN.md")
-DOWNLOAD_LINK = re.compile(r"releases/download/v(\d+\.\d+\.\d+)/Peach-(\d+\.\d+\.\d+)-([^)\s]+)")
+DOWNLOAD_LINK = re.compile(r"releases/download/v(\d+\.\d+\.\d+(?:\.\d+)?)/Peach-(\d+\.\d+\.\d+(?:\.\d+)?)-([^)\s]+)")
 
 #: 版本标签的形状。`--match` 用它排除别的标签，免得把某个临时标签当成上一个发布点。
 TAG_GLOB = "v[0-9]*.[0-9]*.[0-9]*"
@@ -163,6 +157,16 @@ def bump_part_for(subjects, added_paths) -> str:
     return "patch"
 
 
+def next_calendar(today: date, tags: list[str]) -> str:
+    day = (today.year, today.month, today.day)
+    versions = [key for tag in tags if (key := release_version.calendar_tag(tag))]
+    latest = max(versions, default=())
+    if latest[:3] > day:
+        raise VersionError(f"发布日期 {today} 早于已有标签 {latest}")
+    serial = latest[3] + 1 if latest[:3] == day else 1
+    return ".".join(map(str, (*day, serial)))
+
+
 def bump_version(text: str, part: str) -> tuple[str, str]:
     """把 `__version__` 那一行往前推一格，返回新正文与新版本号。
 
@@ -171,7 +175,11 @@ def bump_version(text: str, part: str) -> tuple[str, str]:
     match = VERSION_PATTERN.search(text)
     if match is None:
         raise VersionError(f"{VERSION_FILE} does not declare __version__")
-    major, minor, patch = (int(match.group(index)) for index in (2, 3, 4))
+    if release_version.calendar_tag("v" + part):
+        return text[:match.start("version")] + part + text[match.end("version"):], part
+    if match["version"].count(".") == 3:
+        raise VersionError("日期版本请使用 release_tag.py --calver")
+    major, minor, patch = map(int, match["version"].split("."))
     if part == "major":
         major, minor, patch = major + 1, 0, 0
     elif part == "minor":
@@ -181,7 +189,7 @@ def bump_version(text: str, part: str) -> tuple[str, str]:
     else:
         raise VersionError(f"unknown bump part: {part}")
     version = f"{major}.{minor}.{patch}"
-    updated = text[:match.start()] + f"{match.group(1)}{version}{match.group(5)}" \
+    updated = text[:match.start()] + f"{match.group(1)}{version}{match.group(3)}" \
         + text[match.end():]
     return updated, version
 
@@ -190,7 +198,7 @@ def read_version(root: Path) -> str:
     match = VERSION_PATTERN.search((root / VERSION_FILE).read_bytes().decode("utf-8"))
     if match is None:
         raise VersionError(f"{VERSION_FILE} does not declare __version__")
-    return f"{match.group(2)}.{match.group(3)}.{match.group(4)}"
+    return match["version"]
 
 
 def point_downloads_at(text: str, version: str) -> str:
@@ -227,7 +235,7 @@ def readme_link_problems(root: Path, *, version: str | None = None, revision: st
 
 def _readme_transition_versions(root: Path) -> list[str]:
     current = read_version(root)
-    released = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+    released = re.findall(r"^## \[(\d+\.\d+\.\d+(?:\.\d+)?)\]", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
     return released[released.index(current):][:2] if current in released else [current]
 
 

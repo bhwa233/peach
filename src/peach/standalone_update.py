@@ -190,18 +190,6 @@ def _require_standalone(root: Path) -> None:
 
 
 def download(url: str, archive: Path, size: int, digest: str, progress) -> None:
-    failures = []
-    for source in release_updates.download_sources(url):
-        try:
-            _download_once(source, archive, size, digest, progress)
-            return
-        except (httpx.HTTPError, ValueError) as exc:
-            failures.append(exc)
-    # 镜像常落后几个版本：备用源的 404 不能盖住主源的校验失败，没有校验失败时报主源的原因。
-    raise next((exc for exc in failures if isinstance(exc, ValueError)), failures[0])
-
-
-def _download_once(url: str, archive: Path, size: int, digest: str, progress) -> None:
     from .peach_proxy import http_client
     checksum = hashlib.sha256()
     received = 0
@@ -278,22 +266,20 @@ def _fetch_small(client, url: str) -> bytes:
 def signed_release(release: dict) -> dict:
     """源码带发布公钥时，更新包与完整包的摘要只取签名验过的 `SHA256SUMS.txt`（ADR-0137）。
 
-    两个公开源依次尝试；都验不过就不升级，已装版本原样保留。
+    发布签名验不过就不升级，已装版本原样保留。
     """
     if not release_signing.PUBLIC_KEYS:
         return release
     from .peach_proxy import http_client
     directory, name = release["asset_url"].rsplit("/", 1)
-    digests = {}
-    for url in release_updates.download_sources(f"{directory}/{release_signing.SUMS}"):
-        try:
-            with http_client(follow_redirects=True, timeout=30) as client:
-                sums = _fetch_small(client, url)
-                signature = _fetch_small(client, url + ".sig")
-            digests = release_signing.verify(sums, signature)
-            break
-        except (httpx.HTTPError, ValueError):
-            continue
+    url = f"{directory}/{release_signing.SUMS}"
+    try:
+        with http_client(follow_redirects=True, timeout=30) as client:
+            sums = _fetch_small(client, url)
+            signature = _fetch_small(client, url + ".sig")
+        digests = release_signing.verify(sums, signature)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise UserValueError("errors.standaloneUpdate.signatureFailed") from exc
     if name not in digests:
         raise UserValueError("errors.standaloneUpdate.signatureFailed")
     full = release.get("full_url")

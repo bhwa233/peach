@@ -14,7 +14,7 @@ from curl_cffi.requests.exceptions import RequestException
 from . import __version__, peach_proxy
 from .user_messages import UserValueError
 
-REPO = "peach-mitao/peach"
+REPO = "bhwa233/peach"
 BRANCH = "peach-feedback-screenshots"
 API = "https://api.github.com"
 REST_ERRORS = (RequestException, ValueError, KeyError, TypeError)

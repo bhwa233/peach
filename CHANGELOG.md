@@ -4,7 +4,7 @@
 
 Notable changes in each Peach release. Each line puts English first, then ` / `, then Simplified Chinese. GitHub releases show English with a collapsed Chinese section. Sparkle shows the update notes in the preferred supported language. / 本文件记录 Peach 每个发布版本的主要变化。每行英文在前，` / ` 之后是简体中文。GitHub Release 正文显示英文，并附折叠的简体中文段。Sparkle 按首选语言显示英文或简体中文更新日志。
 
-The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Groups are `Added / 新增`, `Changed / 变更`, `Deprecated / 弃用`, `Removed / 移除`, `Fixed / 修复` and `Security / 安全`. / 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)；分组标题见上。
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and historical three-part versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Groups are `Added / 新增`, `Changed / 变更`, `Deprecated / 弃用`, `Removed / 移除`, `Fixed / 修复` and `Security / 安全`. / 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，历史三段版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)；分组标题见上。
 
 Each entry starts with an area tag on both sides; groups sort by the nature of the change, tags by where users see it. Tags are limited to Interface / 界面, Playback / 播放, Library / 馆藏, Sourcing / 采集, Review / 复核, Following / 关注, Settings / 配置, Updates / 更新, Desktop / 桌面 and Ledger / 账本. / 每个条目两半都带区域标签：分组按变化性质分，标签按使用者看到的区域分，取值限于上面十个。
 
@@ -15,6 +15,10 @@ Version numbers move only at release points: every `X.Y.Z` has downloadable arti
 Entries are written for users to scan: one sentence each, saying where something changed and what you now see; reasons, implementation and edge cases stay in commits and PRs. Changes to one feature become one entry, bigger ones first within each group. After the area tag, English stays within 160 characters and Chinese within 80, counting only displayed text; `release_tag.py` refuses to release while any released entry is longer. Release titles carry only the tag name, and the body ends with the Full Changelog link to the previous release. Entries after 0.58.0 end with their source number (#issue, or the PR number without an issue; `owner/repo#number` for other repositories) on both sides, including the Unreleased section; tests and releases refuse entries without one. / 条目给使用者扫读：每条一句话，写在哪儿看到了什么变化，原因、实现和边界情况留在提交与 PR。同一功能的几处改动合成一条，每组里影响大的排前面。标签之后英文不超过 160 个字符、中文不超过 80 字，只算显示出来的文字；任一已发布条目超长，`release_tag.py` 都拒绝定版。Release 标题只写标签名，正文末尾附到上一版的完整变更链接。0.58.0 之后的条目两半句末都带来源编号（#issue，没有 issue 就写 PR 编号；别的仓库写 `owner/repo#编号`），「Unreleased」段写进去时就要带，缺了测试与定版都会拒绝。
 
 ## [Unreleased]
+
+### Changed / 变更
+
+- **Updates**: Windows releases now use Beijing dates and a daily number. Install the first dated build manually to receive future updates from this fork. / **更新**：Windows 版改用北京时间日期和当日序号。首次请手动安装日期版，后续由本仓库提供更新。
 
 ## [0.66.0] - 2026-12-18
 

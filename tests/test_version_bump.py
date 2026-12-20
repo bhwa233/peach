@@ -1,6 +1,8 @@
 import subprocess
 import tempfile
 import unittest
+from datetime import date
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts import version_bump
@@ -56,6 +58,15 @@ class BumpPartTests(unittest.TestCase):
         self.assertFalse(runtime_inputs_changed([".claude/skills/peach-worktree/SKILL.md"]))
         self.assertFalse(runtime_inputs_changed(["scripts/agent_worktree.py"]))
 
+    def test_calendar_numbers_use_only_stable_tags_and_roll_over(self):
+        tags = ["v0.66.0", "v2026.12.20.9", "v2026.12.20.2", "v2026.12.20.11-rc.1"]
+        self.assertEqual(version_bump.next_calendar(date(2026, 12, 20), tags), "2026.12.20.10")
+        self.assertEqual(version_bump.next_calendar(date(2026, 12, 21), tags), "2026.12.21.1")
+        self.assertEqual(version_bump.next_calendar(date(2027, 1, 1), tags), "2027.1.1.1")
+        self.assertEqual(version_bump.next_calendar(date(2027, 1, 1), []), "2027.1.1.1")
+        with self.assertRaises(VersionError):
+            version_bump.next_calendar(date(2026, 12, 19), tags)
+
     def test_only_the_version_line_moves(self):
         updated, version = bump_version(VERSION_SEED, "patch")
         self.assertEqual(version, "0.7.15")
@@ -83,6 +94,58 @@ class ReleasePlanTests(unittest.TestCase):
         self.git("config", "user.email", "test@example.invalid")
         self.git("config", "user.name", "Peach Test")
         self.commit("chore: 起点", self.write("src/peach/__init__.py", VERSION_SEED))
+
+    def test_fork_calendar_release_in_local_repositories(self):
+        from scripts import release_tag, update_compat
+        clock = self.enterContext(patch.object(release_tag, "datetime"))
+        clock.now.return_value.date.return_value = date(2026, 12, 20)
+        self.git("tag", "v0.7.14")
+        self.assertEqual(update_compat.client_tags(self.root, "2026.1.1.1"), [])
+        with tempfile.TemporaryDirectory() as remote:
+            self.git("init", "--bare", remote)
+            self.git("push", remote, "master", "refs/tags/v0.7.14")
+            self.commit("feat(web): 发布更新 (#2)", self.write("CHANGELOG.md",
+                        "## [Unreleased]\n\n### Changed / 变更\n\n"
+                        "- **Updates**: Use calendar releases (#2). / **更新**：按日期发布（#2）。\n\n"
+                        "[Unreleased]: https://github.com/bhwa233/peach/compare/v0.7.14...HEAD\n"))
+            with patch.object(release_tag, "ROOT", self.root), patch.object(
+                    release_tag, "remote_url", return_value=remote), patch.object(
+                    release_tag, "require_clean_dependencies"):
+                plan = release_tag.calendar_release("bhwa233/peach", apply=False)
+                self.assertEqual(plan["tag"], "v2026.12.20.1")
+                self.assertEqual(clock.now.call_args.args[0].utcoffset(None).total_seconds(), 8 * 3600)
+                self.assertEqual(self.git("status", "--porcelain"), "")
+                self.git("tag", plan["tag"])
+                with self.assertRaises(ValueError):
+                    release_tag.calendar_release("bhwa233/peach", apply=True)
+                self.git("tag", "-d", plan["tag"])
+                result = release_tag.calendar_release("bhwa233/peach", apply=True)
+                self.assertEqual(read_version(self.root), plan["version"])
+                self.assertEqual(self.git("rev-parse", plan["tag"]), result["sha"])
+                self.assertIn(result["sha"], self.git("ls-remote", remote, "refs/heads/master"))
+                self.assertEqual(update_compat.client_tags(self.root, "9999.12.31.1"), [plan["tag"]])
+                with self.assertRaises(ValueError):
+                    release_tag.calendar_release("bhwa233/peach", apply=True)
+
+                with self.assertRaisesRegex(ValueError, "v2025.1.1.1"):
+                    update_compat.client_tags(self.root, plan["version"], ["v2025.1.1.1"])
+                self.assertEqual(update_compat.client_tags(self.root, "9999.1.1.1", []), [])
+                for name in version_bump.README_FILES:
+                    self.write(name, "releases/download/v0.7.14/Peach-0.7.14-windows-x64.zip")
+                self.commit("docs: 下载链接", *version_bump.README_FILES)
+                assets = version_bump.readme_assets(self.root, plan["version"])
+                with patch.object(release_tag, "release_assets", return_value=set(assets)), patch.object(
+                        release_tag, "master_sha", side_effect=lambda _: self.git("ls-remote", remote, "master").split()[0]):
+                    release_tag.point_readme("bhwa233/peach", apply=True)
+                self.assertIn(assets[0], (self.root / "README.md").read_text(encoding="utf-8"))
+                log = self.root / "CHANGELOG.md"
+                self.commit("Merge pull request #3 from local/fix", self.write("CHANGELOG.md",
+                            log.read_text(encoding="utf-8").replace("## [Unreleased]",
+                            "## [Unreleased]\n\n### Fixed / 修复\n\n"
+                            "- **Updates**: Fix downloads. / **更新**：修复下载。")))
+                second = release_tag.calendar_release("bhwa233/peach", apply=True)
+                self.assertIn("#3", second["notes"])
+                self.assertEqual(second["version"], plan["version"].rsplit(".", 1)[0] + ".2")
 
     def git(self, *args: str) -> str:
         done = subprocess.run(["git", "-C", str(self.root), *args], check=True,

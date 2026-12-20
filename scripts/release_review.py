@@ -175,7 +175,7 @@ def review(root: Path, repo: str, *, public_github: bool = False,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=t("release_review.description"))
-    parser.add_argument("--repo", default="peach-mitao/peach")
+    parser.add_argument("--repo", default="bhwa233/peach")
     parser.add_argument("--public-github", action="store_true",
                         help=t("release_review.helpPublicGithub"))
     parser.add_argument("--reference-evidence", action="append", default=[], metavar="SOURCE=FILE",

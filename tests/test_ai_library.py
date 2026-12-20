@@ -216,7 +216,7 @@ class AILibraryTests(unittest.TestCase):
         self.assertTrue(result["sources"][0]["url"].endswith("guide/SOURCES.md#采集连接与网盘读取"))
 
     def test_english_help_keeps_the_localized_manual_when_only_code_and_chinese_search_results_exist(self):
-        code = {"kind": "code", "url": "https://github.com/peach-mitao/peach/blob/example/proxy.py#L1",
+        code = {"kind": "code", "url": "https://github.com/bhwa233/peach/blob/example/proxy.py#L1",
                 "excerpt": "def http_client():"}
         markdown = "## https://peach.video/help/#proxy (score: 0.9)\n\n检查代理设置。"
         with (
@@ -302,7 +302,7 @@ class AILibraryTests(unittest.TestCase):
                     {"number": 9, "title": " unrelated", "body": "unrelated"},
                     {"number": 12, "title": "白屏", "body": "A public report."},
                 ]})
-            return httpx.Response(200, text='<a href="/peach-mitao/peach/discussions/7">主页白屏</a>')
+            return httpx.Response(200, text='<a href="/bhwa233/peach/discussions/7">主页白屏</a>')
 
         with (
             httpx.Client(transport=httpx.MockTransport(fetch)) as client,
@@ -315,11 +315,11 @@ class AILibraryTests(unittest.TestCase):
         self.assertNotIn("Exclude this", sources[0]["excerpt"])
         self.assertIn("首页是首次设置表单", sources[0]["excerpt"])
         self.assertTrue(sources[1]["url"].endswith("#L3-L5"))
-        self.assertIn("repo:peach-mitao/peach is:issue", httpx.URL(requests[2]).params["q"])
+        self.assertIn("repo:bhwa233/peach is:issue", httpx.URL(requests[2]).params["q"])
         self.assertEqual(httpx.URL(requests[3]).params["discussions_q"], "白屏")
 
     def test_library_home_help_keeps_technical_evidence_as_a_source_without_a_model(self):
-        source = {"kind": "manual", "url": "https://github.com/peach-mitao/peach/blob/v0.63.0/docs/OPERATIONS.md",
+        source = {"kind": "manual", "url": "https://github.com/bhwa233/peach/blob/v0.63.0/docs/OPERATIONS.md",
                   "excerpt": "Check /healthz."}
         with (
             patch.object(web_ai_help, "_website_sources", return_value=[]),

@@ -1,12 +1,14 @@
 name: Windows release
 
-# Fork 专用：只为指定标签构建 Windows 客户端并上传到已有 GitHub Release。
+# Fork 专用：正式日期标签触发 Windows 发布，手动触发可重跑失败的构建。
 # 不依赖上游的完整演练、macOS 与 Docker 发布步骤。
 on:
+  push:
+    tags: ["v*.*.*.*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "要构建并发布的标签，例如 v0.66.0"
+        description: "要构建并发布的标签，例如 v2026.12.20.1"
         required: true
         type: string
 
@@ -15,7 +17,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: windows-release-${{ inputs.tag }}
+  group: windows-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -31,11 +33,23 @@ jobs:
   ffmpeg:
     name: Windows FFmpeg 与对应源码
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+      - name: 核对目标版本并固定构建提交
+        id: source
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/peach/__init__.py)
+          test "$TAG" = "v$version"
+          PYTHONPATH=src python3 -c 'import os, sys; from peach.release_version import calendar_tag; sys.exit(calendar_tag(os.environ["TAG"]) is None)'
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: 安装交叉编译工具
         run: |
           sudo apt-get update
@@ -77,9 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag }}
-          # 旧版客户端兼容核对要读已发布版本标签里的源码（ADR-0120）。
-          fetch-depth: 0
+          ref: ${{ needs.ffmpeg.outputs.commit }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
@@ -94,7 +106,6 @@ jobs:
         run: |
           $ReleaseVersion = (Select-String -Path src/peach/__init__.py -Pattern '__version__ = "(.*)"').Matches.Groups[1].Value
           if (-not $ReleaseVersion) { throw '无法读取版本' }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v${ReleaseVersion}") { throw 'Tag 与版本不一致' }
           "version=${ReleaseVersion}" >> $env:GITHUB_OUTPUT
       - name: 安装构建依赖
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -128,7 +139,7 @@ jobs:
           }
       - name: 验证安装目录选择与保护
         shell: pwsh
-        run: '& ./scripts/test.ps1 -Scope packaging -Focus test_desktop_installer'
+        run: '& ./scripts/test.ps1 -Scope packaging -Focus test_desktop_installer,test_release_updates,test_version_bump,test_release_signing'
       - name: 构建独立目录包与安装包
         shell: pwsh
         # fork 没有上游遥测接收配置，按本地构建写空配置，不要求节流报到变量。
@@ -147,15 +158,8 @@ jobs:
           Copy-Item scripts/smoke_desktop.py release/smoke_desktop.py
           Copy-Item scripts/smoke_update_tasks.py release/smoke_update_tasks.py
           Copy-Item scripts/smoke_split_update.py release/smoke_split_update.py
-          python scripts/changelog.py --notes '${{ steps.version.outputs.version }}' --to release/RELEASE_NOTES.md
+          & ./.venv/Scripts/python.exe scripts/changelog.py --notes '${{ steps.version.outputs.version }}' --to release/RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md 缺这一版的一节，不发没有说明的版本' }
-      # 已装版本的更新代码改不了：用支持范围内每个版本标签里的代码原样读这一版的真实制品，
-      # 有一个版本装不上就不交出候选制品（ADR-0120）。取不到版本标签时同样失败，不跳过。
-      - name: 核对支持范围内的旧版客户端能升级到这一版
-        shell: pwsh
-        run: |
-          & ./.venv/Scripts/python.exe scripts/update_compat.py --packages release --version '${{ steps.version.outputs.version }}'
-          if ($LASTEXITCODE -ne 0) { throw '支持范围内的旧版客户端装不上这一版' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-candidate
@@ -165,7 +169,7 @@ jobs:
 
   desktop-smoke:
     name: 仅下载制品验收
-    needs: windows
+    needs: [ffmpeg, windows]
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -173,7 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.ffmpeg.outputs.commit }}
           path: source
           sparse-checkout: |
             scripts
@@ -244,13 +248,14 @@ jobs:
 
   publish:
     name: 上传 Windows 制品到 GitHub Release
-    needs: [windows, desktop-smoke]
+    needs: [ffmpeg, windows, desktop-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.ffmpeg.outputs.commit }}
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
@@ -270,13 +275,22 @@ jobs:
           uv sync --locked --python python
           (cd release && sha256sum ./*.zip ./*-setup.exe > SHA256SUMS.txt)
           printf '%s' "$PEACH_RELEASE_SIGNING_KEY" | .venv/bin/python scripts/sign_release.py --sums release/SHA256SUMS.txt
+      - name: 用已发布客户端核对更新来源、清单和签名
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > published-tags.txt
+          .venv/bin/python scripts/update_compat.py --packages release --published-tags published-tags.txt --version '${{ needs.windows.outputs.version }}'
       - name: 上传 Windows 制品到 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" --json tagName,url
-          gh release upload "$TAG" release/*.zip release/*.exe release/SHA256SUMS.txt release/SHA256SUMS.txt.sig --clobber
+          git fetch origin "refs/tags/$TAG"
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "$(git rev-parse HEAD)"
+          gh release create "$TAG" --verify-tag --title "Peach $TAG" --notes-file release/RELEASE_NOTES.md \
+            release/*.zip release/*.exe release/SHA256SUMS.txt release/SHA256SUMS.txt.sig
           gh release view "$TAG" --json tagName,isPrerelease,url,assets

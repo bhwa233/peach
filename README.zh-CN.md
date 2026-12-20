@@ -2,12 +2,16 @@
 
 # Peach
 
+本仓库独立维护 [Peach](https://github.com/peach-mitao/peach) 的 Windows 版本。从上游或本仓库 v0.66.0 迁移时，请手动安装本仓库首个四段日期版或更高版本。之后客户端只检查本仓库的更新。macOS 和 Docker 仍由上游发行。
+
+版本号使用 `年.月.日.当日序号`，按北京时间从 1 开始计数。维护者在干净的 master 上用 `python scripts/release_tag.py --calver` 预览版本和双语变更日志，加上 `--apply` 会提交版本并推送分支和标签。标签自动触发 Windows 发布，制品齐备后更新下载链接。构建失败时在 Actions 重跑同一标签。
+
 本地优先的影片刮削与媒体管理工具。
 
 [官网](https://peach.video) · [下载](#下载与使用) · [在线演示](https://demo.peach.video) · [文档](#文档) · [Telegram 频道](https://t.me/peach_mitao) · [English](README.md)
 
-[![Release](https://img.shields.io/github/v/release/peach-mitao/peach?include_prereleases&sort=semver&label=release&logo=github)](https://github.com/peach-mitao/peach/releases)
-[![CI 流水线](https://img.shields.io/github/actions/workflow/status/peach-mitao/peach/test.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/peach-mitao/peach/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/bhwa233/peach?include_prereleases&sort=semver&label=release&logo=github)](https://github.com/bhwa233/peach/releases)
+[![CI 流水线](https://img.shields.io/github/actions/workflow/status/bhwa233/peach/test.yml?branch=master&label=CI&logo=githubactions&logoColor=white)](https://github.com/bhwa233/peach/actions/workflows/test.yml)
 [![许可证](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?logo=gnu&logoColor=white)](LICENSE)
 [![翻译进度](https://hosted.weblate.org/widget/peach/svg-badge.svg)](https://hosted.weblate.org/engage/peach/)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](docs/zh-CN/deploy/INSTALL_WINDOWS.md)
@@ -56,8 +60,8 @@
 
 | 方式 | 入口 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-windows-x64-setup.exe) · [免安装版](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-windows-x64.zip) |
-| macOS | [Apple Silicon / ARM64](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-macos-arm64.dmg) · [Intel / x86_64](https://github.com/peach-mitao/peach/releases/download/v0.65.0/Peach-0.65.0-macos-x86_64.dmg) |
+| Windows x64 | [安装版](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64-setup.exe) · [便携版](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64.zip) |
+| macOS | [上游发行版](https://github.com/peach-mitao/peach/releases) |
 | Docker / NAS | [部署说明](docs/zh-CN/deploy/DOCKER.md) |
 | 源码运行 | [安装步骤](docs/zh-CN/deploy/INSTALL_SOURCE.md)，需要 Git、uv 和 Python 3.14+ |
 
@@ -75,7 +79,7 @@
 
 ## 问题反馈
 
-[提交问题或建议](https://github.com/peach-mitao/peach/issues/new/choose)，附版本、复现步骤与报错。公开截图使用演示资料，遮盖隐私；不要上传影片或数据库。安全问题按[安全政策](SECURITY.zh-CN.md)私下报告。
+[提交问题或建议](https://github.com/bhwa233/peach/issues/new/choose)，附版本、复现步骤与报错。公开截图使用演示资料，遮盖隐私；不要上传影片或数据库。安全问题按[安全政策](SECURITY.zh-CN.md)私下报告。
 
 ## 参与翻译
 
