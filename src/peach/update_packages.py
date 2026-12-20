@@ -17,11 +17,12 @@ TOOL_PATHS = {
                                           "text_detection_en_ppocrv3_2023may.onnx", "text_recognition_CRNN_EN_2021sep.onnx",
                                           "320n.onnx", "LICENSE-yunet.txt", "LICENSE-sface.txt", "LICENSE-ppocr.txt",
                                           "LICENSE-crnn.txt", "LICENSE-nudenet.txt", "manifest.json"}),
+    "amane-runtime": ("tools/amane-runtime", {"amane-bridge.exe", "manifest.json"}),
 }
 #: 运行时自己能补齐的工具：旧版更新器不认得它、装好的新版里缺了它，由它自己的运行时下载
-#: （人脸模型见 `face_models`）。新版本往清单里加旧客户端不认得的工具，必须登记在这里，
-#: 否则 `scripts/update_compat.py` 拒绝发布（ADR-0120）。
-SELF_PROVISIONED = frozenset({"face-models"})
+#: （人脸模型见 `face_models`，amane 运行时见 `metadata_amane`）。新版本往清单里加旧客户端不认得的工具，
+#: 必须登记在这里，否则 `scripts/update_compat.py` 拒绝发布（ADR-0120）。
+SELF_PROVISIONED = frozenset({"face-models", "amane-runtime"})
 
 
 def digest(path: Path) -> str:

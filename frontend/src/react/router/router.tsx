@@ -53,11 +53,9 @@ import type { ShellActions } from './shell-actions';
 
 const mediaDirectoryChunk = routeChunk(() => import('../catalog-folders/media-directory'));
 const libraryProcessingDockChunk = routeChunk(() => import('../library-processing/library-processing-dock'));
-const tutorialCenterChunk = routeChunk(() => import('../onboarding/tutorial-center'));
 const releaseNoticeChunk = routeChunk(() => import('../release-notice'));
 const pickMediaDirectory = (module: typeof import('../catalog-folders/media-directory')) => module.MediaDirectoryBrowser;
 const pickLibraryProcessingDock = (module: typeof import('../library-processing/library-processing-dock')) => module.LibraryProcessingDock;
-const pickTutorialCenter = (module: typeof import('../onboarding/tutorial-center')) => module.TutorialCenter;
 const pickReleaseNotice = (module: typeof import('../release-notice')) => module.ReleaseNotice;
 
 function MediaDirectoryHost() {
@@ -257,7 +255,6 @@ export function RouterRoot({ children, actions = null, background, processing = 
           {processing && actions ? <DeferredComponent chunk={libraryProcessingDockChunk} pick={pickLibraryProcessingDock} props={{ toast: actions.toast }} /> : null}
           {processing && actions ? <NetworkBanner /> : null}
           {processing && actions ? <ClientUpdateBanner navigate={actions.navigate} /> : null}
-          {processing && actions ? <DeferredComponent chunk={tutorialCenterChunk} pick={pickTutorialCenter} props={{ actions }} /> : null}
           {processing && actions ? <DeferredComponent chunk={releaseNoticeChunk} pick={pickReleaseNotice} props={{ navigate: actions.navigate }} /> : null}
           <RouteGroups>{children}</RouteGroups>
         </PeachRouter>

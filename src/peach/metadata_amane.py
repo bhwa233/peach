@@ -182,7 +182,14 @@ class BridgeMissing(PreparationError):
 def packaged_runtime(*, root: Path | None = None) -> tuple[Path, str] | None:
     """定位与桥清单版本、revision 一致的随包运行环境。"""
     bridge = root if root is not None else BRIDGE_ROOT
-    runtime = Path(os.environ.get("PEACH_AMANE_RUNTIME") or bridge.parent / "amane-runtime")
+    override = os.environ.get("PEACH_AMANE_RUNTIME")
+    if override:
+        candidates = [Path(override)]
+    else:
+        candidates = [bridge.parent / "amane-runtime"]
+        if getattr(sys, "frozen", False):
+            candidates.insert(0, Path(sys.executable).resolve().parent / "tools" / "amane-runtime")
+    runtime = next((path for path in candidates if (path / "manifest.json").is_file()), candidates[0])
     try:
         data = json.loads((runtime / "manifest.json").read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("executable"), str):

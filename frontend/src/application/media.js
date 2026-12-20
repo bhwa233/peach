@@ -18,7 +18,7 @@ import { pagePlaybackParams } from '../react/video-wall/wall-route';
 import { currentBarsContext, entityState, openEntity, revealForIsland, syncForIsland } from './entity.js';
 import { openAddToPlaylist, rereadPlaylists, saveMixAsPlaylist } from './playlists.js';
 import { releaseHoverPreviews, stopHoverPreviewStreams } from './../card-art/hover';
-import { ensureVideojs, prefetchDetailStreamSource } from '../player';
+import { ensureVideojs, prefetchDetailStreamSource, prefetchPlayerMemory } from '../player';
 import { warmItemDetail } from '../react/item-detail/item-detail';
 import { pauseBackgroundWarmup } from '../react/router/route-chunk';
 import { applicationEffects } from './effects';
@@ -96,6 +96,7 @@ export function prepareItemOpen(item,anchor=null){
   if(mediaState.stageHost)void loadStage(mediaState.stageHost).catch(()=>{});
   void ensureVideojs().catch(()=>{});
   warmItemDetail(item.id);
+  prefetchPlayerMemory(`item:${item.id}`);
   const offline=preferencesState.sourceOffline(String(item.root_id||item.location||''));
   if(!offline&&!item.part_group&&!item.edition_group){
     prefetchDetailStreamSource(item);
@@ -106,13 +107,17 @@ export function prepareItemOpen(item,anchor=null){
 export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null,resume=null){
   if(queueRequest?.cancelled)return;
   if(!queueRequest)cancelQueueRequest();
+  if(id!=null){
+    pauseBackgroundWarmup();
+    void ensureVideojs().catch(()=>{});
+    warmItemDetail(+id);
+    prefetchPlayerMemory(`item:${+id}`);
+    prefetchDetailStreamSource({id:+id});
+  }
   if(push&&!queue){
     /* 地址切到详情时顶栏已可能重排，先记打开前的背景位置；同时立刻并行预热舞台、播放器与详情数据。 */
-    pauseBackgroundWarmup();
     releaseHoverPreviews();
     if(mediaState.stageHost)void loadStage(mediaState.stageHost).catch(()=>{});
-    void ensureVideojs().catch(()=>{});
-    if(id!=null)warmItemDetail(+id);
     const opener=document.activeElement;
     const position=opener instanceof HTMLElement&&opener!==document.body
       ? {left:window.scrollX,top:window.scrollY,anchor:opener}:null;

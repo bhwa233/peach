@@ -18,6 +18,8 @@ export interface PlayerSource {
   decode?: string;
   /** 原文件试播：浏览器可能放不了，要盯着首帧。 */
   trial?: boolean;
+  /** HLS 续播起播秒数：交给 hls.js 直接从断点分片起播，跳过白切 0.ts 再 seek。 */
+  startPosition?: number | undefined;
   /** 媒体不兼容时的下一条片源，按链顺序尝试。 */
   fallback?: PlayerSource | undefined;
 }

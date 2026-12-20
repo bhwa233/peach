@@ -22,6 +22,9 @@ import { navigationLinkPath } from './../history/links';
 import { isPreferencePath, preferenceSection } from './../history/settings-route';
 import { scrollToAnchor } from '../ui-kit/anchor-scroll';
 import { loadRouter, settingsPanelApi } from '../react/application-residents';
+import { ensureVideojs, prefetchDetailStreamSource, prefetchPlayerMemory } from '../player';
+import { warmItemDetail } from '../react/item-detail/item-detail';
+import { pauseBackgroundWarmup } from '../react/router/route-chunk';
 import { applicationEffects } from './effects';
 export const compositionState = { shellActions: undefined, routing: undefined };
 
@@ -204,8 +207,17 @@ compositionState.shellActions = {
     fill:()=>{
       if(gridTaken())return;
       if(!bootEntry()&&!$('#grid').querySelector('.catalog-skeleton'))return;
-      const count=$('#count');count.removeAttribute('aria-busy');count.removeAttribute('aria-label');
-      void paintCatalogGrid(navigationState.surfaceToken(navigationState.surfacePath()));
+      const run=()=>{
+        if(!effects.isActive||gridTaken())return;
+        const count=$('#count');count.removeAttribute('aria-busy');count.removeAttribute('aria-label');
+        void paintCatalogGrid(navigationState.surfaceToken(navigationState.surfacePath()));
+      };
+      // 直达作品播放页时把背景首页列表延后 2.5s，避免与视频流抢占 HTTP/1.1 的 6 条并发连接。
+      if(overlayTarget(location.pathname)?.kind==='item'){
+        effects.timeout(run,2500);
+        return;
+      }
+      run();
     },
     /* 离开目录：收起网格。 */
     release:()=>{clearCatalogGrid()},
@@ -223,6 +235,14 @@ applicationEffects.own(peachHistory.listen(navigation=>{
   // 历史通知内先同步页面代次，再由路由元素的微任务领取取数代次。
   if(compositionState.routing&&!navigation.claimed)syncRouteChrome();
 }));
+const initialOverlay=overlayTarget(location.pathname);
+if(initialOverlay?.kind==='item'){
+  pauseBackgroundWarmup();
+  void ensureVideojs().catch(()=>{});
+  warmItemDetail(+initialOverlay.id);
+  prefetchPlayerMemory(`item:${+initialOverlay.id}`);
+  prefetchDetailStreamSource({id:+initialOverlay.id});
+}
 loadRouter(compositionState.shellActions).catch(error=>console.error('客户端导航装载失败',error));
 mountManageHeader();
 mountBatchDock();

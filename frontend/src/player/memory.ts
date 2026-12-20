@@ -8,6 +8,7 @@ import { t } from '../i18n';
 export interface PlayerMemoryValue {
   selected: string | null;
   tracks: { key: string; name: string; src: string }[];
+  position?: { seconds: number; updated_at: number };
   rotation?: number;
   rate?: number;
   caption_style?: Partial<CaptionStyle>;
@@ -21,6 +22,59 @@ const pending = new Map<string, Promise<unknown>>();
 const autoChineseSubtitles = () => {
   try { return playerHost().settings().autoChineseSubtitles === true } catch { return false }
 };
+const MEMORY_CACHE_TTL_MS = 5000;
+const memoryReadCache = new Map<string, { at: number; promise: Promise<PlayerMemoryValue> }>();
+
+export function memoryRequestUrl(identity: string): string {
+  const base = `/api/player/memory?video=${encodeURIComponent(identity)}`;
+  return base + (autoChineseSubtitles() ? '&auto=zh' : '');
+}
+
+export function invalidatePlayerMemory(identityOrUrl: string): void {
+  const base = identityOrUrl.startsWith('/api/player/memory?')
+    ? identityOrUrl.replace(/&auto=zh$/, '')
+    : `/api/player/memory?video=${encodeURIComponent(identityOrUrl)}`;
+  memoryReadCache.delete(base);
+  memoryReadCache.delete(`${base}&auto=zh`);
+}
+
+export function readPlayerMemory(identity: string, signal?: AbortSignal): Promise<PlayerMemoryValue> {
+  const url = memoryRequestUrl(identity);
+  const now = Date.now();
+  const cached = memoryReadCache.get(url);
+  if (cached && now - cached.at < MEMORY_CACHE_TTL_MS) {
+    if (!signal) return cached.promise;
+    return new Promise<PlayerMemoryValue>((resolve, reject) => {
+      if (signal.aborted) { reject(signal.reason); return }
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+      cached.promise.then(
+        value => { signal.removeEventListener('abort', onAbort); resolve(value) },
+        error => { signal.removeEventListener('abort', onAbort); reject(error) },
+      );
+    });
+  }
+  const promise = (api(url) as Promise<PlayerMemoryValue>).catch(error => {
+    if (memoryReadCache.get(url)?.promise === promise) memoryReadCache.delete(url);
+    throw error;
+  });
+  memoryReadCache.set(url, { at: now, promise });
+  if (!signal) return promise;
+  return new Promise<PlayerMemoryValue>((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return }
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => { signal.removeEventListener('abort', onAbort); resolve(value) },
+      error => { signal.removeEventListener('abort', onAbort); reject(error) },
+    );
+  });
+}
+
+export function prefetchPlayerMemory(identity: string): void {
+  if (!identity) return;
+  void readPlayerMemory(identity).catch(() => {});
+}
 const sessions = new WeakMap<VjsPlayer, PlayerMemory>();
 
 class PlayerMemory {
@@ -30,12 +84,13 @@ class PlayerMemory {
   private restorers = new Set<(value: PlayerMemoryValue) => void>();
   private restored: PlayerMemoryValue | undefined;
   private unsaved: PlayerMemoryPatch = {};
+  private identity: string;
   private url: string;
   error = '';
 
   constructor(player: VjsPlayer) {
-    const identity = player.peachPlaybackKey || (player.peachItem?.id ? `item:${player.peachItem.id}` : '');
-    this.url = identity ? `/api/player/memory?video=${encodeURIComponent(identity)}` : '';
+    this.identity = player.peachPlaybackKey || (player.peachItem?.id ? `item:${player.peachItem.id}` : '');
+    this.url = this.identity ? `/api/player/memory?video=${encodeURIComponent(this.identity)}` : '';
     player.on('dispose', () => { this.cleanup.abort(); this.listeners.clear(); this.restorers.clear() });
   }
   subscribe(listener: () => void) {
@@ -49,11 +104,11 @@ class PlayerMemory {
     else void this.load().catch(() => {});
   }
   load() {
-    if (!this.url) return Promise.resolve({ selected: null, tracks: [] } as PlayerMemoryValue);
+    if (!this.identity) return Promise.resolve({ selected: null, tracks: [] } as PlayerMemoryValue);
     return this.reading ||= (async () => {
       await pending.get(this.url)?.catch(() => {});
       // 设置里打开了自动中文字幕时，服务端替没选过字幕的影片推导一条中文轨（不写记忆）。
-      const value = await api(this.url + (autoChineseSubtitles() ? '&auto=zh' : ''), { signal: this.cleanup.signal }) as PlayerMemoryValue;
+      const value = await readPlayerMemory(this.identity, this.cleanup.signal);
       if (!this.cleanup.signal.aborted) {
         this.restored = value; this.restorers.forEach(apply => apply(value)); this.changed();
       }
@@ -66,6 +121,7 @@ class PlayerMemory {
   }
   save(value: PlayerMemoryPatch) {
     if (!this.url) return Promise.resolve();
+    invalidatePlayerMemory(this.url);
     const task = (pending.get(this.url) || Promise.resolve()).catch(() => {}).then(async () => {
       const patch = { ...this.unsaved, ...value,
         ...(value.caption_style ? { caption_style: { ...this.unsaved.caption_style, ...value.caption_style } } : {}),

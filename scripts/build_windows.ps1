@@ -150,7 +150,9 @@ if ($env:PEACH_REUSE_AMANE_CACHE -eq '1' -and (Test-Path -LiteralPath (Join-Path
         --work (Join-Path $BuildPath 'amane-build')
     if ($LASTEXITCODE -ne 0) { throw 'amane runtime build or offline self-check failed.' }
 }
-$ResourceArguments += @('--add-data', "${AmaneRuntime};tools/amane-runtime")
+if (-not $Standalone) {
+    $ResourceArguments += @('--add-data', "${AmaneRuntime};tools/amane-runtime")
+}
 $ResourceEntries = & $Python -X utf8 (Join-Path $ProjectRoot 'src/peach/bundle_resources.py') --root $ProjectRoot
 if ($LASTEXITCODE -ne 0) { throw 'Runtime resource manifest is incomplete.' }
 foreach ($ResourceEntry in $ResourceEntries) {
@@ -215,6 +217,12 @@ if ($Standalone) {
     }
     if (Test-Path -LiteralPath $PackagedFaceModels) { Remove-Item -LiteralPath $PackagedFaceModels -Recurse -Force }
     Copy-Item -LiteralPath $FaceModelsStage -Destination $PackagedFaceModels -Recurse
+    $PackagedAmaneRuntime = [IO.Path]::GetFullPath((Join-Path $OutputPath 'tools\amane-runtime'))
+    if (-not $PackagedAmaneRuntime.StartsWith($OutputPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'amane-runtime packaging destination must stay inside the application output directory.'
+    }
+    if (Test-Path -LiteralPath $PackagedAmaneRuntime) { Remove-Item -LiteralPath $PackagedAmaneRuntime -Recurse -Force }
+    Copy-Item -LiteralPath $AmaneRuntime -Destination $PackagedAmaneRuntime -Recurse
 }
 
 # 工作目录只服务这一次构建：`--clean` 已让下一次不复用它，留着只是几十 MB 的中间产物。

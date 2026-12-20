@@ -1,7 +1,8 @@
 /* 实例记录精确的续播位置，浏览器只缓存尚未确认写入的记录。 */
 import { realDuration } from '@peach/legacy/core';
 import { toast } from 'sonner';
-import { ApiError, apiGet, errorMessage } from '../api';
+import { ApiError, errorMessage } from '../api';
+import { invalidatePlayerMemory, readPlayerMemory } from './memory';
 import { serverText } from '../core/server-text';
 import { t } from '../i18n';
 
@@ -55,6 +56,7 @@ function clearConfirmed(key: string, at: number) {
 function syncPosition(key: string, position: Position) {
   if ((inFlight.get(key) ?? 0) >= position.updated_at) return;
   inFlight.set(key, position.updated_at);
+  invalidatePlayerMemory(key);
   const notice = `resume-sync:${key}`;
   return fetch(memoryUrl(key), { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ position }) })
@@ -104,7 +106,7 @@ export function playbackPosition(key: string, item: PlayerItem, restartPercent =
 export async function resolvePlaybackPosition(key: string, item: PlayerItem, restartPercent = 0, signal?: AbortSignal): Promise<number> {
   try {
     const limit = AbortSignal.timeout(1500);
-    const memory = await apiGet<{ position?: Position }>(memoryUrl(key), signal ? AbortSignal.any([signal, limit]) : limit);
+    const memory = await readPlayerMemory(key, signal ? AbortSignal.any([signal, limit]) : limit);
     const remote = validPosition(memory.position);
     const local = storedPosition(key);
     if (remote && (!local || remote.updated_at >= local.updated_at)) {

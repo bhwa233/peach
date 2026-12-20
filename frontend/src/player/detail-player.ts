@@ -292,12 +292,23 @@ export async function mountDetailPlayer(
   if (!options.guidePreview) source().then((next) => {
     if (!live()) return;
     const segmented = String(next.type || '').includes('mpegurl');
-    const first = { ...next, fallback: next.fallback ?? (segmented ? directDetailSource(item) : undefined) };
+    const resumeTarget = resume && resume.time > 0
+      ? Math.min(resume.time, realDuration(item.duration) || resume.time)
+      : 0;
+    const first = {
+      ...next,
+      ...(segmented && resumeTarget > 0 ? { startPosition: resumeTarget } : {}),
+      fallback: next.fallback ?? (segmented ? directDetailSource(item) : undefined),
+    };
     takeFallback = streamFallbackChain(first, options.source ? undefined : () => detailFallbackSource(item));
     if (resume && resume.time > 0) player.one('loadedmetadata', () => {
       if (player.isDisposed()) return;
-      const duration = realDuration(player.el().querySelector('video')?.duration) || realDuration(player.duration());
-      player.currentTime(Math.min(resume.time, duration || resume.time));
+      const el = player.el().querySelector('video');
+      const duration = realDuration(el?.duration) || realDuration(player.duration());
+      const target = Math.min(resume.time, duration || resume.time);
+      // hls.js 已按 startPosition 直接从断点分片起播时，不再重复触发二次 seek。
+      if (el && Math.abs(el.currentTime - target) <= 2) return;
+      player.currentTime(target);
     });
     mountSource(first);
     enforceDuration(); setTimeout(enforceDuration, 0); setTimeout(enforceDuration, 250);

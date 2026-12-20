@@ -422,14 +422,16 @@ class StandaloneUpdateTests(unittest.TestCase):
         source, output, manifest, target, archive, release = self.release_fixture()
         rebuilt = self.root / "rebuilt"
         report = verify_split(output, "1.0.0", rebuilt)
-        self.assertEqual(report["tools"], 4)
+        self.assertEqual(report["tools"], 5)
         self.assertEqual((rebuilt / "Peach/Peach.exe").read_bytes(), (source / "Peach.exe").read_bytes())
         with zipfile.ZipFile(archive) as thin, zipfile.ZipFile(output / "Peach-1.0.0-windows-x64.zip") as full:
             self.assertNotIn("Peach/tools/ffmpeg/bin/ffmpeg.exe", thin.namelist())
             self.assertNotIn("Peach/cloudflared.exe", thin.namelist())
             self.assertFalse([name for name in thin.namelist() if name.startswith("Peach/tools/face-models/")])
+            self.assertFalse([name for name in thin.namelist() if name.startswith("Peach/tools/amane-runtime/")])
             self.assertIn("Peach/tools/ffmpeg/bin/ffmpeg.exe", full.namelist())
             self.assertIn("Peach/tools/face-models/face_recognition_sface_2021dec.onnx", full.namelist())
+            self.assertIn("Peach/tools/amane-runtime/amane-bridge.exe", full.namelist())
             self.assertNotIn("Peach/" + update_packages.MANIFEST, full.namelist())
         state, requests = self.prepare_fixture(target, output, release)
         self.assertEqual(state["state"], "ready", state)

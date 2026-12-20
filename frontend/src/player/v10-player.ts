@@ -17,7 +17,7 @@ interface HlsEngine {
   on(event: string, callback: () => void): void;
 }
 interface MediaElement extends HTMLElement {
-  source: PlayerSource | null;
+  source: (PlayerSource & { engine?: { hlsJs?: { startPosition?: number } } }) | null;
   engine?: HlsEngine | null;
   error?: unknown;
   adapter: { destroy(): void };
@@ -184,7 +184,14 @@ export const createV10Player: VideojsFactory = (video, options) => {
           media.addEventListener('error', () => showError(media.error || video.error), { signal });
           enabledLevels = []; levels.length = 0;
         }
-        media.source = { src: new URL(next.src, location.href).href, type: next.type };
+        const startPosition = tag === 'hlsjs-video' && typeof next.startPosition === 'number'
+          && Number.isFinite(next.startPosition) && next.startPosition > 0
+          ? next.startPosition : undefined;
+        media.source = {
+          src: new URL(next.src, location.href).href,
+          type: next.type,
+          ...(startPosition ? { engine: { hlsJs: { startPosition } } } : {}),
+        };
         attachEngine();
       };
       if (tag === 'dash-video' && typeof customElements !== 'undefined' && !customElements.get('dash-video')) {

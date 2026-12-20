@@ -1,7 +1,7 @@
 /** 主界面根：同一模块图和路由树，资源跟随根的生命周期。 */
 import { useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createPortal, flushSync } from 'react-dom';
+import { flushSync } from 'react-dom';
 import { initializeApplication } from '../application/initialize.js';
 import { connectApplication, disposeApplicationResidents } from './application-residents';
 import { renewApplicationEffects, type ApplicationEffects } from '../application/effects';
@@ -13,12 +13,7 @@ import { releaseAllManagedRoutes } from '../history';
 import { RouterRoot, ROUTER_ROOT_OPTIONS } from './router/router';
 import type { ShellActions } from './router/shell-actions';
 import { ResultUpdates } from './result-updates';
-import { DeferredComponent } from './router/deferred-component';
-import { routeChunk } from './router/route-chunk';
 import { InterfaceLocale } from './interface-locale';
-
-const notificationChunk = routeChunk(() => import('./notification-center'));
-const pickNotificationCenter = (module: typeof import('./notification-center')) => module.NotificationCenter;
 
 interface ApplicationResources { effects: ApplicationEffects; owners: number }
 let resources: ApplicationResources | null = null;
@@ -63,12 +58,8 @@ export function Application() {
       queueMicrotask(() => finalizeResources(current));
     };
   }, []);
-  const notificationHost = document.getElementById('notificationCenter');
   return <RouterRoot actions={actions} processing background={actions ? <>
     <ResultUpdates openItem={actions.openItem} navigate={actions.navigate} />
-    {notificationHost instanceof HTMLButtonElement
-      ? createPortal(<DeferredComponent chunk={notificationChunk} pick={pickNotificationCenter}
-          props={{ actions, trigger: notificationHost }} />, notificationHost) : null}
   </> : null} />;
 }
 const roots = new WeakMap<Element, Root>();

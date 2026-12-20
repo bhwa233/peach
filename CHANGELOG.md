@@ -16,6 +16,17 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.20.3] - 2026-12-20
+
+### Changed / 变更
+
+- **Updates**: Split `amane-runtime` into a standalone tool package so lite installers and app updates stay smaller and reuse it across upgrades (#1). / **更新**：将 `amane-runtime` 拆分为独立工具包，轻量安装包与日常更新包更小且跨版本复用（#1）。
+- **Playback**: HLS resume now starts directly at the saved timestamp segment without cutting segment 0 first, and deep links prefetch playback resources in parallel (#1). / **播放**：HLS 续播直接从断点分片起播跳过首片白切，直达播放页并行预取详情与起播计划并延后背景列表（#1）。
+
+### Removed / 移除
+
+- **Interface**: Removed the unused onboarding tutorial, notification center, and floating feedback UI from the web shell (#1). / **界面**：移除网页顶部无用的新手教程、通知中心与悬浮反馈组件及其启动请求（#1）。
+
 ## [2026.12.20.2] - 2026-12-20
 
 ### Fixed / 修复
@@ -1522,7 +1533,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.2...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.3...HEAD
+[2026.12.20.3]: https://github.com/bhwa233/peach/compare/v2026.12.20.2...v2026.12.20.3
 [2026.12.20.2]: https://github.com/bhwa233/peach/compare/v2026.12.20.1...v2026.12.20.2
 [2026.12.20.1]: https://github.com/bhwa233/peach/compare/v0.66.1...v2026.12.20.1
 [0.66.1]: https://github.com/bhwa233/peach/compare/v0.66.0...v0.66.1
