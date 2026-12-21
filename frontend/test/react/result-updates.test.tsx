@@ -109,6 +109,27 @@ it('缓慢读取期间的下一项结果排队刷新，不取消读取且不遗�
   expect(host.textContent).toBe('最终标题');
 });
 
+it('单个查询在途时只重核该查询，不连带重复刷新同组已空闲的列表查询', async () => {
+  const inFlightItem = pending<string>();
+  let itemReads = 0;
+  let gridReads = 0;
+  function Page() {
+    const item = useQuery({ queryKey: ['item', 9], queryFn: () => ++itemReads === 1 ? inFlightItem.answer : Promise.resolve('新详情') });
+    const grid = useQuery({ queryKey: ['catalog-grid'], queryFn: async () => `网格${++gridReads}` });
+    return <p>{item.data}|{grid.data}</p>;
+  }
+  const host = await mount(<QueryClientProvider client={queryClient}><Page /></QueryClientProvider>);
+  await settle();
+  expect(itemReads).toBe(1);
+  expect(gridReads).toBe(1);
+  const completed = createResultRefresher()({ catalog: '1' }, { catalog: '2' });
+  await inFlightItem.release('旧详情');
+  await act(async () => { await completed; });
+  expect(itemReads).toBe(2);
+  expect(gridReads).toBe(2);
+  expect(host.textContent).toBe('新详情|网格2');
+});
+
 it('入库通知：首轮只记基线；新到的逐部弹 toast 并可打开，一轮超过 3 部合成一条，服务重启后不补弹', async () => {
   const toaster = await import('../../src/react/toaster');
   const shown = vi.spyOn(toaster, 'showToast').mockImplementation(() => {});

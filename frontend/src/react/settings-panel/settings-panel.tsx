@@ -19,7 +19,7 @@ import { flushSync } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Switch as AriaSwitch, VisuallyHidden } from 'react-aria-components';
 import { UNSAFE_PortalProvider } from 'react-aria';
-import { ButtonLink } from '@/components/base/buttons/button';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { SwitchTrack } from '@/components/base/switch/switch';
 import { apiGet, apiSend, errorMessage } from '../../api';
 import {
@@ -29,11 +29,15 @@ import {
 
 import { AFTER_PLAYBACK_CHOICES, allowedSetting } from '@peach/appearance';
 
-import { INTERFACE_LANGUAGES, isInterfaceLanguageChoice, LANGUAGE_SELF_NAMES, t, type InterfaceLanguageChoice } from '../../i18n';
+import { interfaceLanguage, INTERFACE_LANGUAGES, isInterfaceLanguageChoice, LANGUAGE_SELF_NAMES, t, type InterfaceLanguageChoice } from '../../i18n';
 import { PREFERENCE_SECTIONS, sectionId } from '../../history/settings-route';
 import { normalizeJavImage } from '../../jav-artwork';
 import { boundedPreference } from '../../number-setting';
 import { NAME_LANGUAGES, type NameLanguage } from '../../core/entity-names';
+import {
+  clearDecodeFailure, DECODE_FALLBACK_EVENT, decodeFallbackStatus, FAILURE_KEY, HEVC_PLAYBACK_MODES,
+  type DecodeFallbackStatus,
+} from '../../player/decode-support';
 import { normalizeGestures } from '../../player/gesture-settings';
 import { AFTER_PLAYBACK_ICONS, afterPlaybackLabel } from '../../player/after-playback';
 import { browserSupportsNativePip, PICTURE_IN_PICTURE_MODES } from '../../player/pip';
@@ -843,9 +847,28 @@ function CompilationToggle({ host: current, id, settingKey, label, title }: {
 /** 长按倍速的几档；归一化范围是 1.25～4（`normalizeGestures`）。 */
 const HOLD_RATES = [1.5, 2, 3, 4] as const;
 
+function useDecodeFallbackStatus(): DecodeFallbackStatus {
+  const [status, setStatus] = useState<DecodeFallbackStatus>(() => decodeFallbackStatus());
+  useLayoutEffect(() => {
+    const sync = () => setStatus(decodeFallbackStatus());
+    const onStorage = (event: StorageEvent) => { if (!event.key || event.key === FAILURE_KEY) sync() };
+    window.addEventListener(DECODE_FALLBACK_EVENT, sync);
+    window.addEventListener('storage', onStorage);
+    sync();
+    return () => {
+      window.removeEventListener(DECODE_FALLBACK_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  return status;
+}
+
 function PlaybackRows({ host: current, epoch }: Omit<GroupProps, 'tab'>) {
   const settings = current.store.value;
   const save = current.saveLocal;
+  const fallback = useDecodeFallbackStatus();
+  const hevcLocked = settings.hevcPlayback === 'auto' && fallback.locked;
+  const retryDate = fallback.expiresAt ? new Date(fallback.expiresAt).toLocaleDateString(interfaceLanguage) : '';
   return (
     <>
       <SettingsCard title={t('settings:preferencesPanel.playbackHeading')}>
@@ -855,6 +878,19 @@ function PlaybackRows({ host: current, epoch }: Omit<GroupProps, 'tab'>) {
           title={t('settings:preferencesPanel.playbackLoudness')}
           description={t('settings:preferencesPanel.playbackLoudnessHelp')}
           checked={settings.playbackLoudness} onToggle={(on) => { settings.playbackLoudness = on; save() }} />
+        <Row title={t('settings:hevcPlayback.title')}
+          description={hevcLocked ? t('settings:hevcPlayback.lockedHelp', { date: retryDate }) : t('settings:hevcPlayback.help')}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {hevcLocked ? <Button type="button" variant="secondary" size="small" data-hevc-reset=""
+              onClick={() => { clearDecodeFailure(); current.receipt(t('settings:hevcPlayback.resetReceipt')) }}>
+              {t('settings:hevcPlayback.reset')}
+            </Button> : null}
+            <SelectField id="hevcPlaybackSetting" label={t('settings:hevcPlayback.title')} epoch={epoch}
+              options={HEVC_PLAYBACK_MODES.map(mode => [mode, t(`settings:hevcPlayback.${mode}`)] as Choice)}
+              value={settings.hevcPlayback}
+              onPick={value => { settings.hevcPlayback = allowedSetting(value, HEVC_PLAYBACK_MODES, 'auto'); save() }} />
+          </div>
+        </Row>
         <ToggleRow id="autoChineseSubtitlesSetting" title={t('settings:preferencesPanel.autoChineseSubtitles')}
           description={t('settings:preferencesPanel.autoChineseSubtitlesHelp')}
           checked={settings.autoChineseSubtitles} onToggle={(on) => { settings.autoChineseSubtitles = on; save() }} />

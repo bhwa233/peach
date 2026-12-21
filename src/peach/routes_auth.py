@@ -408,7 +408,7 @@ def _wants_page(request: Request) -> bool:
 
 @router.get("/desktop-auth")
 def desktop_auth(request: Request, ticket: str = "", next: str = "/"):
-    """本机桌面壳一次性免密登录入口：仅允许回环访问，票据消费一次即删。"""
+    """本机桌面端一次性免密登录入口：仅允许回环访问，票据消费一次即删。"""
     next_path = safe_next(next)
     peer = request.client.host if request.client else ""
     if peer not in ("127.0.0.1", "::1") or not ticket:

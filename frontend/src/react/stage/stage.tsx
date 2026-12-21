@@ -28,7 +28,7 @@ import { chooseItem, itemKey, prefetchItemDetail, queueKey, type DetailQueue, ty
 import { ItemDetailPage } from '../item-detail/item-detail-page';
 import { javDetailKey, prefetchJavDetail, type JavDetailProps } from '../jav-detail/jav-detail';
 import { queryClient } from '../query';
-import { routeChunk } from '../router/route-chunk';
+import { pauseBackgroundWarmup, routeChunk } from '../router/route-chunk';
 import { Miniplayer } from './miniplayer';
 import * as player from './stage-player';
 import type { StageApi, StageHost, StagePatch, StageRequest, StageReturnPosition } from './stage-api';
@@ -270,6 +270,7 @@ function swappable(kind: StageRequest['kind']): HTMLDialogElement | null {
 }
 
 async function open(request: StageRequest, returnPosition?: StageReturnPosition | null): Promise<void> {
+  pauseBackgroundWarmup(3_000);
   pageReturn ??= returnPosition ?? null;
   if (!pageReturn && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
     pageReturn = { left:window.scrollX, top:window.scrollY, anchor:document.activeElement };

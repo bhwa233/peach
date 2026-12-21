@@ -128,9 +128,13 @@ const SKELETON_TIER_LIMIT=64;
    量到的平均宽度把缺的那截一次补齐，再量一次确认。几排走同一轮，先全量再全写，合起来也
    只布局这几次。上限只是死循环的护栏。 */
 function fillSkeletonTiers(jobs:any[]){
-  /* 同一排会再补一次（名单到了、容器改宽）：已经越过右缘的那排不再追加。空排不必先量。 */
-  jobs=jobs.filter(job=>job.row&&SKELETON_SLOT[job.kind]&&(!job.row.children.length||job.row.scrollWidth<=job.row.clientWidth))
-    .map(job=>({...job,start:job.row.children.length,added:0}));
+  /* 同一排会再补一次（名单到了、容器改宽）：已经越过右缘的那排不再追加。空排不必先量。
+     先统一读完宽度，再统一插节点，避免多排交替读写触发重复布局。 */
+  jobs=jobs.filter(job=>{
+    if(!job.row||!SKELETON_SLOT[job.kind])return false;
+    return !job.row.children.length||job.row.scrollWidth<=job.row.clientWidth;
+  }).map(job=>({...job,start:job.row.children.length,added:0}));
+  if(!jobs.length)return;
   const add=(job:any,count:number)=>{
     const slot=SKELETON_SLOT[job.kind]!,widths=SKELETON_SLOT_WIDTHS[job.kind]!;
     let html='';
@@ -139,11 +143,13 @@ function fillSkeletonTiers(jobs:any[]){
   };
   for(const job of jobs)add(job,SKELETON_SLOT_WIDTHS[job.kind]!.length);
   for(let round=0;round<4;round++){
-    const short=jobs.filter(job=>job.added<SKELETON_TIER_LIMIT&&job.row.scrollWidth<=job.row.clientWidth).map(job=>{
+    const short:Array<[any,number]>=[];
+    for(const job of jobs){
+      if(job.added>=SKELETON_TIER_LIMIT||job.row.scrollWidth>job.row.clientWidth)continue;
       const first=job.row.children[job.start].getBoundingClientRect(),last=job.row.lastElementChild.getBoundingClientRect();
       const each=Math.max(1,(last.right-first.left)/job.added);
-      return [job,Math.ceil((job.row.getBoundingClientRect().right-last.right)/each)+1];
-    });
+      short.push([job,Math.ceil((job.row.getBoundingClientRect().right-last.right)/each)+1]);
+    }
     if(!short.length)break;
     for(const [job,count] of short)add(job,Math.max(1,count));
   }
@@ -156,6 +162,8 @@ export function fitSkeleton(root:any):void{
   if(!root)return;
   const scoped=(selector:string):HTMLElement[]=>[...(root.matches?.(selector)?[root]:[]),...root.querySelectorAll(selector)];
   fillSkeletonTiers(scoped('[data-skeleton-tier]').map(row=>({row,kind:row.dataset.skeletonTier})));
+  /* 先读完所有网格的列数与尺寸，再统一增删占位节点，避免每改一个网格就强制重排下一处。 */
+  const updates:Array<{grid:HTMLElement;first:Element;want:number}>=[];
   for(const grid of scoped('.skeletonpanel[data-fill]>div,.index-skeleton[data-fill]>section>div')){
     const first=grid.firstElementChild,style=getComputedStyle(grid);
     /* 横排的推荐行不是网格，列数无从谈起，按整行补会把它裁成一张。 */
@@ -167,9 +175,15 @@ export function fitSkeleton(root:any):void{
        再多也是一屏之外看不见的占位，白占动画。 */
     const room=window.innerHeight-grid.getBoundingClientRect().top;
     const rows=Math.max(1,Math.min(4,Math.ceil((room+rowGap)/(cardHeight+rowGap))));
-    const want=columns*rows;
+    updates.push({grid,first,want:columns*rows});
+  }
+  for(const {grid,first,want} of updates){
     while(grid.children.length>want)grid.lastElementChild!.remove();
-    while(grid.children.length<want)grid.appendChild(first.cloneNode(true));
+    if(grid.children.length<want){
+      const fragment=document.createDocumentFragment();
+      for(let count=grid.children.length;count<want;count++)fragment.appendChild(first.cloneNode(true));
+      grid.appendChild(fragment);
+    }
   }
   armSkeletonReveal(root);
 }

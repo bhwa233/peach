@@ -2239,5 +2239,52 @@ class TrayPreparationTests(unittest.TestCase):
             self.assertTrue(seen["creationflags"] & subprocess.DETACHED_PROCESS)
 
 
+class OpenApplicationBrowserTests(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data_root = Path(self.tmp.name)
+        self.config = SimpleNamespace(
+            data_root=self.data_root,
+            server=SimpleNamespace(host="127.0.0.1", port=18080, mdns_name="peach"),
+        )
+
+    def test_windows_normal_loopback_opens_default_browser_with_desktop_auth_ticket(self):
+        from urllib.parse import parse_qs, urlsplit
+        from peach import windows_webview
+
+        with patch.object(tray_module.sys, "platform", "win32"), \
+             patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:18080/"), \
+             patch.object(tray_module.webbrowser, "open") as open_browser:
+            tray_module.open_application(self.config, waiting=False)
+
+        open_browser.assert_called_once()
+        launched = urlsplit(open_browser.call_args.args[0])
+        self.assertEqual((launched.scheme, launched.netloc, launched.path),
+                         ("http", "127.0.0.1:18080", "/desktop-auth"))
+        query = parse_qs(launched.query)
+        self.assertEqual(query.get("next"), ["/"])
+        ticket_file = self.data_root / "state" / windows_webview.DESKTOP_TICKET_FILENAME
+        saved = json.loads(ticket_file.read_text(encoding="utf-8"))
+        self.assertEqual(query["ticket"], [saved["ticket"]])
+
+    def test_windows_setup_and_non_loopback_urls_skip_desktop_auth_ticket(self):
+        from peach import windows_webview
+
+        with patch.object(tray_module.sys, "platform", "win32"), \
+             patch.object(tray_module, "setup_url", return_value="http://127.0.0.1:18080/"), \
+             patch.object(tray_module, "normal_url", return_value="https://peach.local/"), \
+             patch.object(tray_module.webbrowser, "open") as open_browser:
+            tray_module.open_application(self.config, waiting=True)
+            tray_module.open_application(self.config, waiting=False)
+
+        self.assertEqual(
+            [call.args[0] for call in open_browser.call_args_list],
+            ["http://127.0.0.1:18080/", "https://peach.local/"],
+        )
+        self.assertFalse((self.data_root / "state" / windows_webview.DESKTOP_TICKET_FILENAME).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

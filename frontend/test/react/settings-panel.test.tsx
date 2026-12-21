@@ -119,7 +119,7 @@ async function connect(r: Loaded) {
 }
 
 const settings = (): PanelSettings => ({
-  theme: 'system', localAppearance: false, uiSounds: true, playbackLoudness: false, homeGlow: { ...normalizeHomeGlow(null), on: true, preset: 'ash' }, accent: 'blue',
+  theme: 'system', localAppearance: false, uiSounds: true, playbackLoudness: false, hevcPlayback: 'auto', homeGlow: { ...normalizeHomeGlow(null), on: true, preset: 'ash' }, accent: 'blue',
   sidebarOrder: [''], batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', groupCollapse: true,
   javImage: 'cover', performerNameLanguage: 'zh-CN', interfaceLanguage: 'zh-CN', systemLanguage: null, feedHideGroupCompilations: true, feedHideSoloCompilations: false,
   feedHideExcerpts: true, hoverDelaySeconds: 5, hoverPreview: true, touchGestures: true, holdRate: 2, swipeSeconds: 15, doubleTapPercent: 35, autoFullscreen: false, detailAutoplay: false, autoChineseSubtitles: false, afterPlayback: 'next', resumeRestartPercent: 5, miniplayer: true, seekSeconds: 10,
@@ -149,7 +149,7 @@ function panelHost() {
     videoLayout: () => 'small', setVideoLayout: () => {},
     censored: () => false, setCensored: () => {}, highContrast: () => false, setHighContrast,
     sfwShortcut: () => parseShortcut(DEFAULT_SFW_SHORTCUT)!, setSfwShortcut,
-    receipt: () => {}, failure: () => {}, syncRemote: () => {}, openConfiguration: () => {}, attached,
+    receipt: vi.fn(), failure: () => {}, syncRemote: () => {}, openConfiguration: () => {}, attached,
     configurable: async () => false,
   };
   return { host, value, save, changed, setHighContrast, setSfwShortcut, attached };
@@ -415,6 +415,29 @@ describe('设置面板与壳的接缝', () => {
     await click(panel.querySelector('#resumeRestartSetting input[role=switch]'));
     expect([current.value.resumeRestartPercent, effects(current.changed)]).toEqual([0, []]);
     await close(current);
+  });
+
+  it('HEVC 播放方式可切换；检测到降级锁时可一键清除并恢复直放', async () => {
+    const { FAILURE_KEY, clearDecodeFailure } = await import('../../src/player/decode-support');
+    localStorage.setItem(FAILURE_KEY, String(Date.now() - 86_400_000));
+    try {
+      const current = await setup();
+      const panel = await open(current, '浏览与播放');
+      const reset = panel.querySelector<HTMLButtonElement>('[data-hevc-reset]');
+      expect(reset).not.toBeNull();
+      await click(reset);
+      await settle();
+      expect(localStorage.getItem(FAILURE_KEY)).toBeNull();
+      expect(panel.querySelector('[data-hevc-reset]')).toBeNull();
+      expect(current.host.receipt).toHaveBeenCalledWith('已清除降级记录，下次播放重新探测 HEVC 直放');
+      const select = selectButton(panel, 'hevcPlaybackSetting');
+      expect(select?.textContent).toBe('自动');
+      await choose(select, '总是直放');
+      expect(current.value.hevcPlayback).toBe('direct');
+      await close(current);
+    } finally {
+      clearDecodeFailure();
+    }
   });
 
   it('浏览器没有原生画中画时只显示站内小窗设置', async () => {

@@ -21,7 +21,15 @@
      把地址栏色块切到同一档；色板只在 web/css/01-base.css 一份，切换逻辑只在 appearance/theme.ts 的
      applyTheme() 一份。 -->
 <script>
-if(location.pathname==='/wall')document.documentElement.setAttribute('data-wall-entry','');
+(()=>{
+  const p=location.pathname,s=new URLSearchParams(location.search);
+  if(p==='/wall'){document.documentElement.setAttribute('data-wall-entry','');return;}
+  if(p==='/'&&!['q','creator','studio','tag','jav','performer','series','year','owner','state','folder','browse','media'].some(k=>s.has(k))){
+    let tiers=true;
+    try{tiers=JSON.parse(localStorage.getItem('peach.settings.v1')||'{}').homeTiers!==false}catch(_e){}
+    document.documentElement.setAttribute('data-catalog-entry',tiers?'tiers':'compact');
+  }
+})();
 (()=>{try{
   document.documentElement.classList.toggle('board-high-contrast',localStorage.getItem('peach.high-contrast')==='true');
   const choice=JSON.parse(localStorage.getItem('peach.settings.v1')||'{}').theme;

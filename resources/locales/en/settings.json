@@ -1220,6 +1220,16 @@
     "swipeSecondsHelp": "Defaults to 15 seconds per step. Longer swipes skip more steps; the video length limits the range.",
     "touch": "Picture gestures (hold, drag, double-tap)"
   },
+  "hevcPlayback": {
+    "title": "HEVC playback",
+    "help": "Applies to this browser only. Auto direct-plays when supported and only falls back temporarily after two consecutive failures.",
+    "auto": "Auto",
+    "direct": "Always direct play",
+    "transcode": "Always transcode",
+    "lockedHelp": "Temporarily falling back to transcoding after repeated decode failures; will retry after {{date}}.",
+    "reset": "Restore direct play",
+    "resetReceipt": "Fallback lock cleared; HEVC direct play will be re-probed next time"
+  },
   "playbackTranscode": {
     "qualitySaved": "Quality limit saved",
     "saved": "Transcoding mode saved",

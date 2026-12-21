@@ -16,4 +16,7 @@
 /* 首页筛选条（`catalog-filter` 岛）的宿主与 React 根都不生成盒子：两排头像与那块浮层要直接当
    body 的孩子排，浮层吸顶的范围才是整页。实体页与索引页不显示它。 */
 [data-catalog-filter],[data-catalog-filter]>.peach-react{display:contents}
+/* 首屏脚本尚未挂载时预留首页页头与筛选条高度，避免 `#main` 从顶栏下方跳到筛选条下方；挂上后非空即自动交回真实布局。 */
+html[data-catalog-entry="tiers"] #catalogFilter:empty{display:block;height:346px}
+html[data-catalog-entry="compact"] #catalogFilter:empty{display:block;height:198px}
 body.entity-open [data-catalog-filter],body.index-open [data-catalog-filter]{display:none}

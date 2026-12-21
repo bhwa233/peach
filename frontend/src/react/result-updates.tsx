@@ -35,22 +35,30 @@ const READINGS: Record<string, string[]> = {
 
 export function createResultRefresher() {
   const pending = new Set<string>();
+  const pendingQueries = new Set<string>();
   let running: Promise<void> | null = null;
   return (before: Record<string, string>, next: Record<string, string>): Promise<void> => {
     for (const key of Object.keys(next)) {
       if (next[key] !== before[key]) for (const head of READINGS[key] || []) pending.add(head);
     }
-    if (!running && pending.size) {
+    if (!running && (pending.size || pendingQueries.size)) {
       running = (async () => {
-        while (pending.size) {
+        while (pending.size || pendingQueries.size) {
           const heads = new Set(pending);
+          const hashes = new Set(pendingQueries);
           pending.clear();
-          const filters = { predicate: (query: { queryKey: readonly unknown[] }) => heads.has(String(query.queryKey[0]))
-            && (query.queryKey[0] !== 'follow-manage' || query.queryKey.length === 1 || query.queryKey[1] === 'feeds') };
+          pendingQueries.clear();
+          const filters = {
+            predicate: (query: { queryKey: readonly unknown[]; queryHash: string }) =>
+              hashes.has(query.queryHash)
+              || (heads.has(String(query.queryKey[0]))
+                && (query.queryKey[0] !== 'follow-manage' || query.queryKey.length === 1 || query.queryKey[1] === 'feeds')),
+          };
           const inFlight = queryClient.getQueryCache().findAll(filters)
-            .some(query => query.isActive() && query.state.fetchStatus === 'fetching');
+            .filter(query => query.isActive() && query.state.fetchStatus === 'fetching')
+            .map(query => query.queryHash);
           await queryClient.invalidateQueries(filters, { cancelRefetch: false });
-          if (inFlight) for (const head of heads) pending.add(head);
+          for (const hash of inFlight) pendingQueries.add(hash);
         }
       })().finally(() => { running = null });
     }

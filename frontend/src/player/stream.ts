@@ -4,6 +4,7 @@
  * 已经没人看的读取不再占着 115 或本地盘。详情与沉浸模式共用这一套（沉浸模式每格一个会话）。 */
 import { api } from '@peach/legacy/core';
 
+import { appSettingsStore } from '../appearance/settings';
 import { randomId } from '../core/random-id';
 import { reportSlowLoad } from '../slow-load';
 import { decodeParam, rememberDecodeFailure, type HevcPlayback } from './decode-support';
@@ -73,11 +74,11 @@ function followStreamSource(item: PlayerItem): PlayerSource | null {
  *  计划带上这台浏览器的解码能力（`decode=`，ADR-0163）：报了能解 HEVC，HEVC 片子直放原文件。
  *  回来的片源记着报了什么（`decode`），播放器据此决定要不要盯着首帧、解不出来时换 `fallbackStreamSource`。 */
 export async function playableStreamSource(
-  item: PlayerItem, session: string, hevc: HevcPlayback = 'auto',
+  item: PlayerItem, session: string, hevc?: HevcPlayback,
 ): Promise<PlayerSource> {
   const proxied = followStreamSource(item);
   if (proxied) return proxied;
-  const decode = await decodeParam(hevc).catch(() => '');
+  const decode = await decodeParam(hevc ?? appSettingsStore().value.hevcPlayback).catch(() => '');
   const started = performance.now();
   try {
     const plan = await api(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
@@ -104,7 +105,7 @@ export async function playableStreamSource(
   return directStreamSource(item, session);
 }
 
-/** 报了能解却解不出来：这台浏览器记下失败（此后 30 天不再报 HEVC），换一份不报能力的计划。 */
+/** 报了能解却解不出来：记下失败（累计两次后本浏览器主版本短期不再自动报 HEVC），换一份不报能力的计划。 */
 export function fallbackStreamSource(item: PlayerItem, session: string): Promise<PlayerSource> {
   rememberDecodeFailure();
   return playableStreamSource(item, session, 'transcode');

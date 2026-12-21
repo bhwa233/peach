@@ -20,6 +20,7 @@ import { DEFAULT_ACCENT, DEFAULT_HOME_GLOW, normalizeAccent, normalizeHomeGlow, 
 import { NAME_LANGUAGES, type NameLanguage } from '../core/entity-names';
 import { configureGestureSettings, normalizeGestures, type GestureSettings } from '../player/gesture-settings';
 import { AFTER_PLAYBACK_CHOICES, type AfterPlayback } from '../player/after-playback';
+import { HEVC_PLAYBACK_MODES, type HevcPlayback } from '../player/decode-support';
 import { PICTURE_IN_PICTURE_MODES, type PictureInPictureMode } from '../player/pip';
 import { instancePreferences, type BrowsePreferences } from './instance-preferences';
 import { normalizeTopToolbar, type TopToolbarPreferences } from './top-toolbar';
@@ -80,6 +81,8 @@ export interface AppSettings extends BrowsePreferences {
   groupCollapse: boolean;
   detailAutoplay: boolean;
   playbackLoudness: boolean;
+  /** 本机浏览器的 HEVC 播放方式；自动按探测结果直放，失败累计两次后短期降级转码。 */
+  hevcPlayback: HevcPlayback;
   /** 没手动选过字幕的影片，打开时自动选同目录的中文字幕；默认关。 */
   autoChineseSubtitles: boolean;
   afterPlayback: AfterPlayback;
@@ -123,7 +126,7 @@ export const DEFAULT_SETTINGS = {
   batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', sortDefaultsVersion: 3, hoverDelaySeconds: 5, seekSeconds: 10,
   searchHistoryLimit: 10, relatedLimit: 20, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
   followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', ambientMode: true, miniplayer: true,
-  pictureInPictureMode: 'auto',
+  pictureInPictureMode: 'auto', hevcPlayback: 'auto',
   theaterMode: false, theme: 'system', groupCollapse: true, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], manageOrder: [...MANAGE_MENU_SECTIONS],
   homeGlow: DEFAULT_HOME_GLOW, accent: DEFAULT_ACCENT, performerNameLanguage: 'zh-CN', interfaceLanguage: 'auto', systemLanguage: null,
   sidebarFilters: {},
@@ -173,6 +176,7 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.groupCollapse = settings.groupCollapse !== false;
   settings.detailAutoplay = settings.detailAutoplay !== false;
   settings.playbackLoudness = settings.playbackLoudness === true;
+  settings.hevcPlayback = allowedSetting(settings.hevcPlayback, HEVC_PLAYBACK_MODES, 'auto');
   settings.autoChineseSubtitles = settings.autoChineseSubtitles === true;
   settings.afterPlayback = allowedSetting(settings.afterPlayback, AFTER_PLAYBACK_CHOICES, 'next');
   settings.resumeRestartPercent = boundedPreference(+(settings.resumeRestartPercent as number), 0, 20, 5);

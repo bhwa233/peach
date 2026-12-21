@@ -96,6 +96,9 @@ export async function mountDetailPlayer(
   if (resume?.autoplay) autoplay = true;
   if (options.guidePreview) autoplay = false;
   const source = () => (options.source ? Promise.resolve(options.source) : detailStreamSource(item));
+  // 与 `ensureVideojs()` 并行发起片源协商（已预热时直接认领同一趟 Promise），避免串行多等一轮往返。
+  const sourcePromise = options.guidePreview ? null : source();
+  sourcePromise?.catch(() => {});
   /* 拉不到就退回原生 video，和「页面里没有 videojs」是同一个兜底出口。 */
   let videojs;
   try { videojs = await ensureVideojs() } catch {
@@ -103,7 +106,7 @@ export async function mountDetailPlayer(
     video.controls = true;
     if (options.guidePreview) return null;
     if (options.nativeVolumeSignal) mountVolumeMemory(video, options.nativeVolumeSignal);
-    source().then((next) => {
+    sourcePromise!.then((next) => {
       if (options.released?.()) return;
       if (options.nativeVolumeSignal) mountPlaybackLoudness(video, options.nativeVolumeSignal)(next.src);
       video.addEventListener('loadedmetadata', () => {
@@ -289,7 +292,7 @@ export async function mountDetailPlayer(
     session.ready = true;
     if (session.chrome?.statsButton) session.chrome.statsButton.hidden = false;
   });
-  if (!options.guidePreview) source().then((next) => {
+  if (sourcePromise) sourcePromise.then((next) => {
     if (!live()) return;
     const segmented = String(next.type || '').includes('mpegurl');
     const resumeTarget = resume && resume.time > 0

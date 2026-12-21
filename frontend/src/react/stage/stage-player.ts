@@ -17,8 +17,6 @@ import {
   disposePlayer, mountPlayer, preparePlayerFrame, resizeSoon, setDetailPlayer,
   type PlayerHost, type PlayerItem, type PlayerMedia, type PlayerResume, type VjsPlayer,
 } from '../../player';
-import { isEmbeddedMpvAvailable, mountDesktopMpvPlayer } from '../../player/desktop-mpv';
-import { isPlayerGuidePreview } from '../../player/guide-preview';
 import { browserSupportsNativePip, inNativePip, nativePipFailure, readyForNativePip, supportsNativePip, toggleNativePip } from '../../player/pip';
 import { t } from '../../i18n';
 
@@ -155,26 +153,6 @@ export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOption
   const key = playerKey(kind, item.id, media?.index ?? null);
   if (held && held.key === key) return claimHeld(frame, held);
   if (held) closeMiniplayer();
-  if (kind === 'item' && isEmbeddedMpvAvailable() && !isPlayerGuidePreview()) {
-    let fallbackRelease: (() => void) | null = null;
-    const releaseMpv = mountDesktopMpvPlayer(frame, item, {
-      autoplay: options.autoplay ?? stageHost().player.settings().detailAutoplay,
-      poster: options.poster,
-      resume: options.resume ?? null,
-      onFallback: () => {
-        fallbackRelease = attachWebStagePlayer(frame, options, key);
-      },
-    });
-    return () => {
-      releaseMpv();
-      fallbackRelease?.();
-    };
-  }
-  return attachWebStagePlayer(frame, options, key);
-}
-
-function attachWebStagePlayer(frame: HTMLElement, options: StagePlayerOptions, key: string): () => void {
-  const { kind, item, media = null } = options;
   const slot: Attached = { player: null, kind, item, mediaIndex: media?.index ?? null, key };
   attached = slot;
   const video = document.createElement('video');
