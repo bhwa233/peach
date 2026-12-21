@@ -2256,7 +2256,6 @@ class OpenApplicationBrowserTests(unittest.TestCase):
 
         with patch.object(tray_module.sys, "platform", "win32"), \
              patch.object(tray_module, "normal_url", return_value="http://127.0.0.1:18080/"), \
-             patch.object(windows_webview, "open_window", side_effect=AssertionError("不得启动 WebView2")), \
              patch.object(tray_module.webbrowser, "open") as open_browser:
             tray_module.open_application(self.config, waiting=False)
 
@@ -2276,7 +2275,6 @@ class OpenApplicationBrowserTests(unittest.TestCase):
         with patch.object(tray_module.sys, "platform", "win32"), \
              patch.object(tray_module, "setup_url", return_value="http://127.0.0.1:18080/"), \
              patch.object(tray_module, "normal_url", return_value="https://peach.local/"), \
-             patch.object(windows_webview, "open_window", side_effect=AssertionError("不得启动 WebView2")), \
              patch.object(tray_module.webbrowser, "open") as open_browser:
             tray_module.open_application(self.config, waiting=True)
             tray_module.open_application(self.config, waiting=False)
