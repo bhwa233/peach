@@ -12,7 +12,6 @@ import sys
 import time
 from urllib.parse import urljoin
 
-from . import local_playback
 from .config import PROJECT_ROOT
 from .distribution import user_data_root
 from .fsutil import atomic_write_bytes, atomic_write_text
@@ -50,7 +49,7 @@ def _write_login_ticket(data_root: Path) -> str:
     return ticket
 
 
-def _desktop_launch_url(url: str, data_root: Path) -> str:
+def desktop_launch_url(url: str, data_root: Path) -> str:
     try:
         ticket = _write_login_ticket(data_root)
     except OSError:
@@ -58,28 +57,6 @@ def _desktop_launch_url(url: str, data_root: Path) -> str:
         return url
     base = url if url.endswith("/") else url + "/"
     return urljoin(base, f"desktop-auth?ticket={ticket}&next=/")
-
-
-def _mpv_executable() -> str:
-    try:
-        found = local_playback.installed().get("mpv")
-        return found[1] if found else ""
-    except Exception:
-        return ""
-
-
-def _cache_dirs(data_root: Path) -> tuple[str, str]:
-    cover_thumbs = data_root / "generated" / "cover-thumbs"
-    posters = data_root / "generated" / "posters"
-    for directory in (cover_thumbs, posters):
-        try:
-            directory.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            pass
-    return (
-        str(cover_thumbs) if cover_thumbs.is_dir() else "",
-        str(posters) if posters.is_dir() else "",
-    )
 
 
 def open_window(url: str, data_root: Path) -> bool:
@@ -92,34 +69,9 @@ def open_window(url: str, data_root: Path) -> bool:
         if not host.is_file():
             return False
         profile = sha256(os.path.normcase(str(data_root.resolve())).encode("utf-8")).hexdigest()
-        launch_url = _desktop_launch_url(url, data_root)
-        mpv_path = _mpv_executable()
-        cover_dir, preview_dir = _cache_dirs(data_root)
-        subprocess.Popen(
-            [str(host), launch_url, str(local / "profiles" / profile), mpv_path, cover_dir, preview_dir],
-            cwd=host.parent,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+        subprocess.Popen([str(host), url, str(local / "profiles" / profile)], cwd=host.parent,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         _LOGGER.exception("Could not launch the Peach WebView2 window")
         return False
     return True
-
-
-def close_window(url: str, data_root: Path) -> None:
-    """托盘真正退出 Peach 时，通知后台保活的 PeachWindow 及其常驻 MPV 一并退出。"""
-    if sys.platform != "win32":
-        return
-    local = user_data_root(os.environ).parent / "WebView2"
-    try:
-        host = _window_executable(local)
-        if not host.is_file():
-            return
-        profile = sha256(os.path.normcase(str(data_root.resolve())).encode("utf-8")).hexdigest()
-        subprocess.Popen(
-            [str(host), "--quit", url, str(local / "profiles" / profile)],
-            cwd=host.parent,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-    except OSError:
-        _LOGGER.debug("Could not signal PeachWindow to quit", exc_info=True)
