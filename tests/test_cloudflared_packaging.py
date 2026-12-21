@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -21,14 +20,10 @@ class CloudflaredPackagingTests(unittest.TestCase):
         self.assertTrue(manifest["url"].startswith("https://github.com/cloudflare/cloudflared/"))
         self.assertEqual(manifest["license"], "Apache-2.0")
 
-    def test_only_the_standalone_build_copies_the_verified_sidecar(self):
+    def test_windows_standalone_build_no_longer_bundles_cloudflared(self):
         build = (ROOT / "scripts" / "build_windows.ps1").read_text(encoding="utf-8-sig")
-        guarded = re.search(
-            r"if \(\$Standalone\) \{(?:(?!\n\}).)*Copy-Item -LiteralPath \$CloudflaredSource",
-            build, re.DOTALL,
-        )
-        self.assertIsNotNone(guarded, "sidecar 的复制必须留在 -Standalone 分支里")
-        self.assertIn("Get-FileHash -LiteralPath $CloudflaredSource", build)
+        self.assertNotIn("cloudflared.exe", build)
+        self.assertNotIn("CloudflaredSource", build)
 
 
 @unittest.skipIf(PWSH is None, "本机没有 pwsh，跳过实际执行 fetch_cloudflared.ps1")

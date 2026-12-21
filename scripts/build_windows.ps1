@@ -3,7 +3,6 @@
     [switch]$Standalone,
     # 在独立目录包之上再编一个 Inno Setup 安装包，放在输出目录的上一层。
     [switch]$Installer,
-    [string]$CloudflaredPath = '',
     [string]$FFmpegPath = '',
     [string]$UntruncPath = '',
     # 发行构建：两项 Sentry DSN 必须齐全且合法，否则不产出安装包。
@@ -96,9 +95,6 @@ if ($Standalone) {
     $BuildMode = @('--onedir', '-d', 'noarchive', '--add-data', "$(Join-Path $PSScriptRoot 'standalone.txt');.")
     $BuildDestination = Split-Path -Parent $OutputPath
 }
-$CloudflaredSource = $null
-$CloudflaredManifest = $null
-$CloudflaredHash = $null
 if ($Standalone) {
     if (-not $FFmpegPath) { $FFmpegPath = $env:PEACH_FFMPEG_BUILD }
     if (-not $FFmpegPath) { $FFmpegPath = Join-Path $ProjectRoot 'build\ffmpeg-windows\ffmpeg' }
@@ -118,24 +114,6 @@ if ($Standalone) {
     & $Python -X utf8 (Join-Path $PSScriptRoot 'fetch_face_models.py') --destination $FaceModelsStage
     if ($LASTEXITCODE -ne 0) {
         throw 'Standalone build requires verified face models. Check access to media.githubusercontent.com or fill build\face-models.'
-    }
-    $CloudflaredCandidates = @()
-    if ($CloudflaredPath) { $CloudflaredCandidates += $CloudflaredPath }
-    if ($env:PEACH_CLOUDFLARED_BUILD) { $CloudflaredCandidates += $env:PEACH_CLOUDFLARED_BUILD }
-    $CloudflaredCandidates += (Join-Path $ProjectRoot 'vendor\cloudflared\cloudflared.exe')
-    foreach ($Candidate in $CloudflaredCandidates) {
-        if ($Candidate -and (Test-Path -LiteralPath $Candidate -PathType Leaf)) {
-            $CloudflaredSource = (Resolve-Path -LiteralPath $Candidate).Path
-            break
-        }
-    }
-    if (-not $CloudflaredSource) {
-        throw 'Standalone build requires cloudflared.exe. Run scripts/fetch_cloudflared.ps1 or pass -CloudflaredPath.'
-    }
-    $CloudflaredManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'cloudflared-windows.json') -Raw -Encoding utf8 | ConvertFrom-Json
-    $CloudflaredHash = (Get-FileHash -LiteralPath $CloudflaredSource -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($CloudflaredHash -ne $CloudflaredManifest.sha256.ToLowerInvariant()) {
-        throw "cloudflared SHA-256 mismatch: expected $($CloudflaredManifest.sha256), got $CloudflaredHash"
     }
 }
 $ResourceArguments = @()
@@ -195,9 +173,6 @@ if ($Standalone) {
     Copy-Item -LiteralPath (Join-Path $ProjectRoot 'docs/deploy/INSTALL_WINDOWS.md') -Destination (Join-Path $OutputPath 'Getting Started.md')
     Copy-Item -LiteralPath (Join-Path $ProjectRoot 'docs/zh-CN/deploy/INSTALL_WINDOWS.md') -Destination (Join-Path $OutputPath '开始使用.md')
     Copy-Item -LiteralPath (Join-Path $ProjectRoot 'LICENSE') -Destination (Join-Path $OutputPath 'LICENSE.txt')
-    Copy-Item -LiteralPath $CloudflaredSource -Destination (Join-Path $OutputPath 'cloudflared.exe') -Force
-    $CloudflaredManifest | Add-Member -NotePropertyName packaged_sha256 -NotePropertyValue $CloudflaredHash -Force
-    $CloudflaredManifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputPath 'cloudflared-manifest.json') -Encoding utf8
     $PackagedFFmpeg = [IO.Path]::GetFullPath((Join-Path $OutputPath 'tools\ffmpeg'))
     if (-not $PackagedFFmpeg.StartsWith($OutputPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw 'FFmpeg packaging destination must stay inside the application output directory.'

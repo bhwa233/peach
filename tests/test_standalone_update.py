@@ -422,7 +422,7 @@ class StandaloneUpdateTests(unittest.TestCase):
         source, output, manifest, target, archive, release = self.release_fixture()
         rebuilt = self.root / "rebuilt"
         report = verify_split(output, "1.0.0", rebuilt)
-        self.assertEqual(report["tools"], 5)
+        self.assertEqual(report["tools"], 4)
         self.assertEqual((rebuilt / "Peach/Peach.exe").read_bytes(), (source / "Peach.exe").read_bytes())
         with zipfile.ZipFile(archive) as thin, zipfile.ZipFile(output / "Peach-1.0.0-windows-x64.zip") as full:
             self.assertNotIn("Peach/tools/ffmpeg/bin/ffmpeg.exe", thin.namelist())
@@ -445,11 +445,11 @@ class StandaloneUpdateTests(unittest.TestCase):
     def test_only_missing_or_different_tools_are_downloaded_and_verified(self):
         source, output, manifest, target, archive, release = self.release_fixture()
         (target / "tools/ffmpeg/bin/codec.dll").write_bytes(b"different version")
-        (target / "cloudflared.exe").unlink()
+        (target / "tools/untrunc/untrunc.exe").unlink()
         state, requests = self.prepare_fixture(target, output, release)
         self.assertEqual(state["state"], "ready", state)
         self.assertEqual(set(requests), {archive.name, manifest["tools"]["ffmpeg"]["asset"]["name"],
-                                       manifest["tools"]["cloudflared"]["asset"]["name"]})
+                                       manifest["tools"]["untrunc"]["asset"]["name"]})
         self.assertEqual(state["downloaded"], state["total"])
         for bundle in manifest["tools"].values():
             self.assertTrue(update_packages.matches(Path(state["stage"]), bundle["files"]))
@@ -631,7 +631,7 @@ class StandaloneUpdateTests(unittest.TestCase):
         full = output / "Peach-1.0.0-windows-x64.zip"
         release.update(full_url=release["asset_url"].rsplit("/", 1)[0] + "/" + full.name,
                        full_size=full.stat().st_size, full_digest="sha256:" + update_packages.digest(full))
-        (target / "cloudflared.exe").unlink()
+        (target / "tools/untrunc/untrunc.exe").unlink()
         with patch.object(update.update_packages, "read_manifest", side_effect=UserValueError("errors.updatePackages.manifestInvalid")):
             state, requests = self.prepare_fixture(target, output, release)
         self.assertEqual(state["state"], "ready", state)

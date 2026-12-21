@@ -36,8 +36,7 @@ def download_sections(version: str, *, lite_installer: bool = False,
     from . import release_download_text as text
     directory = (download_base or f"https://github.com/bhwa233/peach/releases/download/v{version}").rstrip('/')
     base = f"{directory}/Peach-{version}-windows-x64"
-    tools = (f"[FFmpeg]({base}-tools-ffmpeg.zip)", f"[untrunc]({base}-tools-untrunc.zip)",
-             f"[cloudflared]({base}-tools-cloudflared.zip)")
+    tools = (f"[FFmpeg]({base}-tools-ffmpeg.zip)", f"[untrunc]({base}-tools-untrunc.zip)")
     fields = {"directory": directory, "base": base,
               "version": version, "images": f"`longmeidao/peach:{version}`<br>`ghcr.io/peach-mitao/peach:{version}`",
               "face": f"{base}-tools-face-models.zip",

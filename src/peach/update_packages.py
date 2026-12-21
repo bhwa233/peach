@@ -12,7 +12,6 @@ MANIFEST = "update-manifest.json"
 TOOL_PATHS = {
     "ffmpeg": ("tools/ffmpeg", {"bin/ffmpeg.exe", "bin/ffprobe.exe", "manifest.json", "LICENSE.txt", "NOTICE.md", "buildconf.txt"}),
     "untrunc": ("tools/untrunc", {"untrunc.exe", "manifest.json", "LICENSE.txt", "NOTICE.md", "buildconf.txt"}),
-    "cloudflared": ("", {"cloudflared.exe", "cloudflared-manifest.json"}),
     "face-models": ("tools/face-models", {"face_detection_yunet_2023mar.onnx", "face_recognition_sface_2021dec.onnx",
                                           "text_detection_en_ppocrv3_2023may.onnx", "text_recognition_CRNN_EN_2021sep.onnx",
                                           "320n.onnx", "LICENSE-yunet.txt", "LICENSE-sface.txt", "LICENSE-ppocr.txt",

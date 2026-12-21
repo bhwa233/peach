@@ -111,7 +111,7 @@ class ReleaseUpdateTests(unittest.TestCase):
         ]
         self.assertEqual(self.check([row])["package_kind"], "full")
         row["assets"] += [{"name": f"Peach-1.0.0-windows-x64-tools-{tool}.zip", "state": "uploaded"}
-                          for tool in ("ffmpeg", "untrunc", "cloudflared")]
+                          for tool in ("ffmpeg", "untrunc")]
         self.assertEqual(self.check([row])["package_kind"], "full", "缺人脸模型工具包时不能只下应用更新包")
         row["assets"].append({"name": "Peach-1.0.0-windows-x64-tools-face-models.zip", "state": "uploaded"})
         row["assets"].append({"name": "Peach-1.0.0-windows-x64-tools-amane-runtime.zip", "state": "uploaded"})
