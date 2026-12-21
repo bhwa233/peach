@@ -8,6 +8,7 @@
 import type { InterfaceLanguage, InterfaceLanguageChoice } from '../../i18n';
 import type { NameLanguage } from '../../core/entity-names';
 import type { AfterPlayback, HomeGlow } from '@peach/appearance';
+import type { HevcPlayback } from '../../player/decode-support';
 import type { PictureInPictureMode } from '../../player/pip';
 import type { NotificationLimits } from '../../appearance/settings';
 import type { TopToolbarPreferences } from '../../appearance/top-toolbar';
@@ -59,6 +60,7 @@ export interface PanelSettings {
   autoFullscreen: boolean;
   detailAutoplay: boolean;
   playbackLoudness: boolean;
+  hevcPlayback: HevcPlayback;
   autoChineseSubtitles: boolean;
   afterPlayback: AfterPlayback;
   resumeRestartPercent: number;

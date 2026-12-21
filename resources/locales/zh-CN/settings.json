@@ -1209,6 +1209,16 @@
     "swipeSecondsHelp": "默认每档 15 秒；滑得越远，跳过的档数越多，视频时长决定最多能跳多远。",
     "touch": "画面手势（长按、拖动、双击）"
   },
+  "hevcPlayback": {
+    "title": "HEVC 播放方式",
+    "help": "仅作用于当前浏览器。自动模式优先按解码能力直放；同一浏览器连续失败两次才临时降级转码。",
+    "auto": "自动",
+    "direct": "总是直放",
+    "transcode": "总是转码",
+    "lockedHelp": "此浏览器曾连续解码失败，已临时降级转码，将于 {{date}} 后重新探测。",
+    "reset": "恢复直放",
+    "resetReceipt": "已清除降级记录，下次播放重新探测 HEVC 直放"
+  },
   "playbackTranscode": {
     "qualitySaved": "已保存画质上限",
     "saved": "已保存转码方式",
