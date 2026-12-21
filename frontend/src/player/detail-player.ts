@@ -28,7 +28,8 @@ import {
 } from './stats';
 import { watchDecoding } from './decode-support';
 import {
-  detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource, streamFallbackChain, watchesDecoding,
+  detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource, prefetchDetailStreamSource,
+  streamFallbackChain, watchesDecoding,
 } from './stream';
 import { stopTelemetry, wireFollowTelemetry, wireTelemetry } from './telemetry';
 import type { MediaFacts, PlayerItem, PlayerSource, SourceQuality, VjsPlayer } from './types';
@@ -118,7 +119,7 @@ export async function mountDetailPlayer(
   }
   if (options.released?.()) return null;
   const player = videojs(video, {
-    controls: true, preload: 'metadata', language: interfaceLanguage, responsive: true,
+    controls: true, preload: autoplay ? 'auto' : 'metadata', language: interfaceLanguage, responsive: true,
     /* 海报与作品当前封面偏好一致，交给原生视频显示。 */
     poster: options.poster || detailPosterUrl(item, host.settings().javImage),
     controlBar: {
@@ -209,7 +210,7 @@ export async function mountDetailPlayer(
     const currentSource = player.currentSrc();
     const source = currentSource ? new URL(currentSource, location.href) : null;
     const timings = segmented && !options.source ? resources : source?.origin === location.origin
-      ? performance.getEntriesByName(source.href, 'resource') as PerformanceResourceTiming[] : [];
+      ? performance.getEntriesByName(source.href.split('#')[0]!, 'resource') as PerformanceResourceTiming[] : [];
     const waterfall = playerRequestWaterfall(timings.filter(entry => entry.startTime >= requestStart));
     if (waterfall !== previousWaterfall || statsPanel !== previousPanel) {
       statsPanel.querySelector('[data-player-waterfall-rows]')!.innerHTML = waterfall;
@@ -300,6 +301,10 @@ export async function mountDetailPlayer(
       : 0;
     const first = {
       ...next,
+      // 直放断点附带媒体片段 #t=：解析完 moov 后直接跳到断点关键帧，省掉先拉 0s 再二次 Range 跳转。
+      ...(!segmented && resumeTarget > 0 && !next.src.includes('#')
+        ? { src: `${next.src}#t=${Math.floor(resumeTarget)}` }
+        : {}),
       ...(segmented && resumeTarget > 0 ? { startPosition: resumeTarget } : {}),
       fallback: next.fallback ?? (segmented ? directDetailSource(item) : undefined),
     };
@@ -463,6 +468,11 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
     disposePlayer(player);
   };
   const mount = async () => {
+    // 并行预取片源协商与 Video.js bundle，不等待播放进度查询返回后再开始。
+    if (!guidePreview) {
+      if (!detail.source) prefetchDetailStreamSource(item);
+      void ensureVideojs().catch(() => {});
+    }
     const resume = guidePreview ? null : options.resume ?? {
       time: await resolvePlaybackPosition(key, item, host.settings().resumeRestartPercent, resumeRequest.signal), autoplay: false,
     };

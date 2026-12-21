@@ -160,7 +160,7 @@ export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOption
   video.className = 'video-js vjs-big-play-centered';
   video.controls = false;
   video.setAttribute('playsinline', '');
-  video.preload = 'metadata';
+  video.preload = (options.autoplay ?? stageHost().player.settings().detailAutoplay) ? 'auto' : 'metadata';
   if (options.poster) video.poster = options.poster;
   if (options.onError) video.addEventListener('error', options.onError);
   frame.append(video);
@@ -494,7 +494,7 @@ export async function miniplayerPlay(id: number): Promise<void> {
   const video = document.createElement('video');
   video.className = 'video-js';
   video.setAttribute('playsinline', '');
-  video.preload = 'metadata';
+  video.preload = 'auto';
   dom.frame.prepend(video);
   const nextMeta: StageMeta = { kind: 'item', item, title: String(item.title || item.name || ''),
     sub: String((item.performers as string[] | undefined)?.[0] || item.creator || t('catalog:shared.uncredited')) };

@@ -271,6 +271,8 @@ function swappable(kind: StageRequest['kind']): HTMLDialogElement | null {
 
 async function open(request: StageRequest, returnPosition?: StageReturnPosition | null): Promise<void> {
   pauseBackgroundWarmup(3_000);
+  // 打开详情瞬间立即停止首页悬停预览视频，避免它占着 HTTP/1.1 连接与 SMB 读取。
+  releaseHoverPreviews(document);
   pageReturn ??= returnPosition ?? null;
   if (!pageReturn && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
     pageReturn = { left:window.scrollX, top:window.scrollY, anchor:document.activeElement };

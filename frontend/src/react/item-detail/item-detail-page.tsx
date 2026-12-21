@@ -165,7 +165,8 @@ function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue 
       <DetailContinuation queueCards={queue?.kind === 'parts' || queue?.kind === 'editions' ? queue.items.length : undefined}
         queue={queue ? <Queue queue={queue} itemId={item.id} helpers={helpers} actions={actions} /> : null}>
         {props.relatedLimit > 0 && (!queue || queue.kind === 'parts' || queue.kind === 'editions')
-          ? <Related {...props} item={queue ? { ...item, id: queue.seedId ?? item.id } : item} /> : null}
+          ? <Related {...props} item={queue ? { ...item, id: queue.seedId ?? item.id } : item}
+              waitForVideo={!gate && typeof document !== 'undefined' && document.body.hasAttribute('data-detail-open')} /> : null}
       </DetailContinuation>
     </>
   );
@@ -880,14 +881,37 @@ function Tags({ item, helpers, actions }: { item: DetailItem; helpers: ItemDetai
 /* ── 接着看 ──
    这一排的卡是目录网格的 items 模式：取数在这里，卡只画。空结果与失败留在推荐区，
    拖动与滚轮都靠壳的 `wireDrag`。 */
-function Related(props: ItemDetailProps & { item: DetailItem }) {
-  const { item, relatedLimit, helpers, grid } = props;
+function Related(props: ItemDetailProps & { item: DetailItem; waitForVideo?: boolean }) {
+  const { item, relatedLimit, helpers, grid, waitForVideo = false } = props;
+  const key = relatedKey(item.id, relatedLimit);
+  // 舞台正在起播直放视频时，等首帧（或 700ms 兜底）后再拉推荐列表与封面，避免抢占 HTTP/1.1 连接与主线程。
+  const [ready, setReady] = useState(() => !waitForVideo || !!queryClient.getQueryData(key));
+  useEffect(() => {
+    if (!waitForVideo || queryClient.getQueryData(key)) { setReady(true); return }
+    setReady(false);
+    let done = false;
+    const finish = () => { if (!done) { done = true; setReady(true) } };
+    const timer = window.setTimeout(finish, 700);
+    const stage = document.getElementById('stage');
+    const video = stage?.querySelector<HTMLVideoElement>('[data-stage-media] video');
+    if (video && video.readyState >= 2) { clearTimeout(timer); finish(); return }
+    const events = ['loadeddata', 'canplay', 'error'] as const;
+    const onMedia = (event: Event) => {
+      if (event.target instanceof HTMLVideoElement && event.target.closest('[data-stage-media]')) finish();
+    };
+    if (stage) for (const name of events) stage.addEventListener(name, onMedia, true);
+    return () => {
+      clearTimeout(timer);
+      if (stage) for (const name of events) stage.removeEventListener(name, onMedia, true);
+    };
+  }, [item.id, relatedLimit, waitForVideo]);
   const result = useQuery({
-    queryKey: relatedKey(item.id, relatedLimit),
+    queryKey: key,
     queryFn: async ({ signal }) => {
       const page = await apiGet<{ items?: MediaItem[] }>(RELATED_URL(item.id, relatedLimit), signal);
       return page.items || [];
     },
+    enabled: ready,
   });
   const [skeleton] = useState(() => helpers.relatedSkeletonHtml());
   return (

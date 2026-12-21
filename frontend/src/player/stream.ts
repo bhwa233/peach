@@ -2,8 +2,6 @@
  *
  * 每一路播放带一个会话号，服务端按它登记在途的读取；切走、关闭、离开页面时按会话取消，
  * 已经没人看的读取不再占着 115 或本地盘。详情与沉浸模式共用这一套（沉浸模式每格一个会话）。 */
-import { api } from '@peach/legacy/core';
-
 import { appSettingsStore } from '../appearance/settings';
 import { randomId } from '../core/random-id';
 import { reportSlowLoad } from '../slow-load';
@@ -81,10 +79,13 @@ export async function playableStreamSource(
   const decode = await decodeParam(hevc ?? appSettingsStore().value.hevcPlayback).catch(() => '');
   const started = performance.now();
   try {
-    const plan = await api(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
-      + (decode ? `&decode=${decode}` : '')) as
+    // 给起播协商最高请求优先级，避免在 HTTP/1.1 六连接池里排在封面与推荐列表后面。
+    const response = await fetch(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
+      + (decode ? `&decode=${decode}` : ''),
+      { credentials: 'same-origin', priority: 'high' } as RequestInit);
+    const plan = response.ok ? await response.json() as
       { protocol?: string; src?: string; mime_type?: string; original_src?: string; original_mime_type?: string;
-        fallback_src?: string; fallback_mime_type?: string } | null;
+        fallback_src?: string; fallback_mime_type?: string } | null : null;
     if (plan?.src) {
       const hls = plan.protocol === 'hls';
       const original = !hls && plan.src.includes('original=1');
