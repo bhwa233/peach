@@ -1289,7 +1289,6 @@
     "unsupported": "This browser doesn't support picture-in-picture."
   },
   "playerQuality": {
-    "ambientMode": "Ambient mode",
     "auto": "Auto",
     "backMenu": "Back",
     "current": "Current quality",

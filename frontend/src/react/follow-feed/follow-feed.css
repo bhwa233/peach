@@ -1,4 +1,4 @@
-/* 关注页（`follow-feed-page.tsx`、`follow-card.tsx`）。
+﻿/* 关注页（`follow-feed-page.tsx`、`follow-card.tsx`）。
  *
  * 取值同遗留层：页头与两排取 `web/css/21-online.css` 的 `.follow`／`.followauthors`／
  * `.followworks` 与 `web/board.css` 对 `.av`、`.brandpill` 的覆盖；卡片在作品卡（`../components/
@@ -419,8 +419,8 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
   font: inherit;
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
   transition: opacity .15s ease;
 }
 .peach-react [data-follow-collection] svg { width: var(--icon-inline); height: var(--icon-inline); fill: none; stroke: currentColor; stroke-width: 2; }
@@ -444,8 +444,8 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
   background: rgb(0 0 0 / .48);
   color: #fff;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
 }
 .peach-react [data-follow-actions] button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .peach-react [data-follow-actions] button:hover:not(:disabled) { background: rgb(255 255 255 / .18); }

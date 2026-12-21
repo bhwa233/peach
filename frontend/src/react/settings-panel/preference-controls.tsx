@@ -1,6 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control';
-import { Slider } from '@/components/base/slider/slider';
 import { Icon } from './icon';
 import type { Choice } from './settings-panel-api';
 
@@ -15,22 +13,4 @@ export function PreferenceSegments({ id, label, options, value, iconOnly, onChoo
       {!iconOnly || !icon ? name : null}
     </span></SegmentedControlItem>)}
   </SegmentedControl></div>;
-}
-
-export function GlowSlider({ field, label, max, value, hidden, onStep, onSettle }: {
-  field: string; label: string; max: number; value: number; hidden: boolean;
-  onStep(value: number): void; onSettle(value: number): void;
-}) {
-  const [preview, setPreview] = useState(value);
-  useLayoutEffect(() => { setPreview(value) }, [value]);
-  return <div data-glow-field={field} className="peach-react" hidden={hidden}>
-    <span data-glow-field-label="">{label}</span>
-    {/* 数值写在右侧一列，不用常驻气泡：气泡压在把手上方，每行都被撑高一截。 */}
-    <div className="min-w-0 flex-1">
-      <Slider data-glow-dial={field} aria-label={label} thumbLabel={label} value={preview} showTooltip={false}
-        minValue={0} maxValue={max} step={1} formatOptions={{ style: 'unit', unit: 'percent' }}
-        onChange={next => { setPreview(next); onStep(next) }} onChangeEnd={onSettle} />
-    </div>
-    <span data-glow-field-value="" aria-hidden="true">{`${preview}%`}</span>
-  </div>;
 }

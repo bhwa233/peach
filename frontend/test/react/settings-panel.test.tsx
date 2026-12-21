@@ -8,7 +8,6 @@ import { createRoot } from 'react-dom/client';
 import { notifyManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { normalizeHomeGlow } from '@peach/appearance';
 import { NOTIFICATION_DEFAULTS } from '../../src/appearance/settings';
 
 import type { BatchDockApi, BatchDockHost } from '../../src/react/batch-dock/batch-dock-api';
@@ -119,7 +118,7 @@ async function connect(r: Loaded) {
 }
 
 const settings = (): PanelSettings => ({
-  theme: 'system', localAppearance: false, uiSounds: true, playbackLoudness: false, hevcPlayback: 'auto', homeGlow: { ...normalizeHomeGlow(null), on: true, preset: 'ash' }, accent: 'blue',
+  theme: 'system', localAppearance: false, uiSounds: true, playbackLoudness: false, hevcPlayback: 'auto', accent: 'blue',
   sidebarOrder: [''], batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', groupCollapse: true,
   javImage: 'cover', performerNameLanguage: 'zh-CN', interfaceLanguage: 'zh-CN', systemLanguage: null, feedHideGroupCompilations: true, feedHideSoloCompilations: false,
   feedHideExcerpts: true, hoverDelaySeconds: 5, hoverPreview: true, touchGestures: true, holdRate: 2, swipeSeconds: 15, doubleTapPercent: 35, autoFullscreen: false, detailAutoplay: false, autoChineseSubtitles: false, afterPlayback: 'next', resumeRestartPercent: 5, miniplayer: true, seekSeconds: 10,
@@ -520,47 +519,16 @@ describe('设置面板与壳的接缝', () => {
     await close(current);
   });
 
-  it('拖动光晕拉条：每一步只叫壳排一帧重画，不落盘；松手那一下才落盘', async () => {
+  it('关上再开是同一棵面板：DOM 只建一次', async () => {
     const current = await setup();
     const panel = await open(current);
-    const root = panel.querySelector<HTMLElement>('[data-glow-dial="strength"]')!;
-    const track = root.querySelector<HTMLElement>(':scope > [data-orientation]')!;
-    track.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10, x: 0, y: 0, toJSON: () => ({}) });
-    current.changed.mockClear();
-    current.save.mockClear();
-    const pointer = (type: string, clientX: number, buttons: number) => act(async () => {
-      const target = type === 'pointerdown' ? track : window;
-      const event = new PointerEvent(type, { bubbles: true, cancelable: true, clientX,
-        pointerId: 1, pointerType: 'mouse', button: 0, buttons });
-      // Happy DOM 的合成指针不会从 clientX 推出 pageX；轨道用后者计算拖动距离。
-      Object.defineProperty(event, 'pageX', { value: clientX });
-      target.dispatchEvent(event);
-    });
-    await pointer('pointerdown', 10, 1);
-    await pointer('pointermove', 20, 1);
-    await pointer('pointermove', 30, 1);
-    expect(current.save).not.toHaveBeenCalled();
-    expect(effects(current.changed)).toEqual(['glowFrame', 'glowFrame', 'glowFrame']);
-    expect(current.value.homeGlow.strength).toBe(30);
-    await pointer('pointerup', 30, 0);
-    expect(current.save).toHaveBeenCalledTimes(1);
-    expect(effects(current.changed)).toEqual(['glowFrame', 'glowFrame', 'glowFrame']);
-    await close(current);
-  });
-
-  it('关上再开是同一棵面板：DOM 只建一次，光晕参数区不重建', async () => {
-    const current = await setup();
-    const panel = await open(current);
-    const glow = panel.querySelector('#homeGlowControls');
-    const dial = panel.querySelector('[data-glow-dial="speed"]');
+    const theme = panel.querySelector('#themeSetting');
     await close(current);
     expect(panel.hidden).toBe(true);
     const again = await open(current, '浏览与播放');
     expect(document.querySelectorAll('[data-settings-host]')).toHaveLength(1);
     expect(again).toBe(panel);
-    expect(again.querySelector('#homeGlowControls')).toBe(glow);
-    expect(again.querySelector('[data-glow-dial="speed"]')).toBe(dial);
+    expect(again.querySelector('#themeSetting')).toBe(theme);
     await close(current);
   });
 });

@@ -18,24 +18,11 @@ _SWITCHES = {"feedNewRows", "homeTiers", "homePreviewOnly", "autoChineseSubtitle
 _BOUNDS = {"batchSize": (1, 200), "feedLimit": (1, 100), "followPageSize": (1, 200), "homeShortsLimit": (6, 60)}
 _QUEUE_KEYS = {"junk-files": {"size", "new"}, "quality-goals": {"size", "dur", "new"}, "duplicates": {"size"}}
 _MAPS = {"queueSort", "pageSizes"}
-_GLOW_RANGES = {"strength": 100, "noise": 100, "speed": 300, "soften": 100, "size": 100}
-_SPOTS = {"spot1", "spot2", "spot3"}
 _ID = re.compile(r"[a-zA-Z0-9_-]{1,80}")
-_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def _count(value, low, high):
     return type(value) is int and low <= value <= high
-
-
-def _valid_glow(value):
-    return (isinstance(value, dict) and set(value) == _GLOW_RANGES.keys() | _SPOTS | {"on", "preset"}
-            and isinstance(value["on"], bool) and isinstance(value["preset"], str)
-            and _ID.fullmatch(value["preset"]) is not None
-            and all(_count(value[key], 0, maximum) for key, maximum in _GLOW_RANGES.items())
-            and all(isinstance(value[key], dict) and set(value[key]) == {"color", "alpha"}
-                    and isinstance(value[key]["color"], str) and _COLOR.fullmatch(value[key]["color"])
-                    and _count(value[key]["alpha"], 0, 100) for key in _SPOTS))
 
 
 def _valid_queue(page, value):
@@ -60,7 +47,7 @@ def _valid(key, value):
     if key == "recentTags":
         return isinstance(value, list) and len(value) <= 12 and all(
             isinstance(tag, str) and 0 < len(tag) <= 512 for tag in value)
-    return key == "homeGlow" and _valid_glow(value)
+    return False
 
 
 def stored(raw):

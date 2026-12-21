@@ -41,7 +41,6 @@ import {
 import { normalizeGestures } from '../../player/gesture-settings';
 import { AFTER_PLAYBACK_ICONS, afterPlaybackLabel } from '../../player/after-playback';
 import { browserSupportsNativePip, PICTURE_IN_PICTURE_MODES } from '../../player/pip';
-import { GlowSettings } from './glow-settings';
 import { Icon, RemixIcon } from './icon';
 import { PreferenceSegments } from './preference-controls';
 import { SelectField } from '../components/select-field';
@@ -457,16 +456,6 @@ function SettingsPanel({ host: current, view: shown }: { host: SettingsPanelHost
                 checked={settings.showFeedbackButton} onToggle={(on) => { settings.showFeedbackButton = on; save() }} />
             </SettingsCard>
             <NotificationSettings host={editor} epoch={epoch} />
-            <section data-setting-block="" id="homeGlowControls" aria-labelledby="sidebarGlowTitle">
-              <h4 data-settings-subheading="" data-settings-group-heading="" id="sidebarGlowTitle" data-copy-key="settings.preferencesPanel.sidebarGlow">
-                {t('settings:preferencesPanel.sidebarGlow')}
-              </h4>
-              <SettingsCard>
-                <ToggleRow id="homeGlowSetting" title={t('settings:sidebarGlow.enable')} copyKey="settings.sidebarGlow.enable"
-                  checked={settings.homeGlow.on} onToggle={(on) => { settings.homeGlow.on = on; save(); current.changed('glow') }} />
-              </SettingsCard>
-              <GlowSettings host={editor} />
-            </section>
             <section data-setting-block="" aria-labelledby="sidebarOrderTitle">
               <h4 data-settings-subheading="" data-settings-group-heading="" id="sidebarOrderTitle" data-copy-key="settings.preferencesPanel.navigationOrder">
                 {t('settings:preferencesPanel.navigationOrder')}

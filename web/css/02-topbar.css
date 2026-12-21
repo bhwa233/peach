@@ -1,8 +1,8 @@
 /* ── 顶栏：无侧栏，图占主导 ── */
 .top{position:sticky;top:0;z-index:70;display:flex;align-items:center;gap:12px;
   height:var(--topH);padding:0 16px;border-bottom:1px solid var(--line-soft);
-  background:color-mix(in srgb,var(--ground) 88%,transparent);
-  backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px)}
+  background:var(--ground);
+  backdrop-filter:none;-webkit-backdrop-filter:none}
 .ib{background:none;border:0;border-radius:var(--control-radius);cursor:pointer;width:var(--control-h-large);height:var(--control-h-large);
   flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);
   padding:0;line-height:0;transition:background .12s,color .12s}
@@ -32,8 +32,8 @@
 .searchmenu{position:absolute;z-index:130;left:0;right:0;top:calc(100% + 8px);padding:8px;
   max-height:min(60vh,520px);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border-10);border-radius:var(--floating-radius);
-  background:color-mix(in srgb,var(--surface) 96%,var(--ground));
-  box-shadow:0 22px 56px -20px #000b;backdrop-filter:saturate(1.5) blur(26px)}
+  background:var(--surface);
+  box-shadow:0 4px 16px -4px rgba(0,0,0,.22)}
 .searchmenu[hidden]{display:none}
 .searchmenu>.ovtrack{pointer-events:auto;touch-action:none}
 /* 栏里的行、组与页签归 `search` 岛（`frontend/src/react/search/search.css`）。两栏与否看下拉栏自己

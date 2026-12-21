@@ -1,4 +1,4 @@
-/* 原地换态的一组动效：字形换字形、读数换读数、占位换内容、成功的那一下、计数弹出、标题揭示。
+﻿/* 原地换态的一组动效：字形换字形、读数换读数、占位换内容、成功的那一下、计数弹出、标题揭示。
    类名由同目录的 `motion.ts`（以及 `skeleton.ts`、`scroll.ts`、`react/toaster.tsx`）挂上。
 
    共同的形态取自 transitions.dev 的免费配方（逐条的来源 URL、它那边的时长／模糊／
@@ -23,13 +23,13 @@
 .iconswap[data-icon-state="a"]>[data-icon="a"],
 .iconswap[data-icon-state="b"]>[data-icon="b"],
 [data-icon-state="a"]>.iconswap:not([data-icon-state])>[data-icon="a"],
-[data-icon-state="b"]>.iconswap:not([data-icon-state])>[data-icon="b"]{opacity:1;filter:blur(0);transform:scale(1)}
+[data-icon-state="b"]>.iconswap:not([data-icon-state])>[data-icon="b"]{opacity:1;filter:none;transform:scale(1)}
 /* 退场那一枚要收掉指针和读屏：它还占着同一个格子，不收的话按钮上有两个可点区域，
    读屏也会把两枚字形的名称连着念出来。 */
 .iconswap[data-icon-state="a"]>[data-icon="b"],
 .iconswap[data-icon-state="b"]>[data-icon="a"],
 [data-icon-state="a"]>.iconswap:not([data-icon-state])>[data-icon="b"],
-[data-icon-state="b"]>.iconswap:not([data-icon-state])>[data-icon="a"]{opacity:0;filter:blur(2px);transform:scale(.25);
+[data-icon-state="b"]>.iconswap:not([data-icon-state])>[data-icon="a"]{opacity:0;filter:none;transform:scale(.25);
   pointer-events:none}
 .iconswap[data-motion-instant]>[data-icon]{transition:none}
 
@@ -38,8 +38,8 @@
    1 的控制点是数字自己要的：读数落位时轻轻过一点再收住，才读成「跳到了新值」而不是
    「被推到了新值」。分隔符（千分位逗号、间隔点）跟着相邻那一位走，不单独占一档。 */
 @keyframes digit-pop-in{
-  from{opacity:0;filter:blur(2px);transform:translateY(8px)}
-  to{opacity:1;filter:blur(0);transform:none}}
+  from{opacity:0;filter:none;transform:translateY(8px)}
+  to{opacity:1;filter:none;transform:none}}
 .digits{display:inline-flex;align-items:baseline}
 .digits>span{display:inline-block;white-space:pre}
 .digits.popping>span{animation:digit-pop-in var(--motion-count) both;
@@ -53,21 +53,21 @@
    视口定位打回文档流里，整块详情会掉到页面底下。 */
 .skelreveal:not(dialog){position:relative}
 .skelreveal>.skelfade{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none;
-  opacity:1;filter:blur(0);transition:opacity var(--motion-reveal),filter var(--motion-reveal)}
-.skelreveal.revealing>.skelfade{opacity:0;filter:blur(2px)}
+  opacity:1;filter:none;transition:opacity var(--motion-reveal),filter var(--motion-reveal)}
+.skelreveal.revealing>.skelfade{opacity:0;filter:none}
 /* 用 `backwards` 不用 `both`：终点帧是内容本来的样子，留着它只多留下一个
-   `filter:blur(0)`，而非 none 的 filter 会另起一个 backdrop root，内容里任何
+   `filter:none`，而非 none 的 filter 会另起一个 backdrop root，内容里任何
    backdrop-filter 从此只采样得到它自己。 */
 .skelreveal>:not(.skelfade){animation:skel-reveal-in var(--motion-reveal) backwards}
-@keyframes skel-reveal-in{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
+@keyframes skel-reveal-in{from{opacity:0;filter:none}to{opacity:1;filter:none}}
 
 /* ── 成功的那一下 ──
    勾从下方荡上来的同时转正、从模糊里清晰起来，笔画随后画出。荡那一下走
    `--spring-press`：它冲过落点再收回来，正是一个「落定」的手感；其余三条走站内那条
    通用缓动。笔画长度 24 是这枚字形的整条折线，dasharray 与 dashoffset 都是继承属性，
    写在外层 svg 上就能穿过 `<use>` 落到里面那条 path。 */
-@keyframes check-settle{from{opacity:0;transform:rotate(80deg);filter:blur(10px)}
-  to{opacity:1;transform:rotate(0);filter:blur(0)}}
+@keyframes check-settle{from{opacity:0;transform:rotate(80deg);filter:none}
+  to{opacity:1;transform:rotate(0);filter:none}}
 @keyframes check-bob{from{translate:0 14px}to{translate:0 0}}
 @keyframes check-draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 [data-toast-glyph=draw]>svg{stroke-dasharray:24;
@@ -82,7 +82,7 @@
 
    上游还在同一条配方里给每个词铺一层 radial-gradient 做扫光，那部分要逐帧写背景才
    画得出来，这里不做：搜索框每清一次就跑一段逐帧 JS，换来的是一道一眼看不出来的光。 */
-@keyframes clear-dissolve{to{opacity:0;filter:blur(2px);transform:translateY(-12px)}}
+@keyframes clear-dissolve{to{opacity:0;filter:none;transform:translateY(-12px)}}
 .cleardissolve{position:absolute;z-index:2;display:flex;align-items:center;overflow:hidden;
   white-space:nowrap;pointer-events:none;color:inherit;
   animation:clear-dissolve var(--motion-reveal) forwards}
@@ -104,13 +104,13 @@
    逐词要把整句拆成一串 `<span>`，复制出来的文字会跟着散架，而这几处标题（作品名、
    页面名）正是最常被复制走的那几段字。
 
-   走完把类名一起摘掉。留着的话终点帧上还挂着一个 `filter:blur(0)`，非 none 的 filter
+   走完把类名一起摘掉。留着的话终点帧上还挂着一个 `filter:none`，非 none 的 filter
    会另起一个 backdrop root，标题块里任何 backdrop-filter 从此只采样得到它自己。
 
    起点那一帧不带过渡：这几处标题里有一半是一直在页面上的节点（页面标题、设置面板的
    分区名），带过渡的话挂上去只是开始朝下淡，下一帧点亮时回程只剩零点几个像素。 */
-.revealline{opacity:0;transform:translateY(12px);filter:blur(3px);transition:none}
-.revealline.revealing{opacity:1;transform:none;filter:blur(0);
+.revealline{opacity:0;transform:translateY(12px);filter:none;transition:none}
+.revealline.revealing{opacity:1;transform:none;filter:none;
   transition:opacity var(--motion-reveal),transform var(--motion-reveal),filter var(--motion-reveal);
   transition-delay:calc(var(--motion-stagger) * var(--reveal-at,0))}
 

@@ -1,7 +1,7 @@
 /* 界面偏好的启动归一化、整页那一份 store 与数据库对账（`src/appearance/settings.ts`）。 */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_ACCENT, DEFAULT_HOME_GLOW } from '../../src/appearance/home-glow';
+import { DEFAULT_ACCENT } from '../../src/appearance/accent';
 import {
   applySyncedSettings, DEFAULT_SETTINGS, normalizeAppSettings, readAppSettings, SETTINGS_KEY, wireGestureSettings, type AppSettings,
 } from '../../src/appearance/settings';
@@ -16,25 +16,25 @@ describe('启动归一化', () => {
     const { settings, migrated } = normalizeAppSettings({});
     expect(migrated).toBe(false);
     expect(settings).toMatchObject({
-      ...DEFAULT_SETTINGS, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], homeGlow: DEFAULT_HOME_GLOW, accent: DEFAULT_ACCENT,
+      ...DEFAULT_SETTINGS, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], accent: DEFAULT_ACCENT,
       followInitialDays: 30, detailAutoplay: true, autoChineseSubtitles: false, hoverPreview: true,
       touchGestures: true, holdRate: 2, swipeSeconds: 15, doubleTapPercent: 35, autoFullscreen: false, uiSounds: true,
       feedHideGroupCompilations: true, feedHideSoloCompilations: false, feedHideExcerpts: true,
       /* JAV 版式与艺人索引默认大图；照片墙一套几十张，先看全貌所以是小图。 */
       homeLayout: 'small', javLayout: 'big', peopleLayout: 'big', photoSize: 'small',
-      ambientMode: true, miniplayer: true, theaterMode: false, theme: 'system', groupCollapse: true,
+      miniplayer: true, theaterMode: false, theme: 'system', groupCollapse: true,
     });
   });
 
   it('认不出的一项退回出厂那一档，其余照留', () => {
     const { settings } = normalizeAppSettings({
       batchSize: 0, defaultSort: 'nope', hoverDelaySeconds: 61, seekSeconds: 2.5, searchHistoryLimit: 51, relatedLimit: -1,
-      theme: 'sepia', followInitialDays: 14, metadataRefreshDays: '7', accent: 'teal', homeLayout: 'big', ambientMode: 0,
+      theme: 'sepia', followInitialDays: 14, metadataRefreshDays: '7', accent: 'teal', homeLayout: 'big',
       theaterMode: 'yes', miniplayer: false, feedHideSoloCompilations: 'true',
     });
     expect(settings).toMatchObject({
       batchSize: 60, defaultSort: 'seed', hoverDelaySeconds: 5, seekSeconds: 10, searchHistoryLimit: 10, relatedLimit: 20,
-      theme: 'system', followInitialDays: 30, accent: 'teal', homeLayout: 'big', ambientMode: true,
+      theme: 'system', followInitialDays: 30, accent: 'teal', homeLayout: 'big',
       theaterMode: false, miniplayer: false, feedHideSoloCompilations: false,
     });
   });

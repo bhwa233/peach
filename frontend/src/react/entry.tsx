@@ -4,7 +4,6 @@
 import './styles.css';
 
 export { configureBatchDock } from './batch-dock/batch-dock-island';
-export { configureGlowPicker } from './glow-picker/glow-picker-island';
 export { configureImmerse } from './immerse/immerse-island';
 export { configureManageHeader } from './manage-header/manage-header-island';
 export { prefetchManagedRoute } from './router/managed-routes';

@@ -3,15 +3,15 @@
  * - `mountDetailPlayer` 挂一个 Video.js 实例：片源解析、时长校正、片源解不了时逐级回退（原文件 → 码流复制分片
  *   → 视频重编码，按能力直放的再换一份不报能力的计划）、脱盘判定，
  *   ready 之后挂设置菜单、拖动预览、Media Session、转圈与字幕。
- * - `attachPlayerChrome` 把统计面板、加载速度角标与氛围光接到一块媒体框上。播放器进小窗时摘下，
+ * - `attachPlayerChrome` 把统计面板与加载速度角标接到一块媒体框上。播放器进小窗时摘下，
  *   展开回舞台时接到新的媒体框上，实例本身不重建。
- * - `mountPlayer` 是舞台播放区与沉浸模式每一格的入口：插氛围光画布与统计角标，按作品或关注条目
+ * - `mountPlayer` 是舞台播放区与沉浸模式每一格的入口：插统计角标，按作品或关注条目
  *   给片源、海报与上报，返回拆掉这一个播放器的函数。 */
 import { detailPosterUrl } from '@peach/card-art';
 import { api, esc, fmtClock, fmtSize, icon, realDuration } from '@peach/legacy/core';
 
 import {
-  mountPlayerAmbient, mountPlayerMediaSession, mountPlayerQualityControl, mountPlayerSeekPreview,
+  mountPlayerMediaSession, mountPlayerQualityControl, mountPlayerSeekPreview,
   mountPlayerSpinner, mountPlayerSubtitles,
 } from './controls';
 import { disposePlayer } from './dispose';
@@ -119,7 +119,7 @@ export async function mountDetailPlayer(
   }
   if (options.released?.()) return null;
   const player = videojs(video, {
-    controls: true, preload: autoplay ? 'auto' : 'metadata', language: interfaceLanguage, responsive: true,
+    controls: true, preload: (autoplay ?? host.settings().detailAutoplay) ? 'auto' : 'metadata', language: interfaceLanguage, responsive: true,
     /* 海报与作品当前封面偏好一致，交给原生视频显示。 */
     poster: options.poster || detailPosterUrl(item, host.settings().javImage),
     controlBar: {
@@ -325,12 +325,9 @@ export async function mountDetailPlayer(
   return player;
 }
 
-const AMBIENT_CANVAS = '<canvas data-ambient-canvas="" width="32" height="18"></canvas>';
-
-/** 氛围光放在媒体框首部；作品详情的统计键与速率挂到 React 留出的工具栏插槽，统计面板留在框内。
+/** 作品详情的统计键与速率挂到 React 留出的工具栏插槽，统计面板留在框内。
  *  关注详情没有工具栏，读数插在 `before` 前面。已有读数时保留当前节点与事件。 */
 export function preparePlayerFrame(frame: HTMLElement, before: Element | null = null): void {
-  if (!frame.querySelector(':scope > [data-ambient-canvas]')) frame.insertAdjacentHTML('afterbegin', AMBIENT_CANVAS);
   if (frame.querySelector('#playerStatsBtn')) return;
   const overlay = document.createElement('template');
   overlay.innerHTML = playerStatsOverlayHtml();
@@ -342,7 +339,7 @@ export function preparePlayerFrame(frame: HTMLElement, before: Element | null = 
   frame.insertBefore(overlay.content, before);
 }
 
-/** 把统计面板、加载速度角标与氛围光接到 `frame` 上（它先经过 `preparePlayerFrame`）。返回摘下的
+/** 把统计面板与加载速度角标接到 `frame` 上（它先经过 `preparePlayerFrame`）。返回摘下的
  *  函数：进小窗时摘，播放器销毁时自己摘。 */
 export function attachPlayerChrome(player: VjsPlayer, frame: HTMLElement): () => void {
   const session = sessions.get(player);
@@ -381,13 +378,11 @@ export function attachPlayerChrome(player: VjsPlayer, frame: HTMLElement): () =>
       document.removeEventListener(PLAYER_PANEL_EVENT, closeStatsForOtherPanel);
     };
   }
-  const tech = player.el().querySelector('video');
-  const stopAmbient = tech ? mountPlayerAmbient(tech) : () => {};
   let attached = true;
   const detach = () => {
     if (!attached) return;
     attached = false;
-    offPanels(); stopAmbient();
+    offPanels();
     if (session.chrome === chrome) { session.chrome = null; stopPlayerPanels() }
   };
   player.one('dispose', detach);

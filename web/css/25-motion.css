@@ -1,4 +1,4 @@
-/* 原地换态动效里选中旧页面元素的几条：一行字换一行字（`.leaving` 与 board.css 共用）、失败的那一下、
+﻿/* 原地换态动效里选中旧页面元素的几条：一行字换一行字（`.leaving` 与 board.css 共用）、失败的那一下、
    作品卡共演头像的抬起、清空搜索框时占位字的隐藏。字形换字形、读数错峰、占位换内容、成功的那一下、清空溶解、计数弹出、
    标题揭示与横排回弹在 `frontend/src/ui-kit/motion.css`，形态来源与总规矩写在那份文件的开头。
 
@@ -15,8 +15,8 @@
    它只是把新字瞬间摆到起点，下一帧摘掉类名才开始走。 */
 .textswap{display:inline-block;transition:opacity var(--motion-swap),
   filter var(--motion-swap),transform var(--motion-swap)}
-.textswap.leaving{opacity:0;filter:blur(2px);transform:translateY(-4px)}
-.textswap.entering{opacity:0;filter:blur(2px);transform:translateY(4px);transition:none}
+.textswap.leaving{opacity:0;filter:none;transform:translateY(-4px)}
+.textswap.entering{opacity:0;filter:none;transform:translateY(4px);transition:none}
 /* 异步页头与读数原位换字，基线保持固定。 */
 [data-async-text]>.textswap{transition:opacity var(--motion-swap)}
 [data-async-text]>.textswap:is(.leaving,.entering){filter:none;transform:none}

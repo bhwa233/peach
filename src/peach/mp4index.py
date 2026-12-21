@@ -199,6 +199,87 @@ def movie_seconds(head: bytes) -> float | None:
     return round(length / scale, 3) if scale and length else None
 
 
+def _iter_handle_boxes(handle, start: int, end: int):
+    """按 box 头逐个 seek，不把大型样本表整块读进内存。"""
+    offset = start
+    while offset + 8 <= end:
+        handle.seek(offset)
+        header = handle.read(16)
+        if len(header) < 8:
+            return
+        size = int.from_bytes(header[0:4], "big")
+        kind = header[4:8]
+        body = offset + 8
+        if size == 1:
+            if len(header) < 16:
+                return
+            size = int.from_bytes(header[8:16], "big")
+            body = offset + 16
+        elif size == 0:
+            size = end - offset
+        if size < 8 or offset + size > end:
+            return
+        yield kind, body, offset + size
+        offset += size
+
+
+def _find_handle_box(handle, start: int, end: int, kind: bytes):
+    for box, body, stop in _iter_handle_boxes(handle, start, end):
+        if box == kind:
+            return body, stop
+    return None
+
+
+def _ctts_present_in_handle(handle, limit: int) -> bool | None:
+    """只读 box 头判断视频轨 stbl 里是否有 ctts，避免拉取数 MB 的 moov。"""
+    offset = 0
+    moov = None
+    while True:
+        handle.seek(offset)
+        header = handle.read(16)
+        if len(header) < 8:
+            return None
+        size = int.from_bytes(header[0:4], "big")
+        kind = header[4:8]
+        body = offset + 8
+        if size == 1:
+            if len(header) < 16:
+                return None
+            size = int.from_bytes(header[8:16], "big")
+            body = offset + 16
+        elif size == 0:
+            size = max(0, handle.seek(0, 2) - offset)
+        if size < 8:
+            return None
+        if kind == b"moov":
+            if size > limit:
+                return None
+            moov = (body, offset + size)
+            break
+        offset += size
+    for box, body, stop in _iter_handle_boxes(handle, *moov):
+        if box != b"trak":
+            continue
+        mdia = _find_handle_box(handle, body, stop, b"mdia")
+        if not mdia:
+            continue
+        hdlr = _find_handle_box(handle, *mdia, b"hdlr")
+        if not hdlr:
+            continue
+        handle.seek(hdlr[0] + 8)
+        if handle.read(4) != b"vide":
+            continue
+        mdhd = _find_handle_box(handle, *mdia, b"mdhd")
+        minf = _find_handle_box(handle, *mdia, b"minf")
+        if not mdhd or not minf:
+            continue
+        stbl = _find_handle_box(handle, *minf, b"stbl")
+        if not stbl:
+            continue
+        return _find_handle_box(handle, *stbl, b"ctts") is not None
+    return None
+
+
 def composition_offsets_present(
     path: Path | str, probe_bytes: int = HEADER_PROBE_BYTES,
 ) -> bool | None:
@@ -207,13 +288,18 @@ def composition_offsets_present(
     回答的是「有没有这张表」，不是「该不该有」：没有 B 帧的片子本来就不需要 ctts。
     调用方要把它和帧重排深度（ffprobe 的 `has_b_frames`）放在一起看才有结论。
     """
-    moov = _moov_of(path, probe_bytes)
-    if not moov:
+    from . import media_io
+    from .smb_media import resolve
+    remote = resolve(path)
+
+    def read():
+        with (remote.open() if remote is not None else open(path, "rb")) as handle:
+            return _ctts_present_in_handle(handle, probe_bytes)
+    try:
+        return media_io.bounded(("mp4-header", media_io.mount_key(remote or path)), read,
+                                timeout=MOOV_READ_TIMEOUT)
+    except OSError:
         return None
-    found = _video_stbl(moov, 0, len(moov))
-    if found is None:
-        return None
-    return _find(moov, *found[1], b"ctts") is not None
 
 
 def keyframe_seconds(path: Path | str, probe_bytes: int = HEADER_PROBE_BYTES) -> list[float] | None:

@@ -1,4 +1,4 @@
-/* 播放器（`frontend/src/player/`）：画面框、Video.js 的外观、统计角标、加载速度角标与右键菜单。
+﻿/* 播放器（`frontend/src/player/`）：画面框、Video.js 的外观、统计角标、加载速度角标与右键菜单。
  *
  * 这些节点由命令式模块画，不进 React 渲染，也不在 `.peach-react` 里：画面框在两座详情岛的
  * 媒体格里（`[data-stage-media]`），右键菜单建在 body 上、舞台开着时挪进舞台。选择器全用
@@ -56,7 +56,7 @@
 video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial,Helvetica,sans-serif}
 [data-stage-media]{background:#000;position:relative;display:flex;align-items:center;justify-content:center;isolation:isolate}
 [data-ambient-canvas]{position:absolute;z-index:0;inset:-34px;width:calc(100% + 68px);height:calc(100% + 68px);
-  filter:blur(46px) saturate(1.45);opacity:.42;transform:scale(1.06);pointer-events:none;
+  filter:none;opacity:.42;transform:scale(1.06);pointer-events:none;
   mask-image:radial-gradient(ellipse at center,#000 28%,rgba(0,0,0,.72) 55%,transparent 86%);-webkit-mask-image:radial-gradient(ellipse at center,#000 28%,rgba(0,0,0,.72) 55%,transparent 86%)}
 [data-stage]:not([data-ambient]) [data-ambient-canvas]{display:none}
 [data-stage-media]>video,[data-stage-media]>.video-js{position:relative;z-index:1}
@@ -96,7 +96,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 [data-stage-media] .video-js .vjs-control-bar{box-sizing:border-box;left:12px;right:12px;bottom:8px;width:auto;height:59px;
   padding:3px 0 0;display:flex;align-items:flex-end;border-radius:0;background:transparent;backdrop-filter:none}
 [data-stage-media] .video-js .vjs-control-bar>.vjs-play-control{position:relative;align-self:flex-end;flex:0 0 40px;width:40px;height:40px;margin:0 0 8px;
-  border:0;border-radius:50%;background:rgba(0,0,0,.6);box-shadow:none;overflow:visible}
+  border:0;border-radius:50%;background:rgba(9,9,11,.86);box-shadow:none;overflow:visible}
 [data-stage-media] .video-js .vjs-volume-panel>.vjs-mute-control .vjs-icon-placeholder:before,
 [data-stage-media] .video-js .vjs-peach-right-controls .vjs-icon-placeholder:before{display:grid;place-items:center;width:100%;height:100%;line-height:normal;filter:drop-shadow(0 0 1px rgba(0,0,0,.8))}
 [data-stage-media] .video-js [data-peach-explicit-icon]>.vjs-icon-placeholder:before,
@@ -149,8 +149,8 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 /* 音量键和左边的播放键、右边的胶囊同一排，底色必须同一档 .6；之前是 .3，
    一排三个黑底就它一个发灰。 */
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel{box-sizing:border-box;z-index:3;position:relative;align-self:flex-end;flex:0 0 40px;width:40px;height:40px!important;
-  margin:0 0 8px 12px;padding:0;border:0;border-radius:var(--pill-radius);background:rgba(0,0,0,.6);box-shadow:none;
-  backdrop-filter:blur(16px);
+  margin:0 0 8px 12px;padding:0;border:0;border-radius:var(--pill-radius);background:rgba(9,9,11,.86);box-shadow:none;
+  backdrop-filter:none;
   display:grid;grid-template-columns:40px 0;column-gap:0;align-items:center;isolation:isolate;overflow:visible;transition:width .2s cubic-bezier(.05,0,0,1),flex-basis .2s cubic-bezier(.05,0,0,1),padding-right .2s cubic-bezier(.05,0,0,1)}
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel:after{content:"";position:absolute;z-index:0;inset:4px;border-radius:var(--pill-radius);background:transparent;pointer-events:none;transition:background .2s cubic-bezier(.05,0,0,1)}
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel:hover:after,
@@ -161,10 +161,10 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel:hover,
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel:focus-within,
 [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel.vjs-hover,
-[data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel.vjs-slider-active{flex-basis:111px;width:111px;grid-template-columns:40px 52px;column-gap:3px;padding-right:16px;background:rgba(0,0,0,.6)}
+[data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel.vjs-slider-active{flex-basis:111px;width:111px;grid-template-columns:40px 52px;column-gap:3px;padding-right:16px;background:rgba(9,9,11,.86)}
 [data-stage][data-theater] [data-stage-media] .video-js .vjs-control-bar>.vjs-volume-panel,
-.video-js.vjs-fullscreen .vjs-control-bar>.vjs-volume-panel{background:rgba(0,0,0,.6)!important;
-  backdrop-filter:blur(16px);}
+.video-js.vjs-fullscreen .vjs-control-bar>.vjs-volume-panel{background:rgba(9,9,11,.86)!important;
+  backdrop-filter:none;}
 [data-stage-media] .video-js .vjs-volume-panel>.vjs-mute-control{box-sizing:border-box;z-index:1;position:relative!important;left:0!important;top:0!important;align-self:center;flex:0 0 40px;width:40px!important;min-width:40px;height:40px!important;margin:0!important;padding:0!important;border:0;background:transparent;transform:none!important}
 [data-stage-media] .video-js .vjs-volume-panel>.vjs-mute-control>.vjs-peach-control-icon{width:18px;height:18px}
 [data-stage-media] .video-js .vjs-volume-panel>.vjs-volume-control.vjs-volume-horizontal{box-sizing:border-box;z-index:1;position:relative!important;left:0!important;top:0!important;display:block!important;align-self:center;flex:0 0 52px;width:52px!important;min-width:52px;height:40px!important;min-height:36px;margin:0!important;padding:0!important;overflow:visible;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .1s cubic-bezier(0,0,.2,1)}
@@ -186,12 +186,12 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
    同时成立时，绝对定位的宽度就由两边反推，不再收缩到文字宽——底色会摊成一块比数字大得多
    的方块，而且它下一次测量自己时又按新宽度算 N，尺寸每帧都在飘。 */
 [data-stage-media] .video-js .vjs-volume-panel .vjs-volume-tooltip{z-index:5!important;left:50%;right:auto!important;top:auto;bottom:calc(50% + 31px);
-  float:none;transform:translateX(-50%);padding:5px 9px;border-radius:var(--surface-radius);background:rgba(0,0,0,.6);
-  backdrop-filter:blur(16px);color:#fff;font-family:inherit;font-size:var(--fs-sm);font-weight:500;
+  float:none;transform:translateX(-50%);padding:5px 9px;border-radius:var(--surface-radius);background:rgba(9,9,11,.86);
+  backdrop-filter:none;color:#fff;font-family:inherit;font-size:var(--fs-sm);font-weight:500;
   line-height:15px;text-shadow:0 0 2px #000;overflow:visible;white-space:nowrap}
 .vjs-peach-right-controls{box-sizing:border-box;position:relative;align-self:flex-end;flex:0 0 auto;height:40px;margin:0 0 8px auto;
-  padding:0 4px;display:flex;align-items:center;border:0;border-radius:var(--pill-radius);background:rgba(0,0,0,.6);box-shadow:none;
-  overflow:visible;backdrop-filter:blur(16px);}
+  padding:0 4px;display:flex;align-items:center;border:0;border-radius:var(--pill-radius);background:rgba(9,9,11,.86);box-shadow:none;
+  overflow:visible;backdrop-filter:none;}
 [data-stage-media] .video-js .vjs-peach-right-controls>.vjs-control{box-sizing:border-box;position:relative;flex:0 0 48px;width:48px!important;min-width:48px;height:40px!important;
   margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#fff}
 [data-stage-media] .video-js .vjs-peach-right-controls>.vjs-control>button{width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;color:inherit}
@@ -232,7 +232,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 [data-stage-media] .video-js .vjs-custom-control-spacer{display:block;flex:1 1 auto}
 [data-stage-media] .video-js .vjs-time-control{display:none!important}
 [data-stage-media] .video-js .vjs-peach-time{box-sizing:border-box;align-self:flex-end;flex:0 0 auto;width:auto;height:40px;margin:0 0 8px 12px;
-  padding:0 16px;border:0;border-radius:var(--pill-radius);background:rgba(0,0,0,.6);color:#fff;cursor:pointer;
+  padding:0 16px;border:0;border-radius:var(--pill-radius);background:rgba(9,9,11,.86);color:#fff;cursor:pointer;
   position:relative;isolation:isolate;overflow:visible;font-weight:400;font-size:var(--fs-md);line-height:40px;font-family:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 0 1px rgba(0,0,0,.8)}
 [data-stage-media] .video-js .vjs-peach-time:after{content:"";position:absolute;z-index:0;inset:4px;border-radius:var(--pill-radius);background:transparent;transition:background .2s cubic-bezier(.05,0,0,1)}
 [data-stage-media] .video-js .vjs-peach-time:hover:after,[data-stage-media] .video-js .vjs-peach-time:focus-visible:after{background:rgba(255,255,255,.1)}
@@ -247,7 +247,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 .vjs-peach-settings [data-player-quality-badge][hidden]{display:none}
 .vjs-peach-settings-menu{--peach-settings-panel-limit:min(420px,calc(var(--peach-player-h,480px) - 74px),calc(100vh - 130px));
   box-sizing:border-box;position:absolute;z-index:2300;right:-100px;bottom:52px;width:min(274px,calc(100vw - 28px));overflow:clip;
-  padding:0;border:0;border-radius:var(--floating-radius);background:rgba(0,0,0,.6);box-shadow:none;backdrop-filter:blur(16px);
+  padding:0;border:0;border-radius:var(--floating-radius);background:rgba(9,9,11,.86);box-shadow:none;backdrop-filter:none;
   color:#fff;text-shadow:0 0 1px rgba(0,0,0,.8);font-weight:400;font-size:var(--fs-md);line-height:1.3;font-family:inherit}
 /* 面板的显隐照 YouTube 播放器 9470c977 的 www-player.css：`.ytp-popup` 淡入 .1s
    cubic-bezier(0,0,.2,1)，`[aria-hidden=true]` 淡出 .1s cubic-bezier(.4,0,1,1)。
@@ -269,7 +269,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 .vjs-peach-menu-row>svg{justify-self:start;margin-left:8px;width:24px;height:24px;fill:currentColor;stroke:none}.vjs-peach-menu-row>span{font-size:var(--fs-md);line-height:18.2px}.vjs-peach-menu-row>b{padding-left:8px;font-size:var(--fs-md);line-height:18.2px;font-weight:400;color:rgba(255,255,255,.7);white-space:nowrap}
 .vjs-peach-menu-row>svg:last-child{justify-self:center;margin:0;width:18px;height:18px;color:rgba(255,255,255,.7);fill:currentColor;stroke:none}
 .vjs-peach-menu-row>svg.vjs-peach-menu-line-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.vjs-peach-menu-row[data-player-ambient]{grid-template-columns:56px minmax(0,1fr) auto;padding-right:8px!important}.vjs-peach-switch{box-sizing:border-box;display:block;position:relative;width:40px;height:24px;border-radius:var(--floating-radius);background:rgba(0,0,0,.3)}
+.vjs-peach-menu-row[data-player-ambient]{grid-template-columns:56px minmax(0,1fr) auto;padding-right:8px!important}.vjs-peach-switch{box-sizing:border-box;display:block;position:relative;width:40px;height:24px;border-radius:var(--floating-radius);background:rgba(9,9,11,.86)}
 .vjs-peach-switch:after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.7);box-shadow:none;transition:transform .2s cubic-bezier(.05,0,0,1),background .2s cubic-bezier(.05,0,0,1)}
 .vjs-peach-menu-row[aria-checked="true"] .vjs-peach-switch{background:rgba(255,255,255,.3)}.vjs-peach-menu-row[aria-checked="true"] .vjs-peach-switch:after{background:#fff;transform:translateX(16px)}
 .vjs-peach-panel-header{box-sizing:border-box;height:57px;padding:8px 0;display:flex;align-items:center;gap:0;border-bottom:1px solid rgba(255,255,255,.2);color:#eee;white-space:nowrap}
@@ -333,8 +333,8 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
    图标 54px；窄屏收到 64px 圆配 48px 图标。动画 1s cubic-bezier(.05,0,0,1) 走
    0→1.33→1 的缩放淡出，`role="status"` 带这一次的动作名。 */
 .vjs-peach-bezel{position:absolute;z-index:19;left:50%;top:50%;width:78px;height:78px;margin:-39px 0 0 -39px;
-  display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.6);
-  backdrop-filter:blur(16px);color:#fff;opacity:0;pointer-events:none}
+  display:grid;place-items:center;border-radius:50%;background:rgba(9,9,11,.86);
+  backdrop-filter:none;color:#fff;opacity:0;pointer-events:none}
 .vjs-peach-bezel[hidden]{display:none}
 .vjs-peach-bezel-icon{display:grid;place-items:center;width:54px;height:54px}
 .vjs-peach-bezel-icon svg{width:100%;height:100%;display:block;fill:currentColor;stroke:none}
@@ -352,8 +352,8 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
    底色是 Peach 主动偏离上游的一处：上游 rgba(0,0,0,.3) 加 blur 落在亮画面上只剩一块低对比
    灰板，悬停时看着像凭空多出来一块阴影。提示和播放器其它悬浮件同档，一律 rgba(0,0,0,.6)。 */
 .vjs-peach-tooltip{position:absolute;z-index:5;right:50%;bottom:calc(100% + 12px);transform:translateX(50%);
-  display:none;align-items:center;padding:5px 9px;border-radius:var(--surface-radius);background:rgba(0,0,0,.6);
-  backdrop-filter:blur(16px);color:#fff;white-space:nowrap;
+  display:none;align-items:center;padding:5px 9px;border-radius:var(--surface-radius);background:rgba(9,9,11,.86);
+  backdrop-filter:none;color:#fff;white-space:nowrap;
   font-size:var(--fs-sm);font-weight:500;line-height:15px;text-shadow:0 0 2px #000;pointer-events:none}
 .vjs-peach-tooltip,.vjs-volume-tooltip{--surface-radius:8px;--badge-radius:4px}
 .vjs-peach-tooltip kbd{display:flex;justify-content:center;align-items:center;min-width:11px;margin-left:4px;padding:0 2px;
@@ -422,7 +422,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
   position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important}
 [data-player-stats-button]{position:absolute;left:11px;top:11px;z-index:8;width:40px;height:40px;padding:0;
   display:grid;place-items:center;border:0;border-radius:50%;
-  background:rgba(0,0,0,.6);color:#fff;cursor:pointer;box-shadow:none;isolation:isolate;overflow:hidden}
+  background:rgba(9,9,11,.86);color:#fff;cursor:pointer;box-shadow:none;isolation:isolate;overflow:hidden}
 [data-player-stats-button][hidden]{display:none}
 [data-player-stats-button]:after,[data-stage-close]:after{content:"";position:absolute;z-index:0;inset:4px;border-radius:50%;background:transparent;pointer-events:none;transition:background .2s cubic-bezier(.05,0,0,1)}
 [data-player-stats-button]:hover:after,[data-player-stats-button]:focus-visible:after,[data-stage-close]:hover:after,[data-stage-close]:focus-visible:after{background:rgba(255,255,255,.1)}
@@ -433,7 +433,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 [data-player-stats]{position:absolute;left:11px;top:58px;z-index:8;width:min(480px,calc(100% - 22px));
   max-height:calc(100% - 114px);overflow-y:auto;overscroll-behavior:contain;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:var(--surface-radius);
   background:rgba(2,4,8,.78);color:#eef3f8;box-shadow:0 12px 28px #0008;
-  backdrop-filter:saturate(1.25) blur(14px);font-size:var(--fs-xs);line-height:1.5;font-family:inherit}
+  backdrop-filter:none;font-size:var(--fs-xs);line-height:1.5;font-family:inherit}
 [data-player-stats] dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:1px 12px;margin:0}[data-player-stats] dt{text-align:right;font-weight:600}[data-player-stats] dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-player-stats] dd[data-player-stats-metric]{display:grid;grid-template-columns:166px minmax(0,1fr);gap:9px;align-items:center;overflow:visible}
 [data-player-stats-metric]>span{overflow:hidden;text-overflow:ellipsis}
@@ -452,7 +452,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
 @media(max-width:600px){[data-player-stats] dd[data-player-stats-metric]{grid-template-columns:96px minmax(0,1fr)}}
 [data-player-net]{box-sizing:border-box;position:absolute;left:58px;top:11px;z-index:8;height:40px;min-height:40px;padding:0 11px;
   display:flex;align-items:center;gap:7px;white-space:nowrap;border:0;border-radius:var(--floating-radius);
-  background:rgba(0,0,0,.6);color:#fff;box-shadow:none;backdrop-filter:blur(16px);font-size:var(--fs-xs);line-height:1;font-family:inherit}
+  background:rgba(9,9,11,.86);color:#fff;box-shadow:none;backdrop-filter:none;font-size:var(--fs-xs);line-height:1;font-family:inherit}
 /* 徽标里的图标必须自己声明描边：sprite 里的仪表盘是描边图形，不声明就按 SVG 默认的
    fill 画成黑色实心块，压在 rgba(0,0,0,.6) 的底上等于没有。速率也要按整体不换行，
    否则「640 KB/s」会在这条 flex 行里断成两行，把 40px 的胶囊顶破。 */
@@ -463,7 +463,7 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
    只有两个写了——第三个能对只是因为它那一支还没初始化成 `.video-js`。 */
 [data-stage-media] video[hidden]{display:none}
 [data-stage-close]{position:absolute;top:11px;right:11px;z-index:9;width:40px;height:40px;
-  background:rgba(0,0,0,.6);color:#F0E9DE;
+  background:rgba(9,9,11,.86);color:#F0E9DE;
   border:0;border-radius:50%;padding:0;cursor:pointer;box-shadow:none;
   display:grid;place-items:center;isolation:isolate;overflow:hidden}
 [data-stage-close] svg{position:relative;z-index:1;width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;filter:drop-shadow(0 0 1px rgba(0,0,0,.8))}
@@ -474,8 +474,8 @@ video.video-js{vertical-align:top;font-size:10px;line-height:1;font-family:Arial
    里靠左 8px 放 24px 图标，--fs-md 常规字重白字，悬停 rgba(255,255,255,.1)、按下 .2；勾选项右侧
    32px 一格放 18px 白勾。选择器挂在 id 上：页面菜单那组 `body :is(.popmenu…)` 规则会把字色压成
    次级灰、行高压到 36px、勾选项铺浅底，按类名写压不过它。 */
-#playerMenu[data-player-context-menu]{padding:8px;border:0;gap:0;border-radius:var(--floating-radius);background:rgba(0,0,0,.6);
-  backdrop-filter:blur(16px);box-shadow:none;color:#fff;
+#playerMenu[data-player-context-menu]{padding:8px;border:0;gap:0;border-radius:var(--floating-radius);background:rgba(9,9,11,.86);
+  backdrop-filter:none;box-shadow:none;color:#fff;
   min-width:240px;max-width:calc(100vw - 16px);text-shadow:0 0 1px rgba(0,0,0,.8)}
 [data-player-context-menu][popover]{inset:auto;margin:0}
 #playerMenu>[data-player-menu]{box-sizing:border-box;display:grid;grid-template-columns:56px minmax(0,1fr) 32px;gap:0;align-items:center;width:100%;min-height:48px;

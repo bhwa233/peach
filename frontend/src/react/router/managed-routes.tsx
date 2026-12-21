@@ -110,7 +110,6 @@ const indexPageChunk = routeChunk(() => import('../index/index-page'));
 const junkQueuePageChunk = routeChunk(() => import('../junk-queue/junk-queue-page'));
 const searchPageChunk = routeChunk(() => import('../search/search-page'));
 const batchDockChunk = routeChunk(() => import('../batch-dock/batch-dock-island'));
-const glowPickerChunk = routeChunk(() => import('../glow-picker/glow-picker-island'));
 const manageHeaderChunk = routeChunk(() => import('../manage-header/manage-header-island'));
 const sidebarChunk = routeChunk(() => import('../sidebar/sidebar-island'));
 const libraryProcessingChunk = routeChunk(async () => {
@@ -419,13 +418,6 @@ export const RESIDENT_ROUTES: ResidentRouteTable = {
     page: () => {
       const { BatchDockSurface } = batchDockChunk.get();
       return <BatchDockSurface />;
-    },
-  },
-  'glow-picker': {
-    prefetch: () => withPage(glowPickerChunk, Promise.resolve()),
-    page: () => {
-      const { GlowPickerSurface } = glowPickerChunk.get();
-      return <GlowPickerSurface />;
     },
   },
   'manage-header': {

@@ -16,6 +16,24 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.21.1] - 2026-12-21
+
+### Changed / 变更
+
+- **Interface**: Switched chrome, filter bars, menus, and player overlays to flat solid shadcn-style surfaces with crisp borders (#3). / **界面**：顶栏、侧栏、筛选条、菜单与播放器控件改为扁平实色 shadcn 风格（#3）。
+- **Playback**: Changed HEVC fallback lock to require two failures with 7-day expiry and added playback mode and reset controls (#3). / **播放**：HEVC 降级锁改为两次失败触发与 7 天过期，并在设置新增播放模式和恢复直放按钮（#3）。
+- **Playback**: Sped up detail playback startup, deferred slow-load diagnostics, and streamed MP4 `ctts` header checks (#3). / **播放**：提速详情起播协商与断点跳转，延后慢加载上报，并改用流式 box 头检查 `ctts`（#3）。
+- **Library**: Switched `/api/related` cache to read-table allowlisting and split playlist, subtitle, and goal refresh versions (#3). / **馆藏**：`/api/related` 缓存改用精确读表白名单，并拆分播放列表、字幕与目标刷新版本键（#3）。
+
+### Removed / 移除
+
+- **Desktop**: Removed embedded MPV window mode, unused WebView2 window code, and restored default browser launch (#3). / **桌面**：移除内嵌 MPV 窗口模式与无用 WebView2 窗口代码，恢复默认浏览器打开（#3）。
+- **Interface**: Removed sidebar glow, glass drift, video ambient sampling, backdrop blurs, SVG edge refraction, and decorative motion (#3). / **界面**：彻底移除侧栏光晕、漂移光斑、视频氛围光采样、毛玻璃模糊、边缘折射与装饰动效（#3）。
+
+### Fixed / 修复
+
+- **Interface**: Fixed homepage cold-boot layout shift, collateral result invalidations, and the stage close tooltip overlap (#3). / **界面**：修复首页冷启动布局抖动、连带刷新失效与详情关闭按钮提示遮挡画面问题（#3）。
+
 ## [2026.12.20.11] - 2026-12-20
 
 ### Added / 新增
@@ -1596,7 +1614,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.20.7...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.21.1...HEAD
+[2026.12.21.1]: https://github.com/bhwa233/peach/compare/v2026.12.20.11...v2026.12.21.1
 [2026.12.20.11]: https://github.com/bhwa233/peach/compare/v2026.12.20.10...v2026.12.20.11
 [2026.12.20.10]: https://github.com/bhwa233/peach/compare/v2026.12.20.9...v2026.12.20.10
 [2026.12.20.9]: https://github.com/bhwa233/peach/compare/v2026.12.20.8...v2026.12.20.9

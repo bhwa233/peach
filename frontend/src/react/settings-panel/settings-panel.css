@@ -52,71 +52,10 @@
    分组标题和颜色行取自 feralui.dev/gradients 的工作台面板；参数行使用 84px 标签与 BoardUI Slider。
    取证见 docs/reference-snapshots/feralui-studio-boardui-accent-measured.md。
 
-   竖向节奏跟同一张卡里的设置行走同一份数：Board 外观里的
-   `[data-settings-card] [data-settings-scroll] [data-setting-row]` 是最小高 52px、上下各 10px 内边距。
-   `--glowrow-min` / `--glowrow-pad` 就是那两个值，本块每一行都读它。换成几层 gap 叠出来的
-   间距的话，同一屏里「当前配色」到「强度」的落差和上面几行设置之间的落差对不上，
-   读起来像是中间漏了一条线。 */
-[data-settings-panel] [data-glow-setting]{--glowrow-min:52px;--glowrow-pad:10px;display:flex;flex-direction:column;gap:20px;min-width:0}
-[data-settings-panel] [data-glow-setting][hidden]{display:none}
-[data-settings-panel] [data-glow-current]{display:flex;align-items:center;gap:8px;margin:0;min-height:var(--glowrow-min);padding-block:var(--glowrow-pad);color:var(--color-text-secondary);font-size:var(--text-body-2-regular)}
-[data-settings-panel] [data-glow-current] b{color:var(--color-text-primary);font-weight:500}
-/* 预设色块和侧栏配色卡同一组、同一条 `[data-glow-grid]`（`../components/glow-preset-grid.css`），
-   间距是那条规则里的 6px。这一行有整块设置那么宽，列数跟着可用宽度走：每格就是一枚球
-   （`[data-glow-chip]` 的 28px），能放几枚放几枚，排满再换行；列宽不跟行宽走，球挨着排、不被拉开。
-   左边不留那 4px：这一行的字从内容左缘起，球也从那里起。 */
-[data-settings-panel] [data-glow-setting] [data-glow-grid]{grid-template-columns:repeat(auto-fill,28px);padding:0}
-[data-settings-panel] [data-glow-group]{display:flex;flex-direction:column;gap:8px;min-width:0}
-[data-settings-panel] [data-glow-card]{padding-right:10px}
-/* 「玻璃原色」那一档下面这行字顶替被收走的几条拉条和三行颜色。和上面那行「当前配色」
-   同一档字色与行高，读起来是同一列里的一句话，不是插进来的提示条。 */
-[data-settings-panel] [data-glow-native-note]{margin:0;padding-block:var(--glowrow-pad);color:var(--color-text-secondary);font-size:var(--text-body-2-regular);line-height:1.6}
-/* 上游那一行是大写加宽字距的英文小标题，中文不大写：中文没有大小写，`text-transform`
-   在这里什么也不做，字距倒是会把两个字拉散。 */
-[data-settings-panel] [data-glow-fields]{display:flex;flex-direction:column;gap:0;min-width:0}
-[data-settings-panel] [data-glow-field]{display:flex;align-items:center;gap:10px;min-height:var(--glowrow-min);padding-block:var(--glowrow-pad);min-width:0}
-/* 带显式 display 的元素盖得住浏览器默认的 `[hidden]{display:none}`：「玻璃原色」那一档
-   要收走其余几条拉条和整组颜色行，少这一条的话它们照样摆在那里，拖也拖得动、什么也
-   不影响。 */
-[data-settings-panel] [data-glow-field][hidden],[data-settings-panel] [data-glow-group][hidden]{display:none}
-[data-settings-panel] [data-glow-field-label]{flex:none;width:84px;color:var(--color-text-secondary);font-size:var(--text-caption-1-regular);font-weight:400;white-space:nowrap}
-/* 读数同灯箱缩放条的「100%」（`[data-photo-zoom-readout]`）：等宽数字、右对齐，宽度放得下「300%」。 */
-[data-settings-panel] [data-glow-field-value]{flex:none;width:38px;color:var(--color-text-secondary);font-family:"Cascadia Mono",Consolas,ui-monospace,"Microsoft YaHei UI","PingFang SC",monospace;font-size:var(--text-caption-1-regular);font-variant-numeric:tabular-nums;text-align:right}
-/* 颜色行与设置行共用左侧内缩、右侧通栏的分隔线。 */
-[data-settings-panel] [data-glow-stops]{display:grid;min-width:0}
-[data-settings-panel] [data-glow-colour-card]{overflow:hidden}
-[data-settings-panel] [data-glow-stop]{position:relative;min-width:0;border-bottom:1px solid var(--color-separator-border)}
-[data-settings-panel] [data-glow-stop]:last-child{border-bottom:0}
-[data-settings-panel] [data-glow-stop-toggle]{display:flex;align-items:center;gap:10px;width:calc(100% + 12px);margin-left:-12px;min-width:0;min-height:var(--glowrow-min);padding:var(--glowrow-pad) 10px var(--glowrow-pad) 12px;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
-/* 行反馈向上下各覆盖 1px，使相邻分隔线融入反馈面；边框仍占位，切换状态不改变行高。 */
-[data-settings-panel] [data-glow-stop-toggle]:hover,[data-settings-panel] [data-glow-stop-toggle][aria-expanded="true"]{position:relative;z-index:1;background:var(--control-hover);box-shadow:0 -1px 0 var(--control-hover),0 1px 0 var(--control-hover)}
-[data-settings-panel] [data-glow-stop-toggle]:focus-visible{outline:2px solid var(--color-border-focus-ring);outline-offset:-2px}
-[data-settings-panel] [data-glow-stop-toggle]>svg{width:var(--icon-inline);height:var(--icon-inline);flex:none;margin-left:auto;color:var(--color-text-secondary);stroke:currentColor;fill:none}
-[data-settings-panel] [data-glow-stop-dot]{width:34px;height:34px;flex:none;border-radius:50%;background:var(--glow-swatch,var(--color-border-button-default));box-shadow:inset 0 1px 1px var(--frost-light),inset 0 -1px 2px color-mix(in srgb, var(--color-text-primary) 5%, transparent),0 0 0 1px color-mix(in srgb, var(--color-text-primary) 15%, transparent)}
-[data-settings-panel] [data-glow-stop-text]{display:grid;min-width:0}
-[data-settings-panel] [data-glow-stop-text]>b{font-size:var(--text-body-2-regular);font-weight:400}
-[data-settings-panel] [data-glow-stop-text]>small{color:var(--color-text-secondary)}
-/* 色板弹层贴着行开，宽度由 JS 写成行宽。盒子、阴影和开合动效都来自共用的 .popmenu。 */
-[data-settings-panel] [data-glow-stop-pop]{display:flex;flex-direction:column;gap:0;overflow:hidden}
-[data-settings-panel] [data-glow-pills]{display:flex;flex:none;gap:6px;padding:8px;border-bottom:1px solid var(--color-separator-border);overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}
-[data-settings-panel] [data-glow-pills]::-webkit-scrollbar{display:none}
-[data-settings-panel] [data-glow-pill-dot]{width:10px;height:10px;flex:none;border-radius:50%;background:var(--glow-swatch);box-shadow:0 0 0 1px color-mix(in srgb, var(--color-text-primary) 15%, transparent)}
-[data-settings-panel] [data-glow-palette-frame]{position:relative;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-[data-settings-panel] [data-glow-palette]{display:grid;flex:1;min-height:0;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:8px 9px;max-height:218px;padding:10px;overflow-y:auto;overscroll-behavior:contain}
-[data-settings-panel] [data-glow-swatch]{width:34px;height:34px;padding:0;border:1px solid color-mix(in srgb, var(--color-text-primary) 15%, transparent);border-radius:50%;background:var(--glow-swatch);box-shadow:inset 0 1px 1px var(--frost-light);cursor:pointer;transition:transform .12s ease}
-[data-settings-panel] [data-glow-swatch][hidden]{display:none}
-[data-settings-panel] [data-glow-swatch]:hover{transform:scale(1.055)}
-/* 选中这一枚要连底色一起重申：这块色板住在 `.popmenu` 里，board.css 给浮层菜单项的
-   `[aria-checked=true]` 配了一张选中面，只写 box-shadow 的话那张面会盖掉色块自己的颜色，
-   当前这一枚就成了唯一一个没有颜色的圆点。选择器多一节是为了压过那条，不是为了好看。 */
-[data-settings-panel] [data-glow-palette] [data-glow-swatch][aria-checked="true"]{background:var(--glow-swatch);box-shadow:inset 0 1px 1px var(--frost-light),
-  0 0 0 1.5px var(--color-background-secondary-default),0 0 0 2.5px color-mix(in srgb,var(--color-text-primary) 30%,transparent)}
-[data-settings-panel] [data-glow-swatch]:focus-visible{outline:2px solid var(--color-border-focus-ring);outline-offset:2px}
-[data-settings-panel] [data-glow-actions]{display:flex;justify-content:flex-end;margin:0 -10px 0 -12px;padding:var(--glowrow-pad) 10px var(--glowrow-pad) 12px;border-top:1px solid var(--color-separator-border);border-bottom-left-radius:inherit;border-bottom-right-radius:inherit;background:var(--card-footer)}
 /* 同一组里排在设置行后面的分区自带分隔线。这里只给线：盒子的边距归下面 Board 外观里那条
    `[data-settings-card] [data-settings-scroll] [data-sidebar-setting]`，它带 `!important`，在这里另写一份
    只会留下一组读着像在生效、其实一个像素也没动的值。 */
-[data-settings-panel] [data-setting-group] :is([data-setting-row],[data-glow-setting])+[data-sidebar-setting]{border-top:1px solid var(--color-separator-border)}
+[data-settings-panel] [data-setting-group] [data-setting-row]+[data-sidebar-setting]{border-top:1px solid var(--color-separator-border)}
 [data-settings-panel] [data-sidebar-setting]{display:grid;gap:12px;padding:0}
 [data-settings-panel] [data-sidebar-setting]>span b,[data-settings-panel] [data-sidebar-setting]>span small{display:block}
 [data-settings-panel] [data-sidebar-setting]>span small{margin-top:3px;color:var(--color-text-secondary);line-height:1.45}
@@ -185,7 +124,7 @@
 @media (max-width:760px){[data-settings-panel] [data-settings-card][data-settings-card]>[data-settings-nav] [data-settings-nav-caption]:first-child{padding-left:0}}
 @media (max-width:760px){[data-settings-panel] [data-settings-card][data-settings-card] [data-settings-head]{padding:16px 20px 12px}}
 @media (max-width:760px){[data-settings-panel] [data-settings-card][data-settings-card] [data-settings-scroll]{padding:var(--settings-gap) 20px 20px;flex:1}}
-[data-settings-panel] [data-settings-card][data-settings-card]>[data-settings-nav]{background:var(--glass-drift-a),var(--glass-drift-b),linear-gradient(125deg,var(--glass-sheen),transparent 42%,var(--glass-low)),var(--glass-fill);background-size:200% 200%,200% 200%,auto;background-repeat:no-repeat,no-repeat,repeat;background-position:50% 20%,80% 70%,0 0;animation:glassdriftx calc(41s * var(--glow-drift-scale)) linear infinite,glassdrifty calc(67s * var(--glow-drift-scale)) linear infinite;animation-play-state:var(--glow-drift-play);border:0;box-shadow:inset 0 1px 0 var(--glass-rim),inset 1px 0 0 var(--glass-low),inset -1px 0 0 var(--glass-low),inset 0 -1px 0 var(--glass-low),var(--glass-shadow)}
+[data-settings-panel] [data-settings-card][data-settings-card]>[data-settings-nav]{background:var(--color-background-secondary-default,var(--surface));border-right:1px solid var(--color-border-button-default,var(--line));box-shadow:none}
 /* 快照里的玻璃使用实底承接光晕；实时页面恢复后再采样背景。 */
 html[data-theme-snapshot] [data-settings-panel] :is([data-settings-glide],[data-settings-card]>[data-settings-nav]){background-color:var(--color-background-secondary-default)!important;transition:none!important}
 /* 左栏各条之间只有一块玻璃在移动，不是每条各自亮灭：先拉长盖住起点和终点、再收拢到新的
@@ -295,8 +234,7 @@ html[class~=board-high-contrast] [data-settings-panel] [data-settings-card][data
 [data-settings-panel] [data-setting-layout="cards"] [data-settings-subheading]{padding:0 12px}
 [data-settings-panel] [data-settings-group-heading]{color:var(--color-text-primary);font:500 var(--text-body-medium)/var(--text-body-medium--line-height) var(--font-sans)}
 [data-settings-panel] [data-setting-block]>[data-setting-block]+[data-setting-block]{margin-block-start:8px}
-[data-settings-panel] [data-setting-block]>[data-glow-setting]{margin-block-start:8px}
-[data-settings-panel] :is(#notification-settings,#homeGlowControls,#top-toolbar-settings){scroll-margin-block-start:16px}
+[data-settings-panel] :is(#notification-settings,#top-toolbar-settings){scroll-margin-block-start:16px}
 [data-settings-panel] [data-settings-scroll] [data-settings-subheading]+[data-setting-row]{border-top:0}
 @media(max-width:760px){[data-settings-panel] [data-settings-service]{margin-top:0;padding:0 0 0 12px;border-top:0;border-left:1px solid var(--color-separator-border);flex-shrink:0}}
 @keyframes settings-backdrop-in{from{opacity:0}to{opacity:1}}

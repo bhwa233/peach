@@ -1,4 +1,4 @@
-/* 侧栏（常驻组件 `sidebar`，`frontend/src/react/sidebar/`）：抽屉 `#drawer` 里的导航列、筛选分组与玻璃。
+﻿/* 侧栏（常驻组件 `sidebar`，`frontend/src/react/sidebar/`）：抽屉 `#drawer` 里的导航列、筛选分组与玻璃。
  *
  * 抽屉本身（`#drawer`、`#scrim`）、覆盖式滚动条与底栏归壳；壳的元素上挂的是 `data-sidebar-drawer`、
  * `data-sidebar-scrim`、`data-sidebar-scroll`，开合态是壳挂的 `open` / `on` 类，按 `[class~=…]` 认，
@@ -26,7 +26,7 @@ html>body{padding-left:var(--railW)}
 @media (max-width:760px){
   html>body{padding-left:0}
 }
-[data-sidebar-drawer]{position:fixed;top:0;bottom:0;left:0;width:360px;z-index:97;background:linear-gradient(180deg,var(--frost-light),var(--frost-panel));backdrop-filter:saturate(1.8) blur(20px);border-right:1px solid var(--line);overflow:hidden;transform:translateX(-100%);transition:transform .2s cubic-bezier(.3,.8,.3,1)}
+[data-sidebar-drawer]{position:fixed;top:0;bottom:0;left:0;width:360px;z-index:97;background:var(--color-background-primary-default,var(--ground));backdrop-filter:none;border-right:1px solid var(--color-border-button-default,var(--line));overflow:hidden;transform:translateX(-100%);transition:none}
 [data-sidebar-scroll]{height:100%;box-sizing:border-box;padding:16px 12px 60px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 [data-sidebar-scroll]::-webkit-scrollbar{display:none}
 [data-sidebar-drawer][class~=open]{transform:none;box-shadow:18px 0 60px -24px #000}
@@ -74,21 +74,14 @@ html>body{padding-left:var(--railW)}
 [data-sidebar-chip][data-offline]{opacity:.42;cursor:not-allowed;text-decoration:none}
 [data-sidebar-chip][data-offline] [data-sidebar-count]{text-decoration:none}
 
-/* ── Board UI：玻璃与面板 ── */
-[data-sidebar-drawer][data-sidebar-drawer]{--glass-fill:var(--glass-panel-fill)}
-/* 换主题时整页先截一张快照，玻璃在快照里画成实底，免得模糊层闪一下。 */
-html[data-theme-snapshot] :is([data-sidebar-drawer],[data-sidebar-glide]){backdrop-filter:none!important;background-color:var(--ground)!important;transition:none!important}
-[data-sidebar-drawer][data-sidebar-drawer],[data-sidebar-drawer][data-sidebar-drawer][class~=open]{background:var(--glass-drift-a),var(--glass-drift-b),linear-gradient(125deg,var(--glass-sheen),transparent 42%,var(--glass-low)),var(--glass-fill);background-size:200% 200%,200% 200%,auto;background-repeat:no-repeat,no-repeat,repeat;background-position:50% 20%,80% 70%,0 0;animation:glassdriftx calc(41s * var(--glow-drift-scale)) linear infinite,glassdrifty calc(67s * var(--glow-drift-scale)) linear infinite;animation-play-state:var(--glow-idle-play,var(--glow-drift-play));backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume);border:0;box-shadow:inset 0 1px 0 var(--glass-rim),inset 1px 0 0 var(--glass-low),inset -1px 0 0 var(--glass-low),inset 0 -1px 0 var(--glass-low),var(--glass-shadow)}
-/* 抽屉这块玻璃上的反光归 `.glowlayer`：用户配得了色的三枚光晕按同一套 drift 在这里漂，自带那两团留着
-   就是两套光斑叠着走，亮的那一档会把配好的颜色冲淡成灰。「玻璃原色」那一档（根上挂 `data-glow-native`）
-   光晕整层算作 0，抽屉把自己那两团拿回来，否则它会是全场唯一一块不反光的玻璃。 */
-:root:not([data-glow-native]) [data-sidebar-drawer][data-sidebar-drawer]{--glass-drift-a:none;--glass-drift-b:none}
-/* 玻璃滑块在滚动层下、抽屉背景上，跟随当前项和悬停项。 */
-[data-sidebar-drawer][data-sidebar-drawer]>[data-sidebar-glide]{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;border-radius:10px;will-change:translate,scale;background:linear-gradient(180deg,var(--glass-sheen),transparent 62%),var(--glass-pick-fill);backdrop-filter:var(--glass-pick);box-shadow:inset 0 0 0 1px var(--glass-rim),var(--glass-pick-shadow)}
+/* ── shadcn 默认实色面板 ── */
+[data-sidebar-drawer][data-sidebar-drawer],[data-sidebar-drawer][data-sidebar-drawer][class~=open]{background:var(--color-background-primary-default,var(--ground));border:1px solid var(--color-border-button-default,var(--line));box-shadow:0 1px 2px 0 rgba(0,0,0,.06);backdrop-filter:none;animation:none}
+/* 选中与悬停底块：实色低对比度高亮，无模糊、无弹簧缩放。 */
+[data-sidebar-drawer][data-sidebar-drawer]>[data-sidebar-glide]{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;border-radius:var(--control-radius,8px);background:var(--color-background-tertiary-default,var(--hover));backdrop-filter:none;box-shadow:none}
 [data-sidebar-drawer][data-sidebar-drawer]>[data-sidebar-glide][hidden]{display:none}
-[data-sidebar-nav] :is(button[data-nav],a[data-nav]){transition:scale calc(var(--spring-press-ms) * 1ms) var(--spring-press)}
-[data-sidebar-nav] :is(button[data-nav],a[data-nav]):active{scale:.96;transition:scale .06s ease-out}
-[data-sidebar-drawer][data-sidebar-drawer]{border-radius:26px}
+[data-sidebar-nav] :is(button[data-nav],a[data-nav]){transition:none}
+[data-sidebar-nav] :is(button[data-nav],a[data-nav]):active{scale:none;transition:none}
+[data-sidebar-drawer][data-sidebar-drawer]{border-radius:var(--floating-radius,12px)}
 /* 按钮自己只管字色，填充归那块滑动的玻璃：两边都铺的话，静止态是一块不动的底压在滑过来的玻璃上。悬停也归
    它，指到哪一格滑过去，离开这一列再滑回当前项。`filter:none` 压掉后面那条当前项的 `brightness(1.08)`，
    否则这块玻璃连同身后的内容一起被推亮一档。 */
@@ -130,7 +123,7 @@ body[class~=drawer-open]{--railW:296px}
 #filterBtn[aria-expanded=true]:dir(ltr) > svg,#filterBtn[aria-expanded=false]:dir(rtl) > svg{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){#filterBtn > svg{transition:none}}
 [data-sidebar-drawer] [data-sidebar-head]{gap:8px;min-height:36px}
-[data-sidebar-drawer] [data-sidebar-nav] :is(button[data-nav],a[data-nav]) span{white-space:nowrap;min-width:0;max-width:190px;overflow:hidden;opacity:1;filter:blur(0);transition:max-width var(--board-motion),opacity var(--board-motion),filter var(--board-motion)}
+[data-sidebar-drawer] [data-sidebar-nav] :is(button[data-nav],a[data-nav]) span{white-space:nowrap;min-width:0;max-width:190px;overflow:hidden;opacity:1;filter:none;transition:none}
 /* 桌面：收起成一条 60 宽的图标列，展开到 260。 */
 @media (min-width:761px){
   html>body{--sidebar-visible-width:var(--sidebar-pull-width,60px);--railW:calc(var(--sidebar-visible-width) + 12px);--sidebar-resize-motion:.2s cubic-bezier(.22,1,.36,1);transition:padding-left var(--sidebar-resize-motion)}
@@ -139,7 +132,7 @@ body[class~=drawer-open]{--railW:296px}
   [data-sidebar-drawer] [data-sidebar-scroll]{padding:12px}
   [data-sidebar-drawer] [data-sidebar-nav] :is(button[data-nav],a[data-nav]){padding:8px;gap:8px;min-width:36px}
   [data-sidebar-drawer] [data-sidebar-nav] :is(button[data-nav],a[data-nav]) svg{width:var(--icon-inline);height:var(--icon-inline);flex:none}
-  [data-sidebar-drawer]:not([class~=open]) [data-sidebar-nav] :is(button[data-nav],a[data-nav]) span{max-width:0;opacity:0;filter:blur(4px)}
+  [data-sidebar-drawer]:not([class~=open]) [data-sidebar-nav] :is(button[data-nav],a[data-nav]) span{max-width:0;opacity:0;filter:none}
   [data-sidebar-drawer]:not([class~=open]) [data-sidebar-nav] :is(button[data-nav],a[data-nav]){gap:0}
   [data-sidebar-drawer]:not([class~=open]) :is([data-sidebar-filter-groups],[data-sidebar-group]){display:none}
   [data-sidebar-drawer]:not([class~=open]) [data-sidebar-head]{flex-direction:column-reverse}

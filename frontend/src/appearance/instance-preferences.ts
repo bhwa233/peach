@@ -1,7 +1,6 @@
 import { apiSend, errorMessage } from '../api';
 import { t } from '../i18n';
 import type { SettingsStore } from '../settings-store';
-import type { HomeGlow } from './home-glow';
 
 export interface BrowsePreferences {
   catalogView: 'cards' | 'list';
@@ -19,13 +18,12 @@ export interface BrowsePreferences {
   pageSizes: Record<string, number>;
   theme: string;
   accent: string;
-  homeGlow: HomeGlow;
 }
 
 type Patch = Partial<BrowsePreferences>;
 type Settings = BrowsePreferences & { localAppearance: boolean };
 type Key = keyof BrowsePreferences;
-const APPEARANCE: readonly Key[] = ['theme', 'accent', 'homeGlow'];
+const APPEARANCE: readonly Key[] = ['theme', 'accent'];
 const KEYS: readonly Key[] = ['catalogView', 'photoLayout', 'followLayout', 'defaultSort', 'defaultSortDirection', 'batchSize',
   'followPageSize', 'homeTiers', 'homePreviewOnly', 'autoChineseSubtitles',
   'recentTags', 'queueSort', 'pageSizes', ...APPEARANCE];

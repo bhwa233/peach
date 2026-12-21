@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal, flushSync } from 'react-dom';
 import { Button as AriaButton } from 'react-aria-components';
 
-import { subscribeTheme, themeIsDark, wireGlowButton } from '@peach/appearance';
+import { subscribeTheme, themeIsDark } from '@peach/appearance';
 import { api, esc, icon } from '@peach/legacy/core';
 import { MEDIA_SOURCE_ICONS, wireAnchoredMenu } from '@peach/legacy/ui';
 import { Button } from '@/components/base/buttons/button';
@@ -42,7 +42,6 @@ export function SidebarFoot({ chrome }: { chrome: SidebarChrome }) {
     return subscribeTheme(() => flushSync(() => setDark(themeIsDark())));
   }, []);
   const actions = useRef<HTMLDivElement | null>(null);
-  const glow = useRef<HTMLButtonElement | null>(null);
 
   /* 骨架撤掉、设置钮挪进来放在同一个布局阶段：画上的那一帧底栏就是完整的，尺寸与骨架相同。
      卸下时设置钮先放回底栏外壳，不跟着这一层一起离开页面；壳收起时它自己再回顶栏。 */
@@ -52,15 +51,6 @@ export function SidebarFoot({ chrome }: { chrome: SidebarChrome }) {
     if (row) row.append(settings);
     foot.querySelectorAll(`:scope > [${FOOT_SKELETON}]`).forEach(node => node.remove());
     return () => { if (settings.parentElement === row && foot.isConnected) foot.append(settings) };
-  }, [chrome]);
-
-  /* 配色钮上画的就是它管的那两样（光晕色与强调色）；卡锚在整条底栏上，和媒体库弹层互斥。 */
-  useEffect(() => {
-    const button = glow.current;
-    if (!button) return;
-    const unpaint = wireGlowButton(button);
-    const floating = wireAnchoredMenu(chrome.foot, button, chrome.glowMenu);
-    return () => { floating.dispose(); unpaint() };
   }, [chrome]);
 
   const choose = (mode: 'light' | 'dark', button: HTMLElement) => {
@@ -76,15 +66,7 @@ export function SidebarFoot({ chrome }: { chrome: SidebarChrome }) {
       <AriaButton data-board-theme="dark" aria-label={t('shell:themeToggle.dark')} aria-pressed={dark}
         onPress={event => choose('dark', event.target as HTMLElement)}><Icon name="moon" /></AriaButton>
     </div>
-    {/* 字形引 `#ri-palette-line`：它和设置分区「界面」那一枚是同一个意思，卡底部「详细设置」开的正是那一页。 */}
-    {/* 开合归 `wireAnchoredMenu`（它直接听这枚键的 click），这里不接 `onPress`。 */}
-    <div data-sidebar-foot-actions="" ref={actions}>
-      <AriaButton ref={glow} data-glow-toggle="" id="boardGlowBtn" aria-label={t('settings:sidebarGlow.palette')}
-        aria-haspopup="dialog" aria-expanded="false" aria-controls={chrome.glowMenu.id}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ri-palette-line" /></svg>
-        <span data-glow-mark="" aria-hidden="true"><span data-glow-dot="glow" /><span data-glow-dot="accent" /></span>
-      </AriaButton>
-    </div>
+    <div data-sidebar-foot-actions="" ref={actions} />
   </>, chrome.foot);
 }
 

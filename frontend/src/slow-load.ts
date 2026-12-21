@@ -2,10 +2,43 @@ type Phase = 'page-load' | 'page-data' | 'playback-plan' | 'playback-start' | 'p
 type Timing = { ttfb_ms?: number; headers_ms?: number; asset_id?: number; ready_state?: number };
 
 const SLOW_MS = 1000;
+const DEFER_MS = 1500;
 let windowStarted = 0;
 let entries = 0;
+let pendingQueue: { kind: 'performance'; message: Phase; timing: Record<string, number | boolean | undefined> }[] = [];
+let flushTimer = 0;
+let idleHandle = 0;
+let boundPagehide = false;
 
-/** 只保留本机诊断所需的阶段与数字，不发送页面地址、片源或会话号。 */
+function flushSlowLoads(): void {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0 }
+  if (idleHandle && typeof cancelIdleCallback === 'function') { cancelIdleCallback(idleHandle); idleHandle = 0 }
+  if (!pendingQueue.length) return;
+  const batch = pendingQueue;
+  pendingQueue = [];
+  for (const body of batch) {
+    void fetch('/api/diagnostics/client-error', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+}
+
+function scheduleFlush(): void {
+  if (!boundPagehide && typeof window !== 'undefined') {
+    boundPagehide = true;
+    window.addEventListener('pagehide', flushSlowLoads);
+  }
+  if (flushTimer || idleHandle) return;
+  if (typeof requestIdleCallback === 'function') {
+    idleHandle = requestIdleCallback(() => { idleHandle = 0; flushSlowLoads() }, { timeout: DEFER_MS });
+  } else {
+    flushTimer = window.setTimeout(flushSlowLoads, DEFER_MS);
+  }
+}
+
+/** 只保留本机诊断所需的阶段与数字，不发送页面地址、片源或会话号。
+ *  延后到空闲窗口发出，避免起播关键阶段抢占 HTTP/1.1 连接池。 */
 export function reportSlowLoad(phase: Phase, elapsed: number, timing: Timing = {}, pending = false): void {
   if (!Number.isFinite(elapsed) || elapsed < SLOW_MS || document.visibilityState === 'hidden') return;
   const now = Date.now();
@@ -15,12 +48,10 @@ export function reportSlowLoad(phase: Phase, elapsed: number, timing: Timing = {
   }
   if (entries >= 8) return;
   entries++;
-  void fetch('/api/diagnostics/client-error', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
-    body: JSON.stringify({ kind: 'performance', message: phase, timing: {
-      ...timing, elapsed_ms: Math.round(elapsed), pending,
-    } }),
-  }).catch(() => {});
+  pendingQueue.push({ kind: 'performance', message: phase, timing: {
+    ...timing, elapsed_ms: Math.round(elapsed), pending,
+  } });
+  scheduleFlush();
 }
 
 export function requestTiming(entry?: PerformanceResourceTiming): Timing {

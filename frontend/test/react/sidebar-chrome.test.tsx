@@ -10,18 +10,17 @@ import { LibraryMenu, SidebarFoot } from '../../src/react/sidebar/sidebar-chrome
 import type { SidebarChrome } from '../../src/react/sidebar/sidebar-api';
 import { click, mountRoot, settle } from './render';
 
-const theme = vi.hoisted(() => ({ listeners: new Set<() => void>(), unpaint: vi.fn(), painted: [] as Element[] }));
+const theme = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
 vi.mock(import('@peach/appearance'), async (importOriginal) => ({
   ...await importOriginal(),
   subscribeTheme: (listener: () => void) => { theme.listeners.add(listener); return () => { theme.listeners.delete(listener) } },
-  wireGlowButton: (button: HTMLElement) => { theme.painted.push(button); return theme.unpaint },
 }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock(import('@peach/legacy/core'), async (importOriginal) => ({ ...await importOriginal(), api }));
 
 afterEach(() => {
   document.documentElement.classList.remove('dark');
-  theme.listeners.clear(); theme.painted.length = 0; theme.unpaint.mockClear(); api.mockReset();
+  theme.listeners.clear(); api.mockReset();
   sessionStorage.clear();
 });
 
@@ -32,12 +31,11 @@ function shell(): SidebarChrome {
   const settings = document.createElement('button');
   settings.id = 'settingsBtn';
   foot.querySelector('[data-sidebar-foot-actions]')!.append(settings);
-  const glowMenu = document.createElement('div'); glowMenu.id = 'boardGlowMenu'; glowMenu.hidden = true;
   const libraryMenu = document.createElement('div'); libraryMenu.id = 'boardLibraryMenu';
   const brand = document.createElement('a'); brand.innerHTML = '<span class="mark"></span><h1></h1>';
-  document.body.append(foot, glowMenu, libraryMenu, brand);
+  document.body.append(foot, libraryMenu, brand);
   return {
-    foot, settings, glowMenu, libraryMenu, brand, closeLibraryMenu: vi.fn(), manageLibraries: vi.fn(),
+    foot, settings, libraryMenu, brand, closeLibraryMenu: vi.fn(), manageLibraries: vi.fn(),
     setTheme: vi.fn((mode: 'light' | 'dark') => {
       document.documentElement.classList.toggle('dark', mode === 'dark');
       theme.listeners.forEach(listener => listener());
@@ -46,21 +44,14 @@ function shell(): SidebarChrome {
 }
 
 describe('侧栏底栏', () => {
-  it('接过骨架：撤掉骨架、设置钮挪进同一组，配色钮接上配色卡；卸下时设置钮留在底栏', async () => {
+  it('接过骨架：撤掉骨架、设置钮挪进同一组；卸下时设置钮留在底栏', async () => {
     const chrome = shell();
     const { unmount } = await mountRoot(<SidebarFoot chrome={chrome} />);
     expect(chrome.foot.querySelectorAll('[data-sidebar-foot-skeleton]')).toHaveLength(0);
     expect(chrome.foot.querySelectorAll('[data-theme-toggle]')).toHaveLength(1);
-    const glow = chrome.foot.querySelector<HTMLElement>('#boardGlowBtn')!;
-    expect(glow.parentElement?.lastElementChild).toBe(chrome.settings);
-    expect(glow.getAttribute('aria-controls')).toBe('boardGlowMenu');
-    expect(theme.painted).toEqual([glow]);
-    await click(glow);
-    expect(chrome.glowMenu.hidden).toBe(false);
-    expect(glow.getAttribute('aria-expanded')).toBe('true');
+    expect(chrome.foot.querySelector('[data-sidebar-foot-actions]')?.lastElementChild).toBe(chrome.settings);
     await unmount();
     expect(chrome.settings.parentElement).toBe(chrome.foot);
-    expect(theme.unpaint).toHaveBeenCalledTimes(1);
   });
 
   it('明暗两档报当前主题，点另一档换主题、点当前那档不动', async () => {

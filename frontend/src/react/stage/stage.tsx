@@ -188,13 +188,12 @@ function requestClose(): void {
   view.request.actions.close();
 }
 
-function toggleStageModes(ambient: boolean, theater: boolean): void {
+function toggleStageModes(theater: boolean): void {
   const dialog = stageDialog();
-  dialog?.toggleAttribute('data-ambient', ambient);
   dialog?.toggleAttribute('data-theater', theater);
 }
 
-/* 两座详情的动作经舞台包一层：关闭走 `requestClose`；画出来那一刻登记小窗元数据、切氛围光与剧场
+/* 两座详情的动作经舞台包一层：关闭走 `requestClose`；画出来那一刻登记小窗元数据、切剧场
    模式；媒体框交给舞台的播放器。续播时刻只给第一次挂上的那一条。 */
 function contentFor(request: StageRequest): Content {
   if (request.kind === 'jav') return { kind: 'jav', props: { code: request.code, readOnly: request.readOnly,
@@ -217,7 +216,7 @@ function contentFor(request: StageRequest): Content {
         const performers = item.performers as string[] | undefined;
         player.setStageMeta({ kind: 'item', item, title: String(item.title || item.name || ''),
           sub: String(performers?.[0] || item.creator || t('catalog:shared.uncredited')) });
-        toggleStageModes(settings().ambientMode, settings().theaterMode);
+        toggleStageModes(settings().theaterMode);
         queueMicrotask(() => { if (live()) base.present(item, queue) });
       },
       mountPlayer: (frame, item, _media, options) => player.attachStagePlayer(frame, {
@@ -233,7 +232,7 @@ function contentFor(request: StageRequest): Content {
     close: requestClose,
     present: (item, kind) => {
       player.setStageMeta({ kind: 'follow', item, title: item.title || '', sub: item.author || item.source_label || '' });
-      toggleStageModes(kind === 'video' && settings().ambientMode, kind === 'video' && settings().theaterMode);
+      toggleStageModes(kind === 'video' && settings().theaterMode);
       queueMicrotask(() => { if (live()) base.present(item, kind) });
     },
     mountPlayer: (frame, item, media, options) => player.attachStagePlayer(frame, {

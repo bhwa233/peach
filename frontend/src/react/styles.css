@@ -1,4 +1,4 @@
-/* React 子树的样式入口（`web/dist/peach-app.css`）。
+﻿/* React 子树的样式入口（`web/dist/peach-app.css`）。
  *
  * 旧样式表仍在同一页面上，所以和上游 globals.css 的写法有四处不同，来源与原因见
  * `boardui/ORIGIN.md`：
@@ -305,11 +305,11 @@
 .peach-react :is([data-async-text-value], [data-async-text-skeleton]) { transition: opacity var(--motion-content); }
 @utility reveal-skeleton {
   transition: opacity var(--motion-reveal), filter var(--motion-reveal);
-  &[data-revealed] { opacity: 0; filter: blur(2px); }
+  &[data-revealed] { opacity: 0; filter:none; }
 }
 @utility reveal-content {
   opacity: 0;
-  filter: blur(2px);
+  filter:none;
   transition: opacity var(--motion-reveal), filter var(--motion-reveal);
   &[data-revealed] { opacity: 1; filter: none; }
 }
@@ -321,21 +321,20 @@
 /* 重复文件页那条「批量保留」（`components/filter-glass.tsx`）和复核筛选条是同一块玻璃：
  * 旧版两处都是首页 `.board-filter-frame` 那一副，几何与饱和度都一样。 */
 .peach-react :is([data-review-filter], [data-filter-glass]) {
-  --glass-fill: var(--glass-panel-fill);
   top: calc(var(--topH) + 8px);
-  /* 与里面的键同心：键圆角 8px、离浮层上沿 8px，浮层圆角取 8 + 8。 */
-  border-radius: 16px;
-  backdrop-filter: var(--glass-optic, blur(22px)) saturate(160%) var(--glass-lume);
-  -webkit-backdrop-filter: var(--glass-optic, blur(22px)) saturate(160%) var(--glass-lume);
+  border-radius: var(--radius-surface, 12px);
+  background: var(--color-background-primary-default, var(--surface));
+  border: 1px solid var(--color-border-button-default, var(--line));
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, .05);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   isolation: isolate;
-  color: var(--glass-text);
+  color: var(--color-text-primary, var(--ink));
   overflow: visible;
 }
 
-/* 吸顶由 `components/use-stuck.ts` 标记；玻璃用 --glass-lift 和四条内嵌 rim 线。 */
 .peach-react [data-filter-glass][data-stuck] {
-  box-shadow: inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-low),
-    inset -1px 0 0 var(--glass-low), inset 0 -1px 0 var(--glass-low), var(--glass-lift);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, .12);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -450,7 +449,7 @@ html:has([data-selection-dock]) {
   z-index: 0;
   border-radius: inherit;
   border: 1px solid var(--border-15);
-  background: color-mix(in srgb, var(--surface) 84%, var(--video-glow, #15202a));
+  background: var(--surface);
 }
 .peach-react [data-mix-stack]::before { inset: 0 12px 8px; transform: translateY(-7px); opacity: .54; }
 .peach-react [data-mix-stack]::after { inset: 0 6px 4px; transform: translateY(-4px); opacity: .78; }
@@ -487,8 +486,9 @@ html:has([data-selection-dock]) {
 
 /* 条数徽标压在封面上，底色是一块半透明的深色玻璃，封面亮暗都读得出字。 */
 .peach-react [data-mix-badge] {
-  background: rgb(12 8 8 / .72);
-  backdrop-filter: blur(10px);
+  background: rgba(9, 9, 11, .86);
+  border: 1px solid rgba(255, 255, 255, .14);
+  backdrop-filter: none;
 }
 
 /* 署名行的叠放头像：最多五枚，常态紧叠；上、左、下三边给放大与焦点环留出空间，头像本身

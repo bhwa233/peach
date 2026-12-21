@@ -1,4 +1,4 @@
-/* 动效仅作用于装饰面；控件的命中范围、内容与焦点均保持原位。 */
+﻿/* 动效仅作用于装饰面；控件的命中范围、内容与焦点均保持原位。 */
 .peach-react [data-surface-host] { position: relative; isolation: isolate; }
 .peach-react [data-moving-surface] {
   position: absolute;
@@ -40,7 +40,7 @@
 .peach-react [data-modal-motion]:is([data-entering], [data-exiting]) > [data-modal-backdrop],
 .peach-react [data-modal-surface]:is([data-entering], [data-exiting]) { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .peach-react [data-modal-surface]:is([data-entering], [data-exiting]) { scale: .85; filter: blur(4px); }
+  .peach-react [data-modal-surface]:is([data-entering], [data-exiting]) { scale: .85; filter:none; }
 }
 .peach-react [data-modal-motion][data-motion-instant] :is([data-modal-surface], [data-modal-backdrop]) { transition: none; }
 .peach-react [data-modal-side="right"] [data-modal-surface] { transition-property: translate; }

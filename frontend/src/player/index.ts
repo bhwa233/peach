@@ -5,7 +5,7 @@ export type { PlayerHost, PlayerSettings } from './host';
 export { configurePlayer } from './host';
 export type { PlayerMenuHooks } from './menu';
 export { closePlayerMenu, configurePlayerMenu } from './menu';
-export { applyAmbientMode, applyTheaterMode, PLAYER_SPINNER_HTML } from './controls';
+export { applyTheaterMode, PLAYER_SPINNER_HTML } from './controls';
 export type { DetailPlayerOptions, MountPlayerOptions, PlayerMedia, PlayerResume } from './detail-player';
 export {
   attachPlayerChrome, mountDetailPlayer, mountPlayer, preparePlayerFrame, stopPlayerPanels,

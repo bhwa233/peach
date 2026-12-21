@@ -1,6 +1,5 @@
 /** 常驻媒体、面板与原生宿主适配层；内容由同一棵路由树画。 */
 import { configureBatchDock } from '../react/batch-dock/batch-dock-state';
-import { configureGlowPicker } from '../react/glow-picker/glow-picker-state';
 import { configureManageHeader } from '../react/manage-header/manage-header-state';
 import { configureSidebar } from '../react/sidebar/sidebar-state';
 import { prefetchManagedRoute } from '../react/router/managed-routes';
@@ -53,7 +52,7 @@ export function disposeApplicationResidents(): void {
   publish = null; publishedActions = null;
   stage = null; stageReady = null; immerse = null; immerseReady = null;
   settings = null; settingsReady = null; sidebar = null; sidebarReady = null;
-  manage = null; manageReady = null; batch = null; batchReady = null; glow = null;
+  manage = null; manageReady = null; batch = null; batchReady = null;
   for (const container of ownedContainers) container.remove();
   ownedContainers.clear();
   unmountToaster();
@@ -131,11 +130,6 @@ export function loadBatchDock(host: Bundle.BatchDockHost): Promise<Bundle.BatchD
   return batch;
 }
 export const batchDockApi = (): Bundle.BatchDockApi | null => batchReady;
-let glow: Promise<void> | null = null;
-export function loadGlowPicker(host: Bundle.GlowPickerHost): Promise<void> {
-  glow ??= (async () => { configureGlowPicker(host); await openApplicationResident('glow-picker',host.root) })();
-  return glow;
-}
 export function showToast(host: Element, icons: Bundle.ToastIcons, id: string, request: Bundle.ToastRequest): void {
   mountToaster(host,icons); emitToast(id,request);
 }

@@ -1,4 +1,4 @@
-/* 舞台岛（`frontend/src/react/stage/`）：详情浮窗、骨架与揭示、两座详情共用的格子与详情栏、
+﻿/* 舞台岛（`frontend/src/react/stage/`）：详情浮窗、骨架与揭示、两座详情共用的格子与详情栏、
  * 切换队列、小窗。
  *
  * 选择器全用 `data-*`，与遗留层同名的类一条不写（`test/legacy-class-names.test.ts`）。例外有三类：
@@ -34,12 +34,11 @@
   --stage-height:calc(100dvh - var(--shell-frame-top) - var(--shell-frame-bottom));
   --stage-content-height:calc(var(--stage-height) - 2px);
   --stage-content-radius:calc(var(--floating-radius) - 1px);
-  --detail-surface:color-mix(in srgb,var(--video-glow,#15202a) 12%,var(--surface) 88%);
+  --detail-surface:var(--surface);
   position:fixed;inset:var(--shell-frame-top) var(--stage-inline-inset) var(--shell-frame-bottom);margin:auto;padding:0;
   width:calc(100vw - 2 * var(--stage-inline-inset));max-width:100vw;max-height:var(--stage-height);height:var(--stage-height);
   color:var(--ink);border-radius:var(--floating-radius);overscroll-behavior:contain;
-  background:radial-gradient(circle at 28% 24%,color-mix(in srgb,var(--video-glow,#15202a) 40%,transparent),transparent 58%),
-    color-mix(in srgb,var(--surface) 88%,transparent);scroll-margin-top:calc(var(--topH) + 8px);
+  background:var(--surface);scroll-margin-top:calc(var(--topH) + 8px);
   border:1px solid var(--line);overflow:auto}
 /* 遮罩和设置弹层同一档：两个都是盖住整页的弹层，底下都是同一片馆藏，压成两种深浅
    只会让人以为自己打开的是两种东西。值与依据在 `01-base.css` 的 `--scrim`。 */
@@ -75,9 +74,7 @@
 }
 /* 经典滚动条（Windows）下弹窗加 `overflow:hidden` 时保住滚动条槽位，不让底层五列网格横向跳动重排。 */
 html{scrollbar-gutter:stable}
-body[data-detail-open]{overflow:hidden;--glow-drift-play:paused}
-body[data-detail-open] [class~=glowlayer]::before{animation-play-state:paused,paused,running}
-[data-stage]:not([data-ambient]){background:color-mix(in srgb,var(--surface) 88%,transparent)}
+body[data-detail-open]{overflow:hidden}
 [data-stage-grid]{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,390px)}
 /* 媒体在左、信息在右；分集队列与推荐属于独立的底部区域。 */
 [data-stage-grid][data-with-queue]{grid-template-columns:minmax(0,1fr) minmax(350px,390px);
@@ -119,7 +116,7 @@ body[data-detail-open] [class~=glowlayer]::before{animation-play-state:paused,pa
 .peach-react [data-detail-continuation] [data-media-card][data-variant="next"][data-longhover]{transform:none;filter:none}
 [data-detail-continuation]:has(>[data-mix-queue]) [data-media-card][data-variant="next"] [data-media-pic]{aspect-ratio:16/9}
 [data-mix-queue]{min-width:0;max-height:76vh;display:flex;flex-direction:column;border-left:1px solid var(--line-soft);
-  background:color-mix(in srgb,var(--video-glow,#15202a) 10%,var(--surface) 90%)}
+  background:var(--surface)}
 [data-mix-queue-head]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
   min-height:70px;padding:12px 12px 10px 15px;border-bottom:1px solid var(--line-soft)}
 [data-mix-queue-head] h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-lg)}
@@ -208,7 +205,7 @@ body[data-detail-open] [class~=glowlayer]::before{animation-play-state:paused,pa
   color:#F2EADF;padding:2px 6px;border-radius:var(--badge-radius);transition:opacity .15s ease}
 /* ── 详情栏 ── */
 [data-stage-side]{min-width:0;min-height:0;align-self:stretch;border-left:1px solid var(--line-soft);overflow:hidden;
-  background:var(--detail-surface);backdrop-filter:blur(18px)}
+  background:var(--detail-surface);backdrop-filter:none}
 /* 背景属于整列，滚动属于内容。两者不能放在同一层，否则 76vh 会把在线占位、
    图片详情和合集详情右侧的背景一起截短。所有详情分支共用这层结构。 */
 [data-stage-side-content]{box-sizing:border-box;width:100%;height:100%;max-height:76vh;padding:18px;display:flex;gap:0;
@@ -327,8 +324,8 @@ body[data-detail-open] [class~=glowlayer]::before{animation-play-state:paused,pa
 [data-miniplayer-sub]:empty{display:none}
 /* ── 骨架揭示 ── */
 [data-stage-reveal]>[data-stage-fade]{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none;
-  opacity:1;filter:blur(0);transition:opacity var(--motion-reveal),filter var(--motion-reveal)}
-[data-stage-reveal][data-stage-revealing]>[data-stage-fade]{opacity:0;filter:blur(2px)}
+  opacity:1;filter:none;transition:opacity var(--motion-reveal),filter var(--motion-reveal)}
+[data-stage-reveal][data-stage-revealing]>[data-stage-fade]{opacity:0;filter:none}
 [data-stage-reveal]>:not([data-stage-fade]){animation:skel-reveal-in var(--motion-reveal) backwards}
 /* ── Board 外观 ── */
 [data-stage]{overflow:clip;background:var(--ground);box-shadow:0 2px 8px var(--stage-shadow);--detail-surface:var(--ground)}

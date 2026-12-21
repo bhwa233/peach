@@ -112,7 +112,7 @@ const stageCloseGlyph = spriteGlyph('x');
 
 /** 播放舞台按 #closeStage 定位；叉号与播放器控件使用同一枚线条图标。 */
 export function StageClose({ onClose, label = t('catalog:shared.close') }: { onClose(): void; label?: string }) {
-  return <ModalClose data-stage-close="" id="closeStage" icon={stageCloseGlyph} label={label} title={label} onClick={onClose} />;
+  return <ModalClose data-stage-close="" id="closeStage" icon={stageCloseGlyph} label={label} onClick={onClose} />;
 }
 
 export function ModalHeader({ title, description, meta, leading, actions, onClose, closeLabel, closeDisabled, ...props }:

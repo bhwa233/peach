@@ -8,7 +8,7 @@ import { entityDisplayName, setNameLanguage, setNameLocale } from '../core/entit
 import { orientLabel } from '../core/stored-values';
 import { playUiSound, setUiSoundsEnabled, wireUiSounds } from '../ui-kit/sounds';
 import { applyTheme, watchSystemTheme } from './../appearance/theme';
-import { applyAccent, applyGlassFaces, applyHomeGlow, paintHomeGlowNow, wireHomeGlowIdle } from './../appearance/glow';
+import { applyAccent } from './../appearance/accent';
 import { navigationState } from './navigation.js';
 import { $, LOC, esc, icon, isCatalogPath } from '../core';
 import { peachHistory, shellNavigate } from './../history/index';
@@ -179,9 +179,6 @@ setUiSoundsEnabled(preferencesState.appSettings.uiSounds);
 wireUiSounds();
 applyTheme();
 watchSystemTheme();
-paintHomeGlowNow();
-applyGlassFaces();
-applicationEffects.own(peachHistory.listen(wireHomeGlowIdle(() => location.pathname === '/', applicationEffects.signal)));
 applyAccent();
 preferencesState.catalogLoadWaiters = [];
 preferencesState.nextCatalogLoad = ()=>new Promise(resolve=>preferencesState.catalogLoadWaiters.push(resolve));
@@ -191,7 +188,6 @@ preferencesState.settingsEffects = {
     const has=key=>keys.includes(key);
     if(has('theme'))applyTheme();
     if(has('accent'))applyAccent();
-    if(has('homeGlow')){applyHomeGlow();applyGlassFaces()}
     if(has('photoLayout'))syncPhotoWalls();
     if(has('homeTiers'))syncCatalogFilterScreen();
     if(has('homePreviewOnly'))preferencesState.settingsEffects.homePreviewOnly();
@@ -213,8 +209,6 @@ preferencesState.settingsEffects = {
   /* 开这一格时立刻响一声开关音，人才知道它开了。关的那一声由 document 上的 change 监听
      发出：捕获阶段排在这里前面，那时开关还没关掉，最后一声还能响出来。 */
   uiSounds:()=>{setUiSoundsEnabled(preferencesState.appSettings.uiSounds);if(preferencesState.appSettings.uiSounds)playUiSound('toggle-on')},
-  glowFrame:()=>applyHomeGlow(),
-  glow:()=>{applyHomeGlow();applyGlassFaces()},
   batchSize:()=>{if(location.pathname==='/')loadCatalog()},
   defaultSort:()=>{
     state.sort=preferencesState.appSettings.defaultSort;

@@ -16,7 +16,7 @@ import { normalizeSidebarFilterPreferences, type SidebarFilterPreferences } from
 import { normalizeNavigationOrders, type NavigationOrders } from '../navigation-order';
 import { SORT_ALIASES, SORT_KEYS } from '../sort-preferences';
 import { normalizeSortControls, type SortControls } from '../sort-controls';
-import { DEFAULT_ACCENT, DEFAULT_HOME_GLOW, normalizeAccent, normalizeHomeGlow, type HomeGlow } from './home-glow';
+import { DEFAULT_ACCENT, normalizeAccent } from './accent';
 import { NAME_LANGUAGES, type NameLanguage } from '../core/entity-names';
 import { configureGestureSettings, normalizeGestures, type GestureSettings } from '../player/gesture-settings';
 import { AFTER_PLAYBACK_CHOICES, type AfterPlayback } from '../player/after-playback';
@@ -73,7 +73,6 @@ export interface AppSettings extends BrowsePreferences {
   photoSize: string;
   photoLayout: string;
   followImagesOnly?: boolean;
-  ambientMode: boolean;
   miniplayer: boolean;
   pictureInPictureMode: PictureInPictureMode;
   theaterMode: boolean;
@@ -117,7 +116,6 @@ export interface AppSettings extends BrowsePreferences {
   navigationOrders: NavigationOrders;
   sortControls: SortControls;
   libraryOrder: string[];
-  homeGlow: HomeGlow;
   accent: string;
   localAppearance: boolean;
 }
@@ -125,10 +123,10 @@ export interface AppSettings extends BrowsePreferences {
 export const DEFAULT_SETTINGS = {
   batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', sortDefaultsVersion: 3, hoverDelaySeconds: 5, seekSeconds: 10,
   searchHistoryLimit: 10, relatedLimit: 20, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
-  followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', ambientMode: true, miniplayer: true,
+  followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', miniplayer: true,
   pictureInPictureMode: 'auto', hevcPlayback: 'auto',
   theaterMode: false, theme: 'system', groupCollapse: true, sidebarOrder: [...DEFAULT_SIDEBAR_ORDER], manageOrder: [...MANAGE_MENU_SECTIONS],
-  homeGlow: DEFAULT_HOME_GLOW, accent: DEFAULT_ACCENT, performerNameLanguage: 'zh-CN', interfaceLanguage: 'auto', systemLanguage: null,
+  accent: DEFAULT_ACCENT, performerNameLanguage: 'zh-CN', interfaceLanguage: 'auto', systemLanguage: null,
   sidebarFilters: {},
   navigationOrders: {},
   sortControls: {},
@@ -171,7 +169,6 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.seekSeconds = boundedPreference(+(settings.seekSeconds as number), 1, 300, 10);
   delete settings.loginDays;
   delete settings.metadataRefreshDays;
-  settings.ambientMode = settings.ambientMode !== false;
   settings.theaterMode = settings.theaterMode === true;
   settings.groupCollapse = settings.groupCollapse !== false;
   settings.detailAutoplay = settings.detailAutoplay !== false;
@@ -227,7 +224,6 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.performerNameLanguage = allowedSetting(settings.performerNameLanguage, NAME_LANGUAGES, 'zh-CN');
   settings.interfaceLanguage = isInterfaceLanguageChoice(settings.interfaceLanguage) ? settings.interfaceLanguage : 'auto';
   settings.systemLanguage = matchInterfaceLanguage(settings.systemLanguage);
-  settings.homeGlow = normalizeHomeGlow(settings.homeGlow);
   settings.accent = normalizeAccent(settings.accent);
   settings.sidebarOrder = normalizeSidebarOrder(settings.sidebarOrder);
   settings.sidebarFilters = normalizeSidebarFilterPreferences(settings.sidebarFilters);

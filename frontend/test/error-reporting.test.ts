@@ -126,6 +126,7 @@ it('记录起播和播放中的慢等待，跳转、快速播放和会话地址�
   emit('play');
   await vi.advanceTimersByTimeAsync(100);
   emit('playing');
+  await vi.advanceTimersByTimeAsync(2000);
   abort.abort();
   const raw = reports(fetch).map(([, init]) => init.body);
   expect(raw.join()).not.toContain('private-token');

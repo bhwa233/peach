@@ -42,8 +42,5 @@ export function sidebarFootSkeletonHtml(dark: boolean): string {
     + `${glyph(mode === 'dark' ? 'moon' : 'sun')}</button>`;
   return `<div data-theme-toggle="${dark ? 'dark' : 'light'}" role="group" aria-label="${escape(t('shell:themeToggle.group'))}" data-sidebar-foot-skeleton="">`
     + `<span data-theme-thumb="" aria-hidden="true"></span>${theme('light', t('shell:themeToggle.light'))}${theme('dark', t('shell:themeToggle.dark'))}</div>`
-    + '<div data-sidebar-foot-actions="" data-sidebar-foot-skeleton="">'
-    + `<button type="button" data-glow-toggle="" aria-label="${escape(t('settings:sidebarGlow.palette'))}" aria-haspopup="dialog" aria-expanded="false">`
-    + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ri-palette-line"/></svg>'
-    + '<span data-glow-mark="" aria-hidden="true"><span data-glow-dot="glow"></span><span data-glow-dot="accent"></span></span></button></div>';
+    + '<div data-sidebar-foot-actions="" data-sidebar-foot-skeleton=""></div>';
 }

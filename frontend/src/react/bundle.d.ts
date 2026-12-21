@@ -16,7 +16,6 @@ import type { ImmerseApi, ImmerseHost } from './immerse/immerse-api';
 import type { SidebarApi, SidebarHost } from './sidebar/sidebar-api';
 import type { ManageHeaderApi, ManageHeaderHost } from './manage-header/manage-header-api';
 import type { BatchDockApi, BatchDockHost } from './batch-dock/batch-dock-api';
-import type { GlowPickerHost } from './glow-picker/glow-picker-api';
 import type { CoverItem, FaceRef } from '@peach/card-art';
 
 export type { IndexProps };
@@ -690,12 +689,6 @@ export type {
 /** 接上壳给的宿主，拿回批量条的命令式入口（`batch-dock/batch-dock-island.tsx`）。只调一次；这一面由
  *  `application-residents.ts` 的 `loadBatchDock` 接着经常驻表的 `openResidentSurface` 在路由树里打开。 */
 export declare function configureBatchDock(host: BatchDockHost): BatchDockApi;
-
-export type { GlowPickerHost } from './glow-picker/glow-picker-api';
-
-/** 接上壳给的宿主（`glow-picker/glow-picker-island.tsx`）。只调一次；卡的内容由 `application-residents.ts` 的
- *  `loadGlowPicker` 接着经常驻表的 `openResidentSurface` 在路由树里画。 */
-export declare function configureGlowPicker(host: GlowPickerHost): void;
 
 export type { ManagedOpenProps, ManagedPath, ShellActions } from './router/shell-actions';
 

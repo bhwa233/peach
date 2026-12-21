@@ -26,6 +26,9 @@ const DISCOVERIES = ['jav-discoveries', 'jav-releases', 'jav-detail', 'wants', '
    `tests/test_ledger_revision.py` 的 `ResultVersionTablesTests`。 */
 const READINGS: Record<string, string[]> = {
   catalog: [...CATALOG, ...FOLLOW, 'review', 'taste', 'library-processing'],
+  playlists: ['item-queue'],
+  subtitles: ['item'],
+  goals: ['quality-goals'],
   follow: [...FOLLOW, 'stats', 'taste'],
   discoveries: DISCOVERIES,
   review: ['review'],

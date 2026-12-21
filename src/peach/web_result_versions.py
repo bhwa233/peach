@@ -8,11 +8,13 @@ from .web_state import path_version
 #: 否则服务端已经换了新结果，页面却不来取。对照由 `tests/test_ledger_revision.py` 的
 #: `ResultVersionTablesTests` 核对。
 RESULT_TABLES = {
-    'catalog': ('asset', 'asset_catalog', 'asset_entity', 'asset_tag', 'asset_subtitle', 'asset_preference',
+    'catalog': ('asset', 'asset_catalog', 'asset_entity', 'asset_tag', 'asset_preference',
                 'asset_tag_preference', 'entity', 'entity_alias', 'entity_redirect',
                 'entity_classification', 'entity_identity_link', 'entity_link', 'entity_external_ref',
-                'entity_membership', 'label_maker', 'performer_profile', 'asset_quality_goal',
-                'playlist', 'playlist_item', 'watch_queue'),
+                'entity_membership', 'label_maker', 'performer_profile', 'watch_queue'),
+    'playlists': ('playlist', 'playlist_item'),
+    'subtitles': ('asset_subtitle',),
+    'goals': ('asset_quality_goal',),
     'follow': ('follow_item', 'follow_source', 'follow_author_alias', 'entity', 'profile'),
     'discoveries': ('feed_source', 'feed_item', 'feed_discovery', 'feed_discovery_entity', 'watch_queue'),
     'review': ('review_decision', 'genre_decision'),

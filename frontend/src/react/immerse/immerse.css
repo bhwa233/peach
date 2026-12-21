@@ -1,4 +1,4 @@
-/* 沉浸模式（常驻组件 `immerse`，`frontend/src/react/immerse/`）：全屏连播。
+﻿/* 沉浸模式（常驻组件 `immerse`，`frontend/src/react/immerse/`）：全屏连播。
  *
  * 桌面采用 YouTube Shorts 的三段式布局：固定 9:16 舞台居中，动作列贴在舞台右侧，作者与标题留在
  * 左下角。手机才让舞台重新铺满视口。
@@ -44,7 +44,7 @@ body[data-immerse-open]{overflow:hidden}
 [data-immerse-track] video[data-fit=contain]{object-fit:contain}
 [data-immerse-loader]{position:absolute;z-index:12;left:50%;top:50%;transform:translate(-50%,-50%);
   display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid rgba(255,255,255,.24);
-  border-radius:var(--pill-radius);background:rgba(0,0,0,.58);color:#fff;backdrop-filter:blur(12px);pointer-events:none;
+  border-radius:var(--pill-radius);background:rgba(0,0,0,.58);color:#fff;backdrop-filter:none;pointer-events:none;
   font:var(--fs-xs)/1 "Cascadia Mono",monospace;white-space:nowrap}
 [data-immerse-loader][hidden]{display:none}
 /* 加载圈与播放器缓冲同一份（`PLAYER_SPINNER_HTML`），尺寸跟提示条的字号走，描边按播放器那枚 64px 配 6px 的比例收细。 */
@@ -117,7 +117,7 @@ body[data-immerse-open]{overflow:hidden}
 [data-immerse-rot]{position:absolute;inset:0}
 [data-immerse-hold]{display:none;position:absolute;left:50%;top:20px;transform:translateX(-50%);z-index:6;
   padding:6px 13px;border-radius:var(--pill-radius);background:rgba(0,0,0,.62);color:#fff;
-  font-size:var(--fs-sm);font-weight:600;line-height:1;backdrop-filter:blur(12px);pointer-events:none}
+  font-size:var(--fs-sm);font-weight:600;line-height:1;backdrop-filter:none;pointer-events:none}
 [data-immerse-hold][data-on]{display:block}
 /* 字幕键与全屏键的字形是实心图形，不吃圆钮那套描边画法。 */
 [data-immerse-circle][data-immerse-glyph] svg{fill:currentColor;stroke:none}

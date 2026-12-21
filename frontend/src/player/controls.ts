@@ -1,5 +1,5 @@
-/* 挂在 Video.js 控制条上的 Peach 控件：设置菜单（氛围模式、播放速度、清晰度）、影院模式键、
- * 控制条排版与形变图标、拖动预览、Media Session、转圈与外挂字幕，外加舞台的氛围光采样。
+/* 挂在 Video.js 控制条上的 Peach 控件：设置菜单（播放速度、清晰度）、影院模式键、
+ * 控制条排版与形变图标、拖动预览、Media Session、转圈与外挂字幕。
  *
  * 控件样式取自 YouTube delhi-modern（player 9470c977），每一块的出处写在它自己的函数上。 */
 import { api, esc, fmtClock, icon, realDuration } from '@peach/legacy/core';
@@ -37,13 +37,6 @@ export function playerControlTooltip(button: Element | null | undefined, label: 
   sync(); return sync;
 }
 
-export function applyAmbientMode(enabled: boolean, save = true): void {
-  const host = playerHost(), settings = host.settings();
-  settings.ambientMode = !!enabled; if (save) host.saveSettings();
-  host.stage()?.toggleAttribute('data-ambient', settings.ambientMode);
-  document.dispatchEvent(new CustomEvent('peachambientchange', { detail: { enabled: settings.ambientMode } }));
-}
-
 const theaterSyncs = new WeakMap<Element, TooltipSync>();
 
 function syncPlayerTheaterButton(button: Element | null | undefined): void {
@@ -62,61 +55,7 @@ export function applyTheaterMode(enabled: boolean, save = true): void {
   resizeSoon(detailPlayer());
 }
 
-/** 氛围光：按画面平均色给舞台写 `--video-glow`。
- *
- *  取样有两条入口：播放中跟着帧回调走，`start` 则立刻取一帧。暂停的画面同样是一帧可画的图，
- *  只跟着帧回调走的话，暂停时关掉氛围模式就再也开不回来——关掉抹掉了光，而帧回调只在有新
- *  画面时才来。每条采样链带一个 run 号：暂停或页面隐藏时排队的那个回调可能永远不来，用一个
- *  「已排队」布尔判重会被它永久锁死；换成 run 号后旧回调醒来直接退出，链上永远只有一条在跑。 */
-export function mountPlayerAmbient(video: HTMLVideoElement): () => void {
-  const stage = playerHost().stage(), canvas = stage?.querySelector<HTMLCanvasElement>('[data-ambient-canvas]');
-  if (!stage || !canvas) return () => {};
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) return () => {};
-  let stopped = false, last = 0, run = 0;
-  let glow: number[] | null = null;
-  const clear = () => { glow = null; ctx.clearRect(0, 0, canvas.width, canvas.height); stage.style.removeProperty('--video-glow') };
-  const sample = () => {
-    if (video.readyState < 2) return;
-    try {
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data; let r = 0, g = 0, b = 0, n = 0;
-      for (let i = 0; i < px.length; i += 16) { r += px[i]!; g += px[i + 1]!; b += px[i + 2]!; n++ }
-      if (n) {
-        const next = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
-        // 平均色的微小抖动保持稳定，继承色只在可见变化时刷新整座详情。
-        if (!glow || next.some((value, index) => Math.abs(value - glow![index]!) >= 6)) {
-          glow = next; stage.style.setProperty('--video-glow', `rgb(${next.join(' ')})`);
-        }
-      }
-    } catch { /* 跨源画面取不到像素 */ }
-  };
-  const queue = (id: number) => {
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((now) => paint(id, now));
-    else requestAnimationFrame((now) => paint(id, now));
-  };
-  const paint = (id: number, now: number) => {
-    if (stopped || id !== run) return;
-    if (!playerHost().settings().ambientMode) { clear(); return }
-    if (video.paused) return;
-    if (!document.hidden && now - last > 480) { last = now; sample() }
-    queue(id);
-  };
-  const start = () => { if (stopped || !playerHost().settings().ambientMode) return; sample(); if (!video.paused) queue(++run) };
-  const onChange = (event: Event) => {
-    const enabled = !!(event as CustomEvent<{ enabled: boolean }>).detail.enabled;
-    stage.toggleAttribute('data-ambient', enabled);
-    if (enabled) start(); else { run++; clear() }
-  };
-  document.addEventListener('peachambientchange', onChange);
-  video.addEventListener('play', start); video.addEventListener('loadeddata', start); start();
-  return () => {
-    stopped = true; run++; document.removeEventListener('peachambientchange', onChange);
-    video.removeEventListener('play', start); video.removeEventListener('loadeddata', start); clear();
-  };
-}
-
-/** 设置菜单：氛围模式、播放速度、清晰度。返回的函数换掉来源清晰度表。
+/** 设置菜单：播放速度、清晰度。返回的函数换掉来源清晰度表。
  *
  *  `sourceQualities` 是来源自己给的清晰度表（[{height,label}]，从高到低）。rule34video 把每档
  *  写成独立字段，videojs 的 qualityLevels 看不到它们——那套只认 HLS/DASH 的自适应轨道，而这里
@@ -247,16 +186,13 @@ export function mountPlayerQualityControl(
     const previous = view;
     view = 'main';
     const { active } = qualityRows(), speed = rememberRate.current();
-    const panel = renderPanel(`<div class="vjs-peach-panel-menu"><button type="button" class="vjs-peach-menu-row" role="menuitemcheckbox" data-player-ambient aria-checked="${playerHost().settings().ambientMode}">
-      ${icon('player-ambient')}<span>${t('catalog:playerQuality.ambientMode')}</span><i class="vjs-peach-switch" aria-hidden="true"></i></button>
-      <button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-speed>${icon('player-speed')}<span>${t('catalog:playerQuality.speed')}</span><b>${speed === 1 ? t('catalog:playerQuality.normalSpeed') : `${speed}×`}</b>${icon('player-menu-next')}</button>
+    const panel = renderPanel(`<div class="vjs-peach-panel-menu"><button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-speed>${icon('player-speed')}<span>${t('catalog:playerQuality.speed')}</span><b>${speed === 1 ? t('catalog:playerQuality.normalSpeed') : `${speed}×`}</b>${icon('player-menu-next')}</button>
       ${playbackEndControl ? `<button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-playback-end>
         ${icon('repeat', 'vjs-peach-menu-line-icon')}<span>${esc(t('settings:playbackEnd.title'))}</span><b>${esc(afterPlaybackLabel(afterPlayback))}</b>${icon('player-menu-next')}</button>` : ''}
       <button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-subtitles><span class="vjs-peach-menu-cc" aria-hidden="true">${subtitleIcon()}</span><span>${t('catalog:playerControls.subtitles')}</span><b>${esc(subtitleControls?.label() || t('catalog:subtitles.off'))}</b>${icon('player-menu-next')}</button>
       <button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-rotation>${icon('rotate-cw', 'vjs-peach-menu-line-icon')}<span>${t('catalog:playerQuality.rotation')}</span><b>${rotation.angle()}°</b>${icon('player-menu-next')}</button>
       <button type="button" class="vjs-peach-menu-row" role="menuitem" data-player-quality-view>${icon('player-quality')}<span>${t('catalog:playerQuality.quality')}</span><b>${esc(active.label)}</b>${icon('player-menu-next')}</button>
       <div data-player-memory-error hidden><p class="vjs-peach-subtitle-status" role="status"></p><button type="button" class="vjs-peach-menu-row" data-player-memory-retry>${t('catalog:playerQuality.retryMemorySave')}</button></div></div>`, direction);
-    button(panel, '[data-player-ambient]').onclick = () => { applyAmbientMode(!playerHost().settings().ambientMode); showMain() };
     button(panel, '[data-player-speed]').onclick = () => showSpeed();
     if (playbackEndControl) button(panel, '[data-player-playback-end]').onclick = () => showPlaybackEnd();
     button(panel, '[data-player-subtitles]').onclick = () => subtitleControls?.show();

@@ -101,7 +101,6 @@ export const SETTING_CHAPTERS: GuideChapter[] = [
     ['theme', t('onboarding:guideAppearance.themeTitle'), t('onboarding:guideAppearance.themeBody'), '#themeSetting'],
     ['contrast', t('onboarding:guideAppearance.contrastTitle'), t('onboarding:guideAppearance.contrastBody'), '#glassContrastSetting'],
     ['sounds', t('onboarding:guideAppearance.soundsTitle'), t('onboarding:guideAppearance.soundsBody'), '#uiSoundsSetting'],
-    ['glow', t('onboarding:guideAppearance.glowTitle'), t('onboarding:guideAppearance.glowBody'), '#homeGlowSetting'],
     ['sidebar', t('onboarding:guideAppearance.sidebarTitle'), t('onboarding:guideAppearance.sidebarBody'), '[data-sidebar-setting]', shared],
   ]) },
   { id: 'playback', kind: 'settings', title: PREFERENCE_SECTIONS.playback, summary: t('onboarding:guidePlayback.summary'), steps: fields('playback', [
@@ -179,16 +178,6 @@ export const SETTING_CHAPTERS: GuideChapter[] = [
 
 /** 复杂设置的逐项解释留在可展开目录中，短导览只讲关键选择。 */
 const FIELD_DETAILS: Record<string, readonly [string, string][]> = {
-  glow: [
-    [t('onboarding:guideAppearance.glowPresetsTitle'), t('onboarding:guideAppearance.glowPresetsBody')],
-    [t('onboarding:guideAppearance.glowIntensityTitle'), t('onboarding:guideAppearance.glowIntensityBody')],
-    [t('onboarding:guideAppearance.glowGrainTitle'), t('onboarding:guideAppearance.glowGrainBody')],
-    [t('onboarding:guideAppearance.glowDriftTitle'), t('onboarding:guideAppearance.glowDriftBody')],
-    [t('onboarding:guideAppearance.glowSoftnessTitle'), t('onboarding:guideAppearance.glowSoftnessBody')],
-    [t('onboarding:shared.size'), t('onboarding:guideAppearance.glowSizeBody')],
-    [t('onboarding:guideAppearance.glowColorsTitle'), t('onboarding:guideAppearance.glowColorsBody')],
-    [t('onboarding:shared.reset'), t('onboarding:guideAppearance.glowResetBody')],
-  ],
   media: [
     [t('onboarding:guideLibrary.identityTitle'), t('onboarding:guideLibrary.identityBody')],
     [t('onboarding:guideLibrary.directoryLibraryTitle'), t('onboarding:guideLibrary.directoryLibraryBody')],

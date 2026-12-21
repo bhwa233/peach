@@ -20,10 +20,7 @@ export const currentDensity = (): Density => (localStorage.getItem(DENSITY_KEY) 
 function paintSizeGlyph(button: HTMLElement, size: string): void {
   const [big, small] = PHOTO_SIZES;
   if (!button.querySelector('[data-icon-swap]')) {
-    // 顶栏玻璃上漂移的光斑层（`[data-glass-drift]`）是这颗键的子元素，换字形时留着它。
-    const drift = button.querySelector(':scope > [data-glass-drift]');
     button.innerHTML = iconSwapHtml(big[2], small[2], size === small[0] ? 'b' : 'a');
-    if (drift) button.append(drift);
   } else setIconSwap(button, size === small[0] ? 'b' : 'a');
   setAttribute(button, 'aria-label', size === 'big' ? t('settings:density.switchToSmall') : t('settings:density.switchToLarge'));
 }

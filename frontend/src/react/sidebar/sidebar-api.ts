@@ -74,8 +74,6 @@ export interface SidebarChrome {
   foot: HTMLElement;
   /** 壳的设置钮（`#settingsBtn`），排在底栏最右。 */
   settings: HTMLElement;
-  /** 配色卡（`#boardGlowMenu`）：卡里的内容归常驻组件 `glow-picker`，组件把它锚在配色钮上。 */
-  glowMenu: HTMLElement;
   /** 媒体库切换弹层（`#boardLibraryMenu`）：锚定、开合与 Esc 归壳，组件画里面的内容。 */
   libraryMenu: HTMLElement;
   /** 品牌键（`#brandHome`）：组件取回媒体库后按当前那一个写名字与记号。 */

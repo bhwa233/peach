@@ -14,7 +14,7 @@
    相反方向走（414×913 的视口给出 566px 的框装 208px 的画面）。播放器未初始化时 `[data-stage-media]>.video-js`
    那条 16:9 已经把高度定住了，不会塌。 */
 .peach-react [data-follow-detail] [data-follow-detail-media="image"] {
-  background: color-mix(in srgb, var(--video-glow, #15202a) 12%, var(--surface) 88%);
+  background: var(--surface);
 }
 .peach-react [data-follow-detail] [data-follow-detail-poster] {
   position: relative;

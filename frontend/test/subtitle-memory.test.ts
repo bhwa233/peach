@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SubtitleSession } from '../src/player/subtitle-memory';
 import type { VjsPlayer } from '../src/player/types';
-import { mountPlaybackRate, playerMemory } from '../src/player/memory';
+import { invalidatePlayerMemory, mountPlaybackRate, playerMemory } from '../src/player/memory';
 import { mountPlayerRotation } from '../src/player/rotation';
 import { mountCaptionStyle } from '../src/player/subtitle-style';
 import { configurePlayer } from '../src/player/host';
@@ -26,7 +26,7 @@ function mounted() {
       tracks.push(track); events.dispatchEvent(new Event('addtrack')); return track;
     }, dispose: () => disposing.forEach(callback => callback()) };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { invalidatePlayerMemory('item:1'); vi.unstubAllGlobals() });
 
 describe('统一播放文件记忆', () => {
   const observer = () => vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -176,7 +176,7 @@ describe('自动中文字幕设置', () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => { urls.push(url); return new Response(JSON.stringify({ selected: null, tracks: [] })) }));
     let auto = false;
-    configurePlayer({ stage: () => null, settings: () => ({ ambientMode: false, theaterMode: false, miniplayer: false, detailAutoplay: false,
+    configurePlayer({ stage: () => null, settings: () => ({ theaterMode: false, miniplayer: false, detailAutoplay: false,
       javImage: 'cover', seekSeconds: 10, autoChineseSubtitles: auto }), saveSettings: () => {}, toast: () => {},
     loadSourceStatus: async () => ({}), offlineReason: () => '' });
     for (const value of [false, true]) {

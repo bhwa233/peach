@@ -1,4 +1,4 @@
-/* 图片灯箱（`photo-lightbox-dialog.tsx`）。
+﻿/* 图片灯箱（`photo-lightbox-dialog.tsx`）。
  *
  * 选择器用 `data-*`：遗留样式表不分层、排在后面，写遗留类名会被接管。Swiper 的样式表按需加载、
  * 排在所有样式表后面，`.swiper`、`.swiper-slide` 这类结构类名由它定默认值，这里的规则都比它多
@@ -129,7 +129,7 @@
   background: rgba(0, 0, 0, .6);
   color: #fff;
   cursor: pointer;
-  backdrop-filter: blur(16px);
+  backdrop-filter:none;
 }
 .peach-react [data-photo-close]:hover {
   background: rgba(0, 0, 0, .78);
@@ -228,7 +228,7 @@
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  backdrop-filter: blur(16px);
+  backdrop-filter:none;
 }
 
 /* 页码点：当前那一颗拉长成胶囊，前后各留几颗，由 Swiper 的 `dynamicBullets` 缩放。 */
@@ -271,7 +271,7 @@
   background: rgba(0, 0, 0, .6);
   color: rgba(255, 255, 255, .82);
   cursor: pointer;
-  backdrop-filter: blur(16px);
+  backdrop-filter:none;
 }
 .peach-react [data-photo-detail-toggle]:is(:hover, [aria-expanded="true"]) {
   background: rgba(0, 0, 0, .78);
@@ -299,7 +299,7 @@
   border-radius: var(--pill-radius);
   background: rgba(0, 0, 0, .6);
   color: rgba(255, 255, 255, .82);
-  backdrop-filter: blur(16px);
+  backdrop-filter:none;
 }
 .peach-react [data-photo-zoom] button {
   display: grid;

@@ -1,4 +1,4 @@
-/* Geist Skeleton：整页／大区块等待内容结构时先占住稳定区域。 */
+﻿/* Geist Skeleton：整页／大区块等待内容结构时先占住稳定区域。 */
 .skeletonpanel{min-height:240px;padding:0}
 .skeletonpanel>div{display:grid;gap:12px}
 .index-skeleton .icell .ring{background:var(--hover)}
@@ -98,11 +98,11 @@
   pointer-events:none;border-radius:inherit;
   background:linear-gradient(to right,var(--hover),var(--skeleton-sheen) 50%,var(--hover)) 0 0/50% 100%,
     var(--ground);
-  opacity:0;filter:blur(2px);visibility:hidden;
+  opacity:0;filter:none;visibility:hidden;
   transition:opacity var(--motion-reveal),filter var(--motion-reveal),visibility 0s var(--motion-reveal)}
 .imgwait::after{opacity:1;filter:none;visibility:visible;transition-delay:180ms;
   animation:skeleton-sweep 1.5s ease-in-out infinite reverse}
-@starting-style{.imgwait::after{opacity:0;filter:blur(2px)}}
+@starting-style{.imgwait::after{opacity:0;filter:none}}
 /* 微光只在看得见时扫（`frontend/src/ui-kit/sweep-gate.ts` 标 `data-sweep`）：框在视口外是
    `idle`，动画停在原处；露面后等了十秒图还没来是 `stalled`，换成不动的占位面。 */
 .imgwait[data-sweep="idle"]::after{animation-play-state:paused}

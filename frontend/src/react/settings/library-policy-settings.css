@@ -28,8 +28,20 @@
   color: var(--color-text-primary); white-space: nowrap;
 }
 .peach-react [data-library-color-trigger]:hover { background: var(--color-background-primary-hover); }
+.peach-react [data-glow-chip] {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; cursor: pointer;
+}
+.peach-react [data-glow-chip][aria-checked="true"] {
+  outline: 2px solid var(--color-accent-500); outline-offset: 2px;
+}
+.peach-react [data-glow-ball] {
+  display: block; width: 22px; height: 22px; border-radius: 999px;
+  background: var(--glow-chip, var(--color-accent-500));
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+}
 .peach-react [data-library-color-trigger] [data-glow-ball] { width: 20px; height: 20px; }
-.peach-react [data-library-colors] { grid-template-columns: repeat(7, 28px); padding: 0; }
+.peach-react [data-library-colors] { display: grid; grid-template-columns: repeat(7, 28px); gap: 4px; padding: 0; }
 .peach-react [data-glow-ball][data-library-none] {
   --glow-chip: linear-gradient(135deg, transparent 46%, var(--color-text-tertiary) 46% 54%, transparent 54%), var(--color-background-tertiary-default);
 }

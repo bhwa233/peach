@@ -71,6 +71,18 @@ it('馆藏结果变了，目录摘要、筛选与顶部聚合一起失效', asyn
   for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });
 
+it('字幕、播放列表与质量目标细分键变更时，不连带失效目录网格', async () => {
+  for (const key of [['catalog-grid'], ['item', 5], ['item-queue', 5], ['quality-goals']]) queryClient.setQueryData(key, '旧');
+  await createResultRefresher()(
+    { subtitles: '1', playlists: '1', goals: '1' },
+    { subtitles: '2', playlists: '2', goals: '2' },
+  );
+  expect(queryClient.getQueryState(['catalog-grid'])?.isInvalidated).toBe(false);
+  expect(queryClient.getQueryState(['item', 5])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(['item-queue', 5])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(['quality-goals'])?.isInvalidated).toBe(true);
+});
+
 it('版本到达前已发出的读取结束后再核查一次，旧响应不能盖住确认结果', async () => {
   const old = pending<string>();
   let reads = 0;

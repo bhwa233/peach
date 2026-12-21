@@ -14,14 +14,5 @@ export {
   photoLayout, photoSize, storeHomeLayout, storeJavLayout, storePhotoLayout, storePhotoSize, storeVideoLayout,
 } from './layout';
 export type { GridLayout } from './layout';
-export {
-  ACCENT_CHOICES, applyAccent, applyGlassFaces, applyHomeGlow, chooseAccent, chooseGlowPreset, glowChips, paintGlowButton,
-  paintHomeGlowNow, resetGlowColors, wireGlowButton,
-} from './glow';
-export type { GlowChip, GlowSettings } from './glow';
-export {
-  ACCENTS, DEFAULT_ACCENT, DEFAULT_HOME_GLOW, GLASS_NATIVE_PRESET, GLOW_SPOT_LABELS, GLOW_SWATCHES, GLOW_SWATCH_FAMILIES,
-  HOME_GLOW_CHOICES, HOME_GLOW_PRESETS, HOME_GLOW_SPOTS, glowAccent, glowChipFill, glowColor, glowPalette, glowPresetName,
-  isNativeGlass, normalizeAccent, normalizeHomeGlow, paintGlassFaces, paintHomeGlow,
-} from './home-glow';
-export type { GlowSpot, HomeGlow } from './home-glow';
+export { ACCENT_CHOICES, ACCENTS, applyAccent, chooseAccent, DEFAULT_ACCENT, normalizeAccent } from './accent';
+export type { AccentSettings } from './accent';

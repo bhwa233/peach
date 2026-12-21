@@ -236,9 +236,9 @@ describe('常驻组件', () => {
     const reported = watchReports();
     const { r, root, api, render } = await setup();
     const menu = document.createElement('div');
-    menu.id = 'boardGlowMenu';
+    menu.dataset.manageHeader = '';
     document.body.append(menu);
-    await act(async () => { expect(await r.openResidentSurface('glow-picker', menu)).toBe(true) });
+    await act(async () => { expect(await r.openResidentSurface('manage-header', menu)).toBe(true) });
     await render({ count: 2, context: 'catalog', junkDismissed: false });
 
     dock.broken = true;
@@ -248,7 +248,7 @@ describe('常驻组件', () => {
     expect(root.isConnected, '宿主是壳的节点，不撤').toBe(true);
     expect(root.childNodes.length, '组件卸掉了').toBe(0);
     expect(r.managedTaken(root)).toBe(false);
-    expect(r.managedEntries().map((entry) => entry.path), '别的面照画').toEqual(['glow-picker']);
+    expect(r.managedEntries().map((entry) => entry.path), '别的面照画').toEqual(['manage-header']);
 
     /* 壳照旧每次重画选中态都推一份：不抛、不重开、不再上报。 */
     for (const count of [4, 5, 6]) {

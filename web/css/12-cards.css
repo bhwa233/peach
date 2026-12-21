@@ -1,4 +1,4 @@
-/* ── 主区：满屏，大图 ── */
+﻿/* ── 主区：满屏，大图 ── */
 main{position:relative;z-index:1;padding:14px 16px 90px}
 #catalogPageHeading,#javLibraryHeader,#listTitle{padding:20px 16px 0;margin:0 0 20px}
 #catalogPageHeading[hidden],#javLibraryHeader[hidden]{display:none}
@@ -20,9 +20,9 @@ h2[data-page-title]{margin:0;font:var(--board-title)}
 .tagbar,.count{transition:background-color .16s ease,border-color .16s ease}
 /* 吸顶那条是底色的半透明版，配方跟着 --ground 走：写死深色底会在浅色主题下
    变成一条黑带压在白底内容上。 */
-.tagbar.is-stuck,.count.is-stuck{background:color-mix(in srgb,var(--ground) 84%,transparent);
-  border-bottom-color:var(--line-soft);backdrop-filter:saturate(1.35) blur(16px);
-  -webkit-backdrop-filter:saturate(1.35) blur(16px)}
+.tagbar.is-stuck,.count.is-stuck{background:var(--ground);
+  border-bottom-color:var(--line-soft);backdrop-filter:none;
+  -webkit-backdrop-filter:none}
 .count:empty{display:none}
 .count>span:first-child{flex:none}
 /* 等数据时换批键自己画：先画完第一条线，再从左到右画第二条，停住让图案看清，两条一起
@@ -118,7 +118,7 @@ h2[data-page-title]{margin:0;font:var(--board-title)}
   overflow:hidden;display:flex;align-items:center;justify-content:center}
 /* 传统正封的比例留白使用同图补底，圆角由最外层统一裁切。 */
 .pic::before{content:"";position:absolute;inset:-8%;pointer-events:none;
-  background:var(--cover-blur,none) center/cover no-repeat;filter:blur(26px) brightness(.5)}
+  background:var(--cover-blur,none) center/cover no-repeat;filter:none}
 /* 预览图：单格，contain 放进固定 16:9 框 —— 不拉伸、不裁切、不改框体大小 */
 .poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   display:block;background:#000}
@@ -137,13 +137,13 @@ body .card:focus-within{background:var(--hover);box-shadow:0 0 0 8px var(--hover
 .card.selected .pic,.card.selected:hover .pic{box-shadow:inset 0 0 0 2px var(--on-media)}
 .hovertools{position:absolute;z-index:4;display:flex;align-items:center;gap:14px;
   opacity:0;transition:opacity .15s;pointer-events:none}
-.hovertools button{pointer-events:none;width:58px;height:58px;border-radius:50%;border:1px solid rgba(255,255,255,.12);
-  background:rgba(0,0,0,.24);color:#fff;backdrop-filter:saturate(180%) blur(12px);
-  -webkit-backdrop-filter:saturate(180%) blur(12px);display:flex;align-items:center;
-  justify-content:center;cursor:pointer;position:relative;transition:transform .15s ease,background .15s ease}
+.hovertools button{pointer-events:none;width:58px;height:58px;border-radius:50%;border:1px solid rgba(255,255,255,.16);
+  background:rgba(9,9,11,.82);color:#fff;backdrop-filter:none;
+  -webkit-backdrop-filter:none;display:flex;align-items:center;
+  justify-content:center;cursor:pointer;position:relative}
 .hovertools button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2;
   stroke-linecap:round;stroke-linejoin:round}
-.hovertools button:hover{transform:scale(1.12);background:rgba(0,0,0,.34)}
+.hovertools button:hover{background:rgba(9,9,11,.94)}
 .nopic{font-size:var(--fs-xs);letter-spacing:.12em;color:var(--ink-2);text-transform:uppercase}
 /* 垃圾文件那一行只是筛选浮层的宿主：这一行与 React 建的那一层都不出盒子，浮层直接排进正文，
    自己吸到顶栏下沿（`react/junk-queue/junk-count.tsx`）。 */

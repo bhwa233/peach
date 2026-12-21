@@ -87,102 +87,23 @@
 /* 亮色玻璃用一蓝一灰两团反光建立色差，白色页面上也能辨认移动的光斑；两枚和默认那档
    灰雾配蓝同色，光晕关掉之后界面不会换成另一副色调。两团比深色那档大一圈、浓一档：
    白面反光弱，同一组数值在这里几乎看不见。 */
-:root[data-theme="light"]{--glass-native-a:#6686b8;--glass-native-b:#8f98a4;--glass-drift-a:radial-gradient(32% 32% at 50% 50%,color-mix(in srgb,var(--glass-tint-a) 30%,transparent),color-mix(in srgb,var(--glass-tint-a) 16%,transparent) 42%,transparent 72%);--glass-drift-b:radial-gradient(38% 38% at 50% 50%,color-mix(in srgb,var(--glass-tint-b) 25%,transparent),color-mix(in srgb,var(--glass-tint-b) 14%,transparent) 44%,transparent 74%)}
-@media(prefers-color-scheme:light){:root:not([data-theme]){--glass-native-a:#6686b8;--glass-native-b:#8f98a4;--glass-drift-a:radial-gradient(32% 32% at 50% 50%,color-mix(in srgb,var(--glass-tint-a) 30%,transparent),color-mix(in srgb,var(--glass-tint-a) 16%,transparent) 42%,transparent 72%);--glass-drift-b:radial-gradient(38% 38% at 50% 50%,color-mix(in srgb,var(--glass-tint-b) 25%,transparent),color-mix(in srgb,var(--glass-tint-b) 14%,transparent) 44%,transparent 74%)}}
-/* 光斑铺在一张两倍大的画布上，靠 `background-position` 推着走：画布只有元素两倍大时，
-   位置从 0% 到 100% 正好把光斑中心从元素的右下角推到左上角，`-10%` 和 `110%` 那两档
-   是让它探出框外一点——真实的光斑不会老老实实待在板子里。半径写 20% 是画布的比例，
-   落到元素上就是 40%，跟着元素自己的长宽各向异性地拉成椭圆。
-   横竖两根轴各挂一条时长不同的动画：`background-position-x` 和 `-y` 是两个独立属性，
-   两条正弦频率不同，合出来是一条李萨如轨迹，不是一个来回滑动的椭圆。 */
-@keyframes glassdriftx{
-  0%{background-position-x:50%,50%,0}
-  12.5%{background-position-x:7.6%,92.4%,0}
-  25%{background-position-x:-10%,110%,0}
-  37.5%{background-position-x:7.6%,92.4%,0}
-  50%{background-position-x:50%,50%,0}
-  62.5%{background-position-x:92.4%,7.6%,0}
-  75%{background-position-x:110%,-10%,0}
-  87.5%{background-position-x:92.4%,7.6%,0}
-  100%{background-position-x:50%,50%,0}
-}
-@keyframes glassdrifty{
-  0%{background-position-y:-10%,50%,0}
-  12.5%{background-position-y:7.6%,7.6%,0}
-  25%{background-position-y:50%,-10%,0}
-  37.5%{background-position-y:92.4%,7.6%,0}
-  50%{background-position-y:110%,50%,0}
-  62.5%{background-position-y:92.4%,92.4%,0}
-  75%{background-position-y:50%,110%,0}
-  87.5%{background-position-y:7.6%,92.4%,0}
-  100%{background-position-y:-10%,50%,0}
-}
+:root[data-theme="light"]{--glass-native-a:#6686b8;--glass-native-b:#8f98a4;--glass-drift-a:none;--glass-drift-b:none}
+@media(prefers-color-scheme:light){:root:not([data-theme]){--glass-native-a:#6686b8;--glass-native-b:#8f98a4;--glass-drift-a:none;--glass-drift-b:none}}
+/* shadcn 默认扁平实色表面：无毛玻璃、无漂移光斑、无入场模糊动画。 */
 .board-filter-frame.board-filter-frame.board-filter-frame,.entitycollectionhead.entitycollectionhead.entitycollectionhead,.top .search.search,.top.top>.ib{
-  background:var(--glass-drift-a),var(--glass-drift-b),linear-gradient(125deg,var(--glass-sheen),transparent 42%,var(--glass-low)),var(--glass-fill);
-  background-size:200% 200%,200% 200%,auto;background-repeat:no-repeat,no-repeat,repeat;
-  background-position:50% 20%,80% 70%,0 0;
-  animation:glassdriftx calc(41s * var(--glow-drift-scale)) linear infinite,glassdrifty calc(67s * var(--glow-drift-scale)) linear infinite;
-  animation-play-state:var(--glow-idle-play,var(--glow-drift-play));
-  backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume);-webkit-backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume);
-  border:0;box-shadow:inset 0 1px 0 var(--glass-rim),inset 1px 0 0 var(--glass-low),inset -1px 0 0 var(--glass-low),inset 0 -1px 0 var(--glass-low),var(--glass-shadow);
+  background:var(--color-background-primary-default,var(--ground));
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  animation:none;
+  border:1px solid var(--color-border-button-default,var(--line));
+  box-shadow:0 1px 2px 0 rgba(0,0,0,.05);
 }
-/* 搜索框使用浏览器原生模糊，尺寸变化不依赖异步 SVG 位移贴图。 */
-.top .search.search.search{--glass-optic:blur(22px)}
-/* 漂移的两团由宿主里那一层 `[data-glass-drift]` 画：同样两倍大的画布、同一条李萨如轨迹，只是画布
-   本身靠 `transform` 推着走，整段动画在合成线程上跑。`background-position` 每一帧都要主线程把整块
-   玻璃重画一遍，首页静置三秒里这一项就占掉三百多毫秒。
-   换算：画布两倍大时，`background-position` 的 P% 等于画布左上角挪到 -P×元素宽，也就是挪自身宽度
-   的 -P/2，关键帧逐个对应（-10%→5%、7.6%→-3.8%、50%→-25%、92.4%→-46.2%、110%→-55%），都是线性插值，
-   轨迹一点不差。横竖两根轴的时长不同，分在嵌套的两层上各走各的。
-   宿主自己那两层光斑尺寸压成 0、漂移撤掉，斜光和底色原样留着；没挂上这一层的宿主仍走上面那条。
-   负层号把它压在宿主的面之上、内容之下，和原来那两层背景的位置一样；快照那一下宿主的
-   `backdrop-filter` 被撤掉，`isolation` 保证它仍是层叠上下文，光斑不会掉到宿主底色后面。
-   侧栏抽屉和它里面的光晕层不挂这一层：抽屉的 `backdrop-filter` 带着 SVG 位移滤镜（`url(#peach-optic-…)`），
-   它里面合成层上的位移每一帧都让主线程重新分层，首页实测静置三秒分层就占一秒多，比原来逐帧重画还贵。
-   设置分区导航与收藏侧栏也不挂：它们自己是滚动容器，绝对定位的子层会跟着内容滚走。 */
-:is(.board-filter-frame,.entitycollectionhead,.top .search,.top>.ib,[data-glass-pane]):has(>[data-glass-drift]){
-  background-size:0 0,0 0,auto!important;animation-name:none!important;isolation:isolate}
-:where(.top>.ib):has(>[data-glass-drift]){position:relative}
-/* 同一枚按钮会被挪出顶栏（桌面上侧栏开关进抽屉标题行），那里它不是玻璃，这一层也不出。 */
-[data-glass-drift]{display:none}
-:is(.board-filter-frame,.entitycollectionhead,.top .search,.top>.ib,[data-glass-pane])>[data-glass-drift]{
-  display:block;position:absolute;inset:0;z-index:-3;overflow:hidden;border-radius:inherit;pointer-events:none}
-[data-glass-drift]>span{position:absolute;left:0;top:0;width:200%;height:200%;
-  animation:calc(41s * var(--glow-drift-scale)) linear infinite;animation-play-state:var(--glow-idle-play,var(--glow-drift-play))}
-[data-glass-drift]>span>span{position:absolute;inset:0;
-  animation:calc(67s * var(--glow-drift-scale)) linear infinite;animation-play-state:var(--glow-idle-play,var(--glow-drift-play))}
-/* 静止位置就是原来的 `background-position:50% 20%,80% 70%`：减少动效时动画撤掉，停在这里。 */
-[data-glass-drift]>[data-drift="a"]{transform:translateX(-25%);animation-name:drift-k1-x}
-[data-glass-drift]>[data-drift="a"]>span{transform:translateY(-10%);animation-name:drift-k3-y;background:var(--glass-drift-a)}
-[data-glass-drift]>[data-drift="b"]{transform:translateX(-40%);animation-name:drift-k2-x}
-[data-glass-drift]>[data-drift="b"]>span{transform:translateY(-35%);animation-name:drift-k1-y;background:var(--glass-drift-b)}
-/* 高对比、减少透明度与不支持背景模糊时宿主换成实底，原来那两层光斑跟着没了，这一层同样不出。 */
-html.board-high-contrast [data-glass-drift]{display:none!important}
-@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){[data-glass-drift]{display:none!important}}
-@supports not (backdrop-filter:blur(1px)){[data-glass-drift]{display:none!important}}
-/* 四组关键帧就是 glassdriftx／glassdrifty 那几列百分比各自除以 -2。 */
-@keyframes drift-k1-x{0%{transform:translateX(-25%)}12.5%{transform:translateX(-3.8%)}25%{transform:translateX(5%)}37.5%{transform:translateX(-3.8%)}50%{transform:translateX(-25%)}62.5%{transform:translateX(-46.2%)}75%{transform:translateX(-55%)}87.5%{transform:translateX(-46.2%)}100%{transform:translateX(-25%)}}
-@keyframes drift-k2-x{0%{transform:translateX(-25%)}12.5%{transform:translateX(-46.2%)}25%{transform:translateX(-55%)}37.5%{transform:translateX(-46.2%)}50%{transform:translateX(-25%)}62.5%{transform:translateX(-3.8%)}75%{transform:translateX(5%)}87.5%{transform:translateX(-3.8%)}100%{transform:translateX(-25%)}}
-@keyframes drift-k1-y{0%{transform:translateY(-25%)}12.5%{transform:translateY(-3.8%)}25%{transform:translateY(5%)}37.5%{transform:translateY(-3.8%)}50%{transform:translateY(-25%)}62.5%{transform:translateY(-46.2%)}75%{transform:translateY(-55%)}87.5%{transform:translateY(-46.2%)}100%{transform:translateY(-25%)}}
-@keyframes drift-k3-y{0%{transform:translateY(5%)}12.5%{transform:translateY(-3.8%)}25%{transform:translateY(-25%)}37.5%{transform:translateY(-46.2%)}50%{transform:translateY(-55%)}62.5%{transform:translateY(-46.2%)}75%{transform:translateY(-25%)}87.5%{transform:translateY(-3.8%)}100%{transform:translateY(5%)}}
-/* 快照里的玻璃使用实底承接光晕；实时页面恢复后再采样背景。 */
-html[data-theme-snapshot] :is(.board-filter-frame,.entitycollectionhead,.search,.top>.ib,.board-library-menu,.board-glow-menu,[data-notification-menu],[data-view-glide],[data-glass-pane]){backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background-color:var(--ground)!important;transition:none!important}
-/* 快照撤掉那一下，材质要淡回来：揭示动画刚停，浮层从实底「啪」地跳成毛玻璃，读起来
-   像主题又切了第二次。过渡只写在常态上——进快照那一下正在拍旧状态的快照，拍到一半
-   路上的颜色就会闪，所以上面那条规则自己把过渡关掉。 */
-.board-filter-frame.board-filter-frame,.entitycollectionhead.entitycollectionhead,.board-library-menu.board-library-menu,.board-glow-menu.board-glow-menu,[data-notification-menu][data-notification-menu]{
-  transition:background-color .28s ease,backdrop-filter .28s ease,-webkit-backdrop-filter .28s ease}
-.board-filter-frame.board-filter-frame{border-radius:16px;isolation:isolate;color:var(--glass-text);overflow:visible}
-.entitycollectionhead.entitycollectionhead.entitycollectionhead{border-radius:16px;color:var(--glass-text)}
+.board-filter-frame.board-filter-frame{border-radius:12px;isolation:isolate;color:var(--color-text-primary,var(--ink));overflow:visible}
+.entitycollectionhead.entitycollectionhead.entitycollectionhead{border-radius:12px;color:var(--color-text-primary,var(--ink))}
 /* 浮层材质与吸顶归外框，槽位只负责排列内容。 */
 .board-filter-frame.board-filter-frame.board-filter-frame.board-filter-frame>[data-filter-row]{position:relative;top:auto;left:auto;
   width:auto;margin:0;min-width:0;z-index:auto;border:0;box-shadow:none;background:none;
   backdrop-filter:none;-webkit-backdrop-filter:none;animation:none}
 .board-filter-frame>[data-filter-row]::before,.board-filter-frame>[data-filter-row]::after{display:none}
-/* 版式、大小这类分段开关问的也是「你在哪儿」。滑块的位置和几何归分段器自己管，这里
-   只换材质与配色：那一套是给 flat 面配的，一块灰底衬一枚不透明的白滑块，摆到浮层上
-   就是整条里唯一一块实心的面，读起来像贴上去的另一个控件；字色取的也是 flat 面的
-   --muted/--ink，跟旁边同一排的排序键差一档。壳撤掉，滑块换成选中态那块玻璃。 */
 .board-filter-frame.board-filter-frame .iconswitch[data-board-segments]{background:none}
 .board-filter-frame.board-filter-frame .iconswitch>label{color:var(--glass-text-secondary)}
 .board-filter-frame.board-filter-frame .iconswitch>label:hover,
@@ -214,16 +135,10 @@ html[data-theme-snapshot] :is(.board-filter-frame,.entitycollectionhead,.search,
    缩放的原点留在正中，两端一起外扩；位移写在 `translate` 属性上，不看这个原点。 */
 /* 资料页浮层那两块由 `entity-filter` 岛画成 `[data-view-glide]`，形状与材质同这一条。 */
 [data-view-glide][data-view-glide]{position:absolute;left:0;top:0;z-index:0;pointer-events:none;
-  border-radius:8px;will-change:translate,scale;
-  /* 高光从上往下，不走那道 125° 对角线：对角线是按盒子自己的长边铺的，在一枚
-     三十来像素高的药丸上，转折点正好落在中间，静止看是左右两块拼起来的。 */
-  background:linear-gradient(180deg,var(--glass-sheen),transparent 62%),var(--glass-pick-fill);
-  backdrop-filter:var(--glass-pick);-webkit-backdrop-filter:var(--glass-pick);
-  /* 描边走满一圈，不只压上缘那一道：这块要能在一排同色的字里被一眼认出来，只有顶上
-     一条亮线时，它和邻居的差别全靠那点提亮，亮内容上就分不出来了。
-     落影按这块的尺寸缩过：整条筛选条那三层是给一块二十几像素圆角的板算的，原样套到
-     一枚三十来像素高的药丸上，最远那层比药丸本身还大一圈，看着是它在发光而不是浮起。 */
-  box-shadow:inset 0 0 0 1px var(--glass-rim),var(--glass-pick-shadow)}
+  border-radius:6px;
+  background:var(--color-background-tertiary-default,var(--hover));
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  box-shadow:none}
 /* 媒体那一档的按钮是正圆，这块跟着它走：方玻璃扣在圆按钮上，四个角先露出来。 */
 [data-view-glide="round"][data-view-glide]{border-radius:50%}
 /* 文字要压在那块玻璃上面，否则滑过去的时候字被盖住一路暗过去。 */
@@ -454,9 +369,9 @@ button,input,select,textarea{font-family:inherit}
    `filter:blur(0)`。非 none 的 filter 会另起一个 backdrop root，卡片里任何
    backdrop-filter 从此只采样得到卡片自己的内容——左栏的玻璃于是退化成一块半透明色。
    退场那条仍要 both，它的终点（透明）不是自然状态。 */
-@keyframes board-dialog-in{from{opacity:0;transform:scale(.85);filter:blur(4px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
-@keyframes board-dialog-out{from{opacity:1;transform:scale(1);filter:blur(0)}to{opacity:0;transform:scale(.85);filter:blur(4px)}}
-@media(prefers-reduced-motion:reduce){:root{--board-motion:0s;--board-dialog-motion:0s;--spring-pane-ms:0;--spring-press-ms:0;--motion-swap:0s;--motion-content:0s;--motion-count:0s;--motion-reveal:0s;--motion-stagger:0ms;--motion-pop:0s}}
+@keyframes board-dialog-in{from{opacity:1}to{opacity:1}}
+@keyframes board-dialog-out{from{opacity:1}to{opacity:0}}
+:root{--board-motion:0s;--board-dialog-motion:0s;--spring-pane-ms:0;--spring-press-ms:0;--motion-swap:0s;--motion-content:0s;--motion-count:0s;--motion-reveal:0s;--motion-stagger:0ms;--motion-pop:0s}
 /* Stat Cards 的内层读数与底栏；统计卡仍是可键盘切换的视图入口。 */
 .board-library-chevron{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:2}
 .board-library-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:265px;max-width:calc(100vw - 32px);padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--ground);color:var(--ink);box-shadow:0 8px 24px light-dark(#0002,#0009);overflow-y:auto;scrollbar-width:none;transform-origin:top left}
@@ -471,17 +386,17 @@ button,input,select,textarea{font-family:inherit}
 /* 菜单面板的开合（boardui menu-styles.ts，实测登记在 docs/reference-snapshots/boardui-overlays-measured.md）：150ms ease-out，透明度、scale .95、2px 模糊一起进出。
    进场只填起点（backwards），放完就回到没有 transform／filter 的常态，不给面板留一层 blur(0) 光栅；退场填终点，等 dismissMenu 收走。
    缩放原点按开的方向：向下开从上沿长出来，向上开从下沿，侧开从左沿。减少动态效果时由 01-base 的全局规则关掉，dismissMenu 读到 none 就直接藏。 */
-@keyframes board-menu-in{from{opacity:0;transform:scale(.95);filter:blur(2px)}}
-@keyframes board-menu-out{to{opacity:0;transform:scale(.95);filter:blur(2px)}}
-:is(.popmenu,.context-card,.board-library-menu,.searchmenu):not([hidden]){animation:board-menu-in .15s ease-out backwards;transform-origin:top left}
-:is(.popmenu,.context-card,.board-library-menu,.searchmenu).leaving{animation:board-menu-out .15s ease-out forwards}
+@keyframes board-menu-in{from{opacity:1}to{opacity:1}}
+@keyframes board-menu-out{from{opacity:1}to{opacity:0}}
+:is(.popmenu,.context-card,.board-library-menu,.searchmenu):not([hidden]){animation:none}
+:is(.popmenu,.context-card,.board-library-menu,.searchmenu).leaving{animation:none}
 :is(.popmenu,.context-card,.board-library-menu)[data-placement=top]{transform-origin:bottom left}
 .board-library-menu[data-placement=right]{transform-origin:left}
 [data-notification-menu]{width:430px;max-width:calc(100vw - 32px);transform-origin:top right}
 [data-notification-dialog]{max-height:min(76dvh,640px)}
 [data-notification-menu][data-placement=top]{transform-origin:bottom right}
-[data-notification-menu][data-entering]{animation:board-menu-in .15s ease-out backwards}
-[data-notification-menu][data-exiting]{animation:board-menu-out .15s ease-out forwards}
+[data-notification-menu][data-entering]{animation:none}
+[data-notification-menu][data-exiting]{animation:none}
 .board-sidebar-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:12px}
 [data-sidebar-foot-actions]{display:flex;align-items:center;gap:6px}
 [data-sidebar-foot-actions]>#settingsBtn{width:36px;height:36px;padding:0;display:grid;place-items:center;border-radius:8px;background:transparent;flex:none}
@@ -662,7 +577,7 @@ body button.danger.danger:not(:disabled):active::before{opacity:0}
 :root{--board-card-foot:color-mix(in srgb,var(--ground) 98%,var(--ink))}
 .configfieldset>.geist-fieldset-footer,.cleanupfieldset>.geist-fieldset-footer{border-top-left-radius:0;border-top-right-radius:0;background:var(--board-card-foot)}
 
-.board-library-menu.board-library-menu,.board-glow-menu.board-glow-menu,[data-notification-menu][data-notification-menu]{background:var(--glass-drift-a),var(--glass-drift-b),linear-gradient(125deg,var(--glass-sheen),transparent 42%,var(--glass-low)),var(--glass-fill);background-size:200% 200%,200% 200%,auto;border:1px solid var(--glass-low);border-radius:22px;color:var(--glass-text);backdrop-filter:blur(22px) saturate(160%) var(--glass-lume);-webkit-backdrop-filter:blur(22px) saturate(160%) var(--glass-lume);box-shadow:inset 0 1px 0 var(--glass-rim),var(--glass-shadow)}
+.board-library-menu.board-library-menu,[data-notification-menu][data-notification-menu]{background:var(--color-background-primary-default,var(--ground));border:1px solid var(--color-border-button-default,var(--line));border-radius:12px;color:var(--color-text-primary,var(--ink));backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 4px 16px -4px rgba(0,0,0,.18)}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
   [data-notification-menu][data-notification-menu]{background:var(--ground);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
@@ -761,18 +676,13 @@ body [data-follow-status=seen],body [data-follow-status=ignored]{background:colo
 /* 玻璃面这一层料只有一份：漂移的两团、那道斜光、底色、内嵌的四条边和落影。认 `data-glass-pane`
    的元素全都拿它，各块自己只留几何、`backdrop-filter` 的饱和度和文字色——那三样本来就一块一个数。
    高对比与 `prefers-reduced-transparency` 的回退在下面同一个属性选择器上，不必各自再写一遍。 */
-[data-glass-pane]{border:0;background:var(--glass-drift-a),var(--glass-drift-b),linear-gradient(125deg,var(--glass-sheen),transparent 42%,var(--glass-low)),var(--glass-fill);background-size:200% 200%,200% 200%,auto;background-repeat:no-repeat,no-repeat,repeat;background-position:50% 20%,80% 70%,0 0;animation:glassdriftx calc(41s * var(--glow-drift-scale)) linear infinite,glassdrifty calc(67s * var(--glow-drift-scale)) linear infinite;animation-play-state:var(--glow-idle-play,var(--glow-drift-play));box-shadow:inset 0 1px 0 var(--glass-rim),inset 1px 0 0 var(--glass-low),inset -1px 0 0 var(--glass-low),inset 0 -1px 0 var(--glass-low),var(--glass-shadow)}
-/* React 产物会按构建目标把标准属性折成 `-webkit-backdrop-filter`，当前 Chromium 不认后者。
-   标准属性留在不经转换的共享样式表里，数值逐项对齐首页上下两块玻璃。 */
-body .peach-react :is([data-review-filter],[data-filter-glass]){backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume)}
-body .peach-react [data-selection-dock]{backdrop-filter:var(--glass-optic,blur(22px)) saturate(145%)}
-/* 垃圾分类条的当前视图与首屏骨架分类使用 `[data-view-glide]` 的提亮。 */
-body .peach-react :is([data-junk-view-link],[data-junk-count-skeleton] [data-junk-kind-link])[aria-current="page"]{backdrop-filter:var(--glass-pick)}
-/* 设置面板左栏（`settings-panel.css`）与它那块滑动玻璃。高对比与减弱透明照全站玻璃一起退成实底；
-   主题切换拍快照的那一帧不采样背后。 */
-body [data-settings-nav]{backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume)}
-body [data-settings-nav]>[data-settings-glide]{backdrop-filter:var(--glass-pick)}
-@media(max-width:760px){body [data-shortcuts-categories]{backdrop-filter:var(--glass-optic,blur(22px)) saturate(160%) var(--glass-lume)}}
+[data-glass-pane]{border:1px solid var(--color-border-button-default,var(--line));background:var(--color-background-primary-default,var(--ground));box-shadow:0 1px 2px 0 rgba(0,0,0,.05);animation:none}
+body .peach-react :is([data-review-filter],[data-filter-glass]){backdrop-filter:none}
+body .peach-react [data-selection-dock]{backdrop-filter:none}
+body .peach-react :is([data-junk-view-link],[data-junk-count-skeleton] [data-junk-kind-link])[aria-current="page"]{backdrop-filter:none;background:var(--color-background-tertiary-default,var(--hover))}
+body [data-settings-nav]{backdrop-filter:none}
+body [data-settings-nav]>[data-settings-glide]{backdrop-filter:none}
+@media(max-width:760px){body [data-shortcuts-categories]{backdrop-filter:none}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){body :is([data-settings-nav],[data-shortcuts-categories]){backdrop-filter:none}}
 html.board-high-contrast body :is([data-settings-nav],[data-shortcuts-categories]){backdrop-filter:none}
 html[data-theme-snapshot] body :is([data-settings-nav],[data-settings-glide],[data-shortcuts-categories]){backdrop-filter:none!important}
@@ -801,9 +711,9 @@ html.board-high-contrast :is(.card .badge,[data-glass-pane]){background:var(--gr
 /* 浮层上的滑块。深色那两条按主题给的填充和影写在上面，特指度到 0-5-0，所以这里也得
    数够——`[data-board-segments]` 那一节的几何照旧，换掉的只有材质。 */
 .board-filter-frame.board-filter-frame.board-filter-frame .iconswitch[data-board-segments]>.board-segment-thumb{
-  background:linear-gradient(180deg,var(--glass-sheen),transparent 62%),var(--glass-pick-fill);
-  backdrop-filter:var(--glass-pick);-webkit-backdrop-filter:var(--glass-pick);
-  box-shadow:inset 0 0 0 1px var(--glass-rim),var(--glass-pick-shadow)}
+  background:var(--color-background-tertiary-default,var(--hover));
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  box-shadow:none}
 .board-filter-frame #count{min-height:48px}
 /* 复核分类使用页签底色，方向键在同一条里移动焦点。 */
 /* 药丸的字要和标题同一条左边，所以整排往外挪掉一枚药丸的内边距——对齐看的是文字，
@@ -916,3 +826,8 @@ body[data-surface="/trash"] .catalog-skeleton .skeletoncard>*{background:color-m
 .peach-react [data-review-key] label{position:relative}
 .peach-react [data-review-key] label>span:has(>input){top:0;left:0}
 .peach-react [data-review-key] label>span>input{position:absolute;top:0;left:0}
+
+/* shadcn 默认无装饰动效与模糊：保留纯状态提示（加载转圈与进度条），其余过渡与装饰动画归零。 */
+*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}
+*:not(.vjs-peach-spinner):not(.vjs-peach-spinner *):not([class*="spinner"]):not([class*="ui-activity"]):not([role="progressbar"]),
+*::before,*::after{animation-duration:0s!important;animation-delay:0s!important}

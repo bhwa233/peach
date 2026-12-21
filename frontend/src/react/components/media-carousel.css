@@ -1,4 +1,4 @@
-/* 翻页键固定在媒体区两侧，圆形悬停面与关闭键共用。 */
+﻿/* 翻页键固定在媒体区两侧，圆形悬停面与关闭键共用。 */
 .peach-react [data-media-carousel] [data-follow-image-arrow] {
   box-sizing: border-box;
   position: absolute;
@@ -15,7 +15,7 @@
   cursor: pointer;
   background: rgba(0, 0, 0, .6);
   color: #fff;
-  backdrop-filter: blur(16px);
+  backdrop-filter:none;
 }
 .peach-react [data-follow-image-arrow]::after { content: ''; position: absolute; z-index: 0; inset: 4px; border-radius: 50%; background: transparent; pointer-events: none; transition: background .2s cubic-bezier(.05,0,0,1); }
 .peach-react [data-follow-image-arrow]:is(:hover, :focus-visible)::after { background: rgba(255,255,255,.2); }

@@ -56,7 +56,7 @@ function serve() {
 
 function makeHost(): StageHost {
   const settings = {
-    ambientMode: false, theaterMode: false, seekSeconds: 10, miniplayer: true, detailAutoplay: false, javImage: 'cover',
+    theaterMode: false, seekSeconds: 10, miniplayer: true, detailAutoplay: false, javImage: 'cover',
   };
   return {
     player: {

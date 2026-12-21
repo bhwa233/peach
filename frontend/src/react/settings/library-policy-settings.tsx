@@ -8,13 +8,12 @@ import { UNSAFE_PortalProvider } from 'react-aria';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
 import { Select, SelectItem } from '../components/select';
-import { ACCENTS as ACCENT_CHOICES } from '../../appearance/home-glow';
+import { ACCENTS as ACCENT_CHOICES } from '../../appearance/accent';
 import { previewLibraryColor } from '../components/library-tint';
 import { overlayHost } from '../components/overlay-host';
 import { Disclosure, Help } from './section';
 import { POLICY_COLUMNS, POLICY_COVER_NOTE, POLICY_MATRIX, POLICY_SUMMARY } from './library-policy-copy';
 import { t } from '../../i18n';
-import '../components/glow-preset-grid.css';
 import './library-policy-settings.css';
 
 export type Preset = 'auto' | 'local' | 'custom';
