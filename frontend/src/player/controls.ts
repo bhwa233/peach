@@ -683,10 +683,14 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
     expandButton.setAttribute('aria-expanded', String(open)); syncExpandTooltip(open ? t('catalog:playerControls.collapseControls') : t('catalog:playerControls.expandControls'));
   };
   expandButton.onclick = (event) => { event.stopPropagation(); setExpanded(!player.el().classList.contains('vjs-peach-right-expanded')) };
+  let lastW = -1, lastH = -1;
   const syncWidthMode = () => {
-    const box = player.el(), narrow = box.clientWidth < 528;
+    const box = player.el(), w = box.clientWidth, h = box.clientHeight;
+    if (w === lastW && h === lastH) return;
+    lastW = w; lastH = h;
+    const narrow = w < 528;
     /* 设置面板要按播放器高度收顶，而它的定位祖先只有 36px 高，百分比取不到播放器。 */
-    box.style.setProperty('--peach-player-h', `${box.clientHeight}px`);
+    box.style.setProperty('--peach-player-h', `${h}px`);
     box.classList.toggle('vjs-peach-xsmall', narrow);
     if (!narrow) setExpanded(false);
   };

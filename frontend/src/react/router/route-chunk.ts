@@ -104,11 +104,12 @@ function waitUntilResumable(resume: () => void): void {
 /** 首屏稳定后在浏览器空闲时按优先级逐个装载：先预热高优交互模块（详情舞台与播放器），再预热低频页；
  *  详情浮窗打开期间与刚关闭的短窗口内暂停低频页预热，不与播放器和视频流争抢 HTTP/1.1 连接与主线程。没有
  *  `requestIdleCallback` 的环境不预热，打开时照常装载。 */
-export function warmRouteChunks(): void {
+export function warmRouteChunks(options: { normalDelayMs?: number } = {}): void {
   const idle = globalThis.requestIdleCallback;
   if (typeof idle !== 'function') return;
   const high = [...highWarmers];
   const normal = [...normalWarmers];
+  let delayPending = options.normalDelayMs ?? 0;
   const next = () => {
     const urgent = high.shift();
     if (urgent) {
@@ -116,6 +117,10 @@ export function warmRouteChunks(): void {
       return;
     }
     if (!normal.length) return;
+    if (delayPending > 0) {
+      warmupPausedUntil = Math.max(warmupPausedUntil, Date.now() + delayPending);
+      delayPending = 0;
+    }
     if (detailOpen() || Date.now() < warmupPausedUntil) {
       waitUntilResumable(next);
       return;

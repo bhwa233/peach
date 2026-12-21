@@ -30,7 +30,7 @@ export function loadRouter(actions: ShellActions): Promise<void> {
     await prefetchManagedRoute(path, props, signal);
     if (!warmed && path.startsWith('/') && !signal.aborted) {
       warmed = true;
-      warmRouteChunks();
+      warmRouteChunks({ normalDelayMs: 3_000 });
     }
   }));
   return Promise.resolve();

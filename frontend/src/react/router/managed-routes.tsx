@@ -46,6 +46,7 @@ import { ImmerseMatch } from './pages/immerse';
 import { EntityMatch, IndexMatch } from './pages/index-entity';
 import { ManagedMatch, ResourceSyncRedirect } from './pages/managed';
 import { registerHighWarmup, routeChunk, type RouteChunk } from './route-chunk';
+import { decodeParam } from '../../player/decode-support';
 import { ensureVideojs } from '../../player/videojs';
 import type {
   BrowseOpenProps, BrowseRoutePath, CatalogOpenProps, CatalogPagePath, EntityRoutePath, IndexOpenProps,
@@ -101,6 +102,7 @@ const repairCenterPage = routeChunk(() => import('../settings/repair-center'));
 const settingsPanelChunk = routeChunk(() => import('../settings-panel/settings-panel'));
 const stageChunk = routeChunk(() => import('../stage/stage'), { priority: 'high' });
 registerHighWarmup(ensureVideojs);
+registerHighWarmup(() => decodeParam().catch(() => ''));
 const immerseChunk = routeChunk(() => import('../immerse/immerse-island'));
 const entityPageChunk = routeChunk(() => import('../entity-page/entity-page-view'));
 const followFeedPageChunk = routeChunk(() => import('../follow-feed/follow-feed-page'));

@@ -186,6 +186,41 @@ export function upgradeCover(img: HTMLImageElement): void {
     : img.src.replace(/[?&]thumb=1(?=&|$)/, '');
 }
 
+const pendingUpgrades = new Set<HTMLImageElement>();
+let upgradeFrame = 0;
+
+function flushUpgradeCovers(): void {
+  upgradeFrame = 0;
+  const imgs = [...pendingUpgrades];
+  pendingUpgrades.clear();
+  const dpr = devicePixels();
+  const writes: Array<[HTMLImageElement, string]> = [];
+  for (const img of imgs) {
+    if (!img.isConnected || !img.naturalWidth) continue;
+    const tier = /[?&]thumb=([12])(?=&|$)/.exec(img.src)?.[1];
+    if (!tier) continue;
+    const { width, height } = img.getBoundingClientRect();
+    const pick = getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max;
+    const scale = pick(width / img.naturalWidth, height / img.naturalHeight) * dpr;
+    if (!(scale > 1.01)) continue;
+    const next = tier === '2'
+      ? img.src.replace(/([?&])thumb=2(?=&|$)/, '$1thumb=1')
+      : img.src.replace(/[?&]thumb=1(?=&|$)/, '');
+    writes.push([img, next]);
+  }
+  for (const [img, next] of writes) {
+    img.dataset.thumbSrc ||= img.src;
+    img.src = next;
+  }
+}
+
+function queueUpgradeCover(img: HTMLImageElement): void {
+  if (!img.naturalWidth || !/[?&]thumb=[12](?=&|$)/.test(img.src)) return;
+  if (typeof requestAnimationFrame !== 'function') { upgradeCover(img); return; }
+  pendingUpgrades.add(img);
+  if (!upgradeFrame) upgradeFrame = requestAnimationFrame(flushUpgradeCovers);
+}
+
 /* 容器比例只有 `.pic` 的 `--card-ratio` 知道：竖屏开关、JAV 大图和普通卡片各写一个
    值，在这里按 layout 重算迟早会和它分叉。自定义属性会继承，直接从图片上读；
    `aspect-ratio` 允许 `16/9` 这种写法，所以两种形式都得认。
@@ -303,7 +338,7 @@ export function refitNativeImages(root?: ParentNode | null): void {
 /** 封面格换版式：格里的番号封面原地换取景类名，已经到手的按新卡片比例重新取景，派生档
  *  不够清楚的换回原件。 */
 export function relayoutCovers(root: ParentNode, layout: JavLayout): void {
-  for (const img of relayoutJavImages(root, layout)) { coverAnchor(img); upgradeCover(img); }
+  for (const img of relayoutJavImages(root, layout)) { coverAnchor(img); queueUpgradeCover(img); }
 }
 
 let installed = false;
@@ -320,7 +355,7 @@ export function installCardArt(): void {
     if (!(img instanceof HTMLImageElement)) return;
     settleImage(img);
     fitNativeImage(img);
-    if (img.classList.contains('cover')) { coverAnchor(img); upgradeCover(img); }
+    if (img.classList.contains('cover')) { coverAnchor(img); queueUpgradeCover(img); }
     // 头像走同一条路，理由也同一个：倍数要等图和框都落地才算得出来。
     else if (img.dataset.facebox) avatarFrame(img);
   }, true);

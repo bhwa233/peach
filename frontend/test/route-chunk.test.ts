@@ -59,3 +59,19 @@ it('空闲预热逐个装载，失败不重载，留到打开时再试', async (
   expect(reload).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('低优预热可延后启动，不抢占首屏与高优预热', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestIdleCallback', (callback: () => void) => { queueMicrotask(callback); return 0 });
+  const { registerHighWarmup, routeChunk, warmRouteChunks } = await import('../src/react/router/route-chunk');
+  const high = vi.fn(async () => {});
+  const normal = vi.fn(async () => ({ ok: 1 }));
+  registerHighWarmup(high);
+  routeChunk(normal);
+  warmRouteChunks({ normalDelayMs: 3_000 });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(high).toHaveBeenCalledTimes(1);
+  expect(normal).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(normal).toHaveBeenCalledTimes(1);
+});

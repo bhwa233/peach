@@ -228,7 +228,9 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   const fetchPriority = artPriority === 'high' ? 'high' : undefined;
   const drawn = cardArtwork(item, size, eager, layout.javImage, fetchPriority);
   /* 身份只认稳定那份小图片段：窗口改列数导致 `artPriority` 变化时，不能把已经画好的 `<img>` 拆掉重解。 */
-  const identity = cardArtwork(item, 'small', false, layout.javImage).html;
+  const identity = size === 'small' && !eager && !fetchPriority
+    ? drawn.html
+    : cardArtwork(item, 'small', false, layout.javImage).html;
   /* 取失败记在当时那段片段上：换了图（补到封面、改了「JAV 默认封面」）就不再算失败。重试给地址
      添一个序号，身份跟着变，`ArtSlot` 才会换一个新元素重新取。 */
   const [failure, setFailure] = useState<{ html: string; gap: ArtworkGap | null } | null>(null);
