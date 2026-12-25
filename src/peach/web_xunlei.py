@@ -12,6 +12,7 @@ from .downloads_xunlei import (
     XunleiClient,
     XunleiConfig,
     clean_xunlei_address,
+    format_sub_file_index,
     has_xunlei_token,
     load_xunlei_config,
     load_xunlei_token,
@@ -197,6 +198,12 @@ def save_xunlei_settings(contract, body: Mapping[str, Any]) -> dict[str, Any]:
     )
     auto_ingest = bool(body.get("auto_ingest", current.auto_ingest))
     skip_existing = bool(body.get("skip_existing", current.skip_existing))
+    filter_small_files = bool(body.get("filter_small_files", current.filter_small_files))
+    raw_min_mb = body.get("min_file_size_mb", current.min_file_size_mb)
+    try:
+        min_file_size_mb = max(0, int(raw_min_mb))
+    except (TypeError, ValueError):
+        min_file_size_mb = current.min_file_size_mb
 
     updated = XunleiConfig(
         address=address,
@@ -205,6 +212,8 @@ def save_xunlei_settings(contract, body: Mapping[str, Any]) -> dict[str, Any]:
         path_mappings=mappings,
         auto_ingest=auto_ingest,
         skip_existing=skip_existing,
+        filter_small_files=filter_small_files,
+        min_file_size_mb=min_file_size_mb,
     )
     save_xunlei_config(_state_root(contract), updated)
 
@@ -338,6 +347,26 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
     }
 
 
+def _evaluate_size_filter(resolved: Mapping[str, Any], min_bytes: int) -> dict[str, Any]:
+    sub_files = resolved.get("sub_files") if isinstance(resolved.get("sub_files"), list) else []
+    kept_files = [sf for sf in sub_files if int(sf.get("file_size") or 0) >= min_bytes] if (min_bytes > 0 and sub_files) else list(sub_files)
+    filtered_sub_count = max(0, len(sub_files) - len(kept_files))
+    kept_indices = [int(sf["file_index"]) for sf in kept_files if int(sf.get("file_index", -1)) >= 0]
+    sub_file_index = format_sub_file_index(kept_indices) if (filtered_sub_count > 0 and kept_indices) else ""
+    raw_size = int(resolved.get("file_size") or 0)
+    effective_size = sum(int(sf.get("file_size") or 0) for sf in kept_files) if (filtered_sub_count > 0 and kept_files) else raw_size
+    too_small = False
+    if resolved.get("ok") and min_bytes > 0:
+        too_small = (len(kept_files) == 0) if sub_files else (0 < raw_size < min_bytes)
+    return {
+        "too_small": too_small,
+        "kept_file_count": len(kept_files) if sub_files else int(resolved.get("file_count") or 1),
+        "filtered_file_count": filtered_sub_count,
+        "effective_size": effective_size,
+        "sub_file_index": sub_file_index,
+    }
+
+
 def w_xunlei_resolve(contract, body) -> dict[str, Any]:
     if not isinstance(body, Mapping):
         raise UserValueError("api.xunlei.invalidBody")
@@ -348,21 +377,25 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
         lines = [str(item or "").strip() for item in raw_urls if str(item or "").strip()]
     else:
         lines = []
-    # Deduplicate while preserving order
     urls = list(dict.fromkeys(lines))[:_MAX_BATCH_URLS]
     if not urls:
         raise UserValueError("api.xunlei.emptyUrls")
 
     cfg, client = _build_client(contract)
+    filter_small = bool(body.get("filter_small_files", cfg.filter_small_files))
+    try:
+        min_size_mb = max(0, int(body.get("min_file_size_mb", cfg.min_file_size_mb)))
+    except (TypeError, ValueError):
+        min_size_mb = cfg.min_file_size_mb
+    min_bytes = min_size_mb * 1024 * 1024 if filter_small else 0
+
     by_code, _ = _load_library_index(contract)
     existing_tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
     existing_hashes = {t["info_hash"] for t in existing_tasks if t.get("info_hash")}
     existing_urls = {t["url"] for t in existing_tasks if t.get("url")}
 
     items: list[dict[str, Any]] = []
-    ready_count = 0
-    dup_count = 0
-    failed_count = 0
+    counts = {"ready": 0, "filtered": 0, "duplicate": 0, "failed": 0}
 
     for url in urls:
         resolved = client.resolve_url(url)
@@ -371,23 +404,23 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
         ident = release_identity(code) if code else ""
         matched_asset = by_code.get(ident) if ident else None
         in_xunlei = (resolved.get("info_hash") and resolved["info_hash"] in existing_hashes) or (url in existing_urls)
+        sf_eval = _evaluate_size_filter(resolved, min_bytes)
 
         if not resolved.get("ok"):
-            dedup_status = "error"
-            selected = False
-            failed_count += 1
+            dedup_status, selected = "error", False
+            counts["failed"] += 1
+        elif sf_eval["too_small"]:
+            dedup_status, selected = "too_small", False
+            counts["filtered"] += 1
         elif matched_asset is not None:
-            dedup_status = "in_peach"
-            selected = False
-            dup_count += 1
+            dedup_status, selected = "in_peach", False
+            counts["duplicate"] += 1
         elif in_xunlei:
-            dedup_status = "in_xunlei"
-            selected = False
-            dup_count += 1
+            dedup_status, selected = "in_xunlei", False
+            counts["duplicate"] += 1
         else:
-            dedup_status = "ready"
-            selected = True
-            ready_count += 1
+            dedup_status, selected = "ready", True
+            counts["ready"] += 1
 
         items.append({
             **resolved,
@@ -395,18 +428,13 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
             "dedup_status": dedup_status,
             "selected": selected,
             "peach_asset": matched_asset,
+            "kept_file_count": sf_eval["kept_file_count"],
+            "filtered_file_count": sf_eval["filtered_file_count"],
+            "effective_size": sf_eval["effective_size"],
+            "sub_file_index": sf_eval["sub_file_index"],
         })
 
-    return {
-        "ok": True,
-        "items": items,
-        "summary": {
-            "total": len(items),
-            "ready": ready_count,
-            "duplicate": dup_count,
-            "failed": failed_count,
-        },
-    }
+    return {"ok": True, "items": items, "summary": {"total": len(items), **counts}}
 
 
 def w_xunlei_create(contract, body) -> dict[str, Any]:
@@ -431,6 +459,7 @@ def w_xunlei_create(contract, body) -> dict[str, Any]:
             file_name = str(item.get("file_name") or name).strip()
             file_size = int(item.get("file_size") or 0)
             file_count = int(item.get("file_count") or 1)
+            sub_file_index = str(item.get("sub_file_index") or "").strip()
             if not name:
                 resolved = client.resolve_url(url)
                 if not resolved.get("ok"):
@@ -447,6 +476,7 @@ def w_xunlei_create(contract, body) -> dict[str, Any]:
                 file_size=file_size,
                 total_file_count=file_count,
                 target_dir=target_dir,
+                sub_file_index=sub_file_index,
             )
             submitted.append(created)
         except (DownloadError, UserFacingError, ValueError) as exc:

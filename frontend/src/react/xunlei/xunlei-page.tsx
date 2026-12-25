@@ -43,6 +43,8 @@ const EMPTY_CONFIG: XunleiConfig = {
   path_mappings: [],
   auto_ingest: true,
   skip_existing: true,
+  filter_small_files: true,
+  min_file_size_mb: 500,
   token_set: false,
   configured: false,
 };
@@ -577,6 +579,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
 
       <XunleiBatchModal
         open={batchModalOpen}
+        connected={Boolean(data?.connected)}
         config={config}
         summary={summary}
         onClose={() => setBatchModalOpen(false)}

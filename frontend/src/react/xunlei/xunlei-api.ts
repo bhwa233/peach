@@ -13,6 +13,8 @@ export interface XunleiConfig {
   path_mappings: XunleiPathMapping[];
   auto_ingest: boolean;
   skip_existing: boolean;
+  filter_small_files: boolean;
+  min_file_size_mb: number;
   token_set: boolean;
   configured: boolean;
 }
@@ -80,6 +82,12 @@ export interface XunleiTasksResponse {
   tasks: XunleiTask[];
 }
 
+export interface XunleiSubFile {
+  name: string;
+  file_size: number;
+  file_index: number;
+}
+
 export interface XunleiResolveItem {
   url: string;
   ok: boolean;
@@ -90,9 +98,14 @@ export interface XunleiResolveItem {
   info_hash: string;
   code: string;
   error: string;
-  dedup_status: 'ready' | 'in_peach' | 'in_xunlei' | 'error';
+  dedup_status: 'ready' | 'too_small' | 'in_peach' | 'in_xunlei' | 'error';
   selected: boolean;
   peach_asset: XunleiPeachAsset | null;
+  sub_files: XunleiSubFile[];
+  kept_file_count: number;
+  filtered_file_count: number;
+  effective_size: number;
+  sub_file_index: string;
 }
 
 export interface XunleiResolveResponse {
@@ -101,6 +114,7 @@ export interface XunleiResolveResponse {
   summary: {
     total: number;
     ready: number;
+    filtered: number;
     duplicate: number;
     failed: number;
   };
@@ -165,14 +179,48 @@ export const checkXunleiConnection = (payload: {
   device_space?: string;
 }) => apiSend<XunleiCheckResponse>('/api/configuration/xunlei/check', payload);
 
-export const resolveXunleiUrls = (urls: string[]) =>
-  apiSend<XunleiResolveResponse>('/api/xunlei/resolve', { urls });
+export const resolveXunleiUrls = (
+  urls: string[],
+  options?: { filter_small_files?: boolean; min_file_size_mb?: number },
+) =>
+  apiSend<XunleiResolveResponse>('/api/xunlei/resolve', {
+    urls,
+    ...(options ?? {}),
+  });
 
 export const createXunleiTasks = (payload: {
-  items: { url: string; name: string; file_name: string; file_size: number; file_count: number }[];
+  items: {
+    url: string;
+    name: string;
+    file_name: string;
+    file_size: number;
+    file_count: number;
+    sub_file_index?: string;
+  }[];
   target_dir?: string;
   auto_ingest?: boolean;
 }) => apiSend<XunleiCreateResponse>('/api/xunlei/tasks', payload);
+
+export function formatSubFileIndex(indices: number[]): string {
+  const ordered = Array.from(new Set(indices.filter((i) => Number.isInteger(i) && i >= 0))).sort(
+    (a, b) => a - b,
+  );
+  if (!ordered.length) return '';
+  const ranges: string[] = [];
+  let start = ordered[0];
+  let end = ordered[0];
+  for (let k = 1; k < ordered.length; k += 1) {
+    const idx = ordered[k];
+    if (idx === end + 1) {
+      end = idx;
+    } else {
+      ranges.push(end > start ? `${start}-${end}` : String(start));
+      start = end = idx;
+    }
+  }
+  ranges.push(end > start ? `${start}-${end}` : String(start));
+  return ranges.join(',');
+}
 
 export const batchXunleiTasks = (payload: {
   action: 'pause' | 'resume' | 'delete' | 'ingest';

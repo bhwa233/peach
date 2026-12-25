@@ -18,6 +18,8 @@ from peach.downloads_xunlei import (
     clean_xunlei_address,
     compute_pan_auth,
     extract_pan_auth_salt,
+    extract_sub_files,
+    format_sub_file_index,
     has_xunlei_token,
     load_xunlei_config,
     load_xunlei_token,
@@ -96,6 +98,35 @@ def _mock_transport(tasks_state: list[dict], *, expected_token: str = "secret-to
             url = body.get("urls", "")
             if "dead" in url:
                 return httpx.Response(200, json={"list": {"resources": []}})
+            if "PROMO" in url:
+                return httpx.Response(200, json={
+                    "list": {
+                        "resources": [{
+                            "name": "Promo_Trailer_HD.mp4",
+                            "file_size": 128 * 1024 * 1024,
+                            "file_count": 1,
+                            "meta": {"hash": hashlib.sha1(url.encode()).hexdigest()},
+                        }]
+                    }
+                })
+            if "BUNDLE" in url:
+                return httpx.Response(200, json={
+                    "list": {
+                        "resources": [{
+                            "name": "MIDV-842-Bundle",
+                            "file_size": 6_450_000_000,
+                            "file_count": 3,
+                            "meta": {"hash": hashlib.sha1(url.encode()).hexdigest()},
+                            "dir": {
+                                "resources": [
+                                    {"name": "MIDV-842.4K.HEVC.mkv", "file_size": 6_400_000_000, "file_index": "0", "is_dir": False},
+                                    {"name": "promo.mp4", "file_size": 45_000_000, "file_index": "1", "is_dir": False},
+                                    {"name": "readme.txt", "file_size": 2048, "file_index": "2", "is_dir": False},
+                                ]
+                            },
+                        }]
+                    }
+                })
             name = "SSIS-904.4K.mp4" if "SSIS-904" in url else "MIDV-842.4K.HEVC.mkv"
             return httpx.Response(200, json={
                 "list": {
@@ -152,6 +183,23 @@ class XunleiCoreTests(unittest.TestCase):
     def test_extract_salt_fails_on_unknown_bundle(self) -> None:
         with self.assertRaises(DownloadError):
             extract_pan_auth_salt("console.log('nope')")
+
+    def test_format_sub_file_index_and_extract_sub_files(self) -> None:
+        self.assertEqual(format_sub_file_index([0, 1, 3, 4, 7]), "0-1,3-4,7")
+        self.assertEqual(format_sub_file_index([2]), "2")
+        self.assertEqual(format_sub_file_index([]), "")
+        extracted = extract_sub_files({
+            "dir": {
+                "resources": [
+                    {"name": "main.mkv", "file_size": 6_000_000_000, "file_index": "0", "is_dir": False},
+                    {"name": "extras", "is_dir": True, "dir": {"resources": [
+                        {"name": "ad.mp4", "file_size": 10_000_000, "file_index": "1", "is_dir": False},
+                    ]}},
+                ]
+            }
+        })
+        self.assertEqual(len(extracted), 2)
+        self.assertEqual(extracted[1]["file_index"], 1)
 
     def test_map_nas_path_to_local_longest_prefix(self) -> None:
         mappings = (
@@ -326,18 +374,24 @@ class XunleiWebEndpointsTests(unittest.TestCase):
                 self.contract,
                 {
                     "urls": [
-                        "magnet:?xt=urn:btih:3333333333333333333333333333333333333333&dn=MIDV-842",
+                        "magnet:?xt=urn:btih:3333333333333333333333333333333333333333&dn=BUNDLE",
+                        "magnet:?xt=urn:btih:5555555555555555555555555555555555555555&dn=PROMO",
                         "magnet:?xt=urn:btih:4444444444444444444444444444444444444444&dn=SSIS-904",
                         "magnet:?xt=urn:btih:deadbeef",
                     ]
                 },
             )
-            self.assertEqual(resolved["summary"], {"total": 3, "ready": 1, "duplicate": 1, "failed": 1})
+            self.assertEqual(resolved["summary"], {"total": 4, "ready": 1, "filtered": 1, "duplicate": 1, "failed": 1})
             self.assertEqual(resolved["items"][0]["dedup_status"], "ready")
             self.assertTrue(resolved["items"][0]["selected"])
-            self.assertEqual(resolved["items"][1]["dedup_status"], "in_peach")
+            self.assertEqual(resolved["items"][0]["kept_file_count"], 1)
+            self.assertEqual(resolved["items"][0]["filtered_file_count"], 2)
+            self.assertEqual(resolved["items"][0]["sub_file_index"], "0")
+            self.assertEqual(resolved["items"][1]["dedup_status"], "too_small")
             self.assertFalse(resolved["items"][1]["selected"])
-            self.assertEqual(resolved["items"][2]["dedup_status"], "error")
+            self.assertEqual(resolved["items"][2]["dedup_status"], "in_peach")
+            self.assertFalse(resolved["items"][2]["selected"])
+            self.assertEqual(resolved["items"][3]["dedup_status"], "error")
 
             created = w_xunlei_create(self.contract, {"items": [resolved["items"][0]]})
             self.assertEqual(created["submitted"], 1)

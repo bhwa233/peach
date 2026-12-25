@@ -77,6 +77,8 @@ class XunleiConfig:
     path_mappings: tuple[PathMapping, ...] = ()
     auto_ingest: bool = True
     skip_existing: bool = True
+    filter_small_files: bool = True
+    min_file_size_mb: int = 500
 
     def payload(self, *, token_set: bool = False) -> dict[str, Any]:
         return {
@@ -86,6 +88,8 @@ class XunleiConfig:
             "path_mappings": [item.payload() for item in self.path_mappings],
             "auto_ingest": self.auto_ingest,
             "skip_existing": self.skip_existing,
+            "filter_small_files": self.filter_small_files,
+            "min_file_size_mb": self.min_file_size_mb,
             "token_set": token_set,
             "configured": bool(self.address),
         }
@@ -144,6 +148,8 @@ def load_xunlei_config(state_root: Path) -> XunleiConfig:
         path_mappings=normalise_mappings(data.get("path_mappings")),
         auto_ingest=bool(data.get("auto_ingest", True)),
         skip_existing=bool(data.get("skip_existing", True)),
+        filter_small_files=bool(data.get("filter_small_files", True)),
+        min_file_size_mb=max(0, _int_value(data.get("min_file_size_mb"), 500)),
     )
 
 
@@ -157,6 +163,8 @@ def save_xunlei_config(state_root: Path, config: XunleiConfig) -> XunleiConfig:
         "path_mappings": [item.payload() for item in config.path_mappings],
         "auto_ingest": config.auto_ingest,
         "skip_existing": config.skip_existing,
+        "filter_small_files": config.filter_small_files,
+        "min_file_size_mb": config.min_file_size_mb,
     }
     atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     return config
@@ -242,6 +250,51 @@ def extract_pan_auth_salt(js_text: str) -> str:
 def compute_pan_auth(now_ts: int, salt: str) -> str:
     digest = hashlib.md5(f"{now_ts}{salt}".encode("utf-8")).hexdigest()
     return f"{now_ts}.{digest}"
+
+
+def format_sub_file_index(indices: Sequence[int]) -> str:
+    """将选中的子文件序号列表压缩为迅雷原生范围写法，如 [0,1,3,4] -> '0-1,3-4'。"""
+    ordered = sorted({int(i) for i in indices if int(i) >= 0})
+    if not ordered:
+        return ""
+    ranges: list[str] = []
+    start = end = ordered[0]
+    for idx in ordered[1:]:
+        if idx == end + 1:
+            end = idx
+        else:
+            ranges.append(f"{start}-{end}" if end > start else str(start))
+            start = end = idx
+    ranges.append(f"{start}-{end}" if end > start else str(start))
+    return ",".join(ranges)
+
+
+def extract_sub_files(resource: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """递归展开迅雷 resource/list 返回的种子内子文件列表。"""
+    out: list[dict[str, Any]] = []
+
+    def _walk(node: Mapping[str, Any]) -> None:
+        directory = node.get("dir")
+        children = directory.get("resources") if isinstance(directory, Mapping) else None
+        if isinstance(children, list) and children:
+            for child in children:
+                if isinstance(child, Mapping):
+                    _walk(child)
+            return
+        if node.get("is_dir"):
+            return
+        idx_raw = str(node.get("file_index") or "").strip()
+        idx = _int_value(idx_raw, -1) if idx_raw != "" else -1
+        out.append({
+            "name": str(node.get("name") or "").strip(),
+            "file_size": _int_value(node.get("file_size"), 0),
+            "file_index": idx,
+        })
+
+    top_dir = resource.get("dir")
+    if isinstance(top_dir, Mapping) and isinstance(top_dir.get("resources"), list) and top_dir["resources"]:
+        _walk(resource)
+    return out
 
 
 def _int_value(raw: Any, default: int = 0) -> int:
@@ -587,6 +640,7 @@ class XunleiClient:
         file_size = _int_value(res.get("file_size"), 0)
         file_count = max(1, _int_value(res.get("file_count"), 1))
         info_hash = str(meta.get("hash") or "").strip().lower()
+        sub_files = extract_sub_files(res)
         return {
             "url": cleaned,
             "ok": bool(name),
@@ -595,6 +649,7 @@ class XunleiClient:
             "file_size": file_size,
             "file_count": file_count,
             "info_hash": info_hash,
+            "sub_files": sub_files,
             "error": "" if name else "未获取到资源文件名",
         }
 
@@ -607,6 +662,7 @@ class XunleiClient:
         file_size: int = 0,
         total_file_count: int = 1,
         target_dir: str = "",
+        sub_file_index: str = "",
     ) -> dict[str, Any]:
         space = self.ensure_space()
         final_name = str(name or file_name or url).strip()
@@ -617,8 +673,9 @@ class XunleiClient:
             "total_file_count": str(max(1, int(total_file_count or 1))),
             "parent_folder_id": "",
         }
+        if sub_file_index:
+            params["sub_file_index"] = str(sub_file_index).strip()
         if target_dir:
-            params["sub_file_index"] = ""
             params["parent_folder_id"] = ""
         payload = {
             "type": "user#download-url",
