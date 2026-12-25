@@ -316,7 +316,12 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
                       src={item.cover_url}
                       alt={item.title || item.code}
                       loading="lazy"
-                      className={`h-full w-full object-cover object-top transition-opacity duration-150 ${
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        const natRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+                        img.style.objectPosition = natRatio > 1.2 && natRatio < 1.65 ? '100% 22%' : '50% 20%';
+                      }}
+                      className={`h-full w-full object-cover object-right-top transition-opacity duration-150 ${
                         item.status === 'unowned' ? 'opacity-75 group-hover:opacity-95' : ''
                       }`}
                     />

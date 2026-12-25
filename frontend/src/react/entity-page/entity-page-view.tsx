@@ -486,38 +486,42 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
               }}
               receipt={helpers.receipt}
             />
-          ) : view === 'photos' && shuffleFailure?.set === wallSet
-            ? <Note tone="error" title={<span data-copy-key="catalog.entityPage.shufflePhotosFailure">{t('catalog:entityPage.shufflePhotosFailure')}</span>}
-              action={<Button size="small" variant="secondary" onClick={() => { void filterActions.reshuffle() }}>{t('catalog:shared.retryNow')}</Button>}>
-              {shuffleFailure.message}
-            </Note> : null}
-          {view === 'online'
-          ? <EntityOnline view={online.view} media={online.media} result={online.result}
-            data={online.data} visible={online.visible} context={online.context} photoSize={props.photoSize}
-            photoLayout={props.photoLayout} imagesOnly={props.followImagesOnly} helpers={props.follow.helpers}
-            actions={props.follow.actions} canLoadMore={props.canLoadMore} clearFilters={online.clearFilters}
-            selectMode={props.selectMode} selected={props.followSelected} />
-          : view === 'videos' && items.isError
-          ? <RetryNote message={errorMessage(items.error)} onRetry={() => { void items.refetch() }} />
-          : view === 'photos' && (wall.isError || wallPage?.error)
-          ? <RetryNote message={wallPage?.error || errorMessage(wall.error)} onRetry={() => { void wall.refetch() }} />
-          : view === 'photos' && !photos
-          ? <div data-photo-wall="" data-size={props.photoSize} data-layout={props.photoLayout} role="status" aria-busy="true" aria-label={t('catalog:entityPage.loadingPhotos')}>
-              {Array.from({ length: 8 }, (_, index) => <button key={index} data-photo-cell="" disabled aria-hidden className="skeleton-sheen" />)}
-            </div>
-          : worksEmpty ? <WorksEmpty filtered={filtered} onShowAll={showAll}
-            onOnline={followKey ? () => filterActions.setView('online') : undefined} />
-          : (
-            <EntityBodyPage kind={kind} name={name} view={view} roster={rosterProps} items={items.data ?? null}
-              revision={itemsRevision} fetchPage={fetchPage}
-              listScope={entityWorksListKey(kind, name, filters, props.jav, props.seed)}
-              filters={filters} facetScope={{ scope_kind: kind, scope_name: name, jav: props.jav ? '1' : '' }}
-              restoreNavigation={props.restoreNavigation}
-              photos={photos} photoSize={props.photoSize}
-              photoLayout={props.photoLayout} helpers={props.card.helpers} actions={bodyActions} layout={layout}
-              selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
-              wireDrag={props.wireDrag} skeletonHtml={props.skeletonHtml} groupCollapse={props.groupCollapse}
-              canLoadMore={props.canLoadMore} />
+          ) : (
+            <>
+              {view === 'photos' && shuffleFailure?.set === wallSet
+                ? <Note tone="error" title={<span data-copy-key="catalog.entityPage.shufflePhotosFailure">{t('catalog:entityPage.shufflePhotosFailure')}</span>}
+                  action={<Button size="small" variant="secondary" onClick={() => { void filterActions.reshuffle() }}>{t('catalog:shared.retryNow')}</Button>}>
+                  {shuffleFailure.message}
+                </Note> : null}
+              {view === 'online'
+              ? <EntityOnline view={online.view} media={online.media} result={online.result}
+                data={online.data} visible={online.visible} context={online.context} photoSize={props.photoSize}
+                photoLayout={props.photoLayout} imagesOnly={props.followImagesOnly} helpers={props.follow.helpers}
+                actions={props.follow.actions} canLoadMore={props.canLoadMore} clearFilters={online.clearFilters}
+                selectMode={props.selectMode} selected={props.followSelected} />
+              : view === 'videos' && items.isError
+              ? <RetryNote message={errorMessage(items.error)} onRetry={() => { void items.refetch() }} />
+              : view === 'photos' && (wall.isError || wallPage?.error)
+              ? <RetryNote message={wallPage?.error || errorMessage(wall.error)} onRetry={() => { void wall.refetch() }} />
+              : view === 'photos' && !photos
+              ? <div data-photo-wall="" data-size={props.photoSize} data-layout={props.photoLayout} role="status" aria-busy="true" aria-label={t('catalog:entityPage.loadingPhotos')}>
+                  {Array.from({ length: 8 }, (_, index) => <button key={index} data-photo-cell="" disabled aria-hidden className="skeleton-sheen" />)}
+                </div>
+              : worksEmpty ? <WorksEmpty filtered={filtered} onShowAll={showAll}
+                onOnline={followKey ? () => filterActions.setView('online') : undefined} />
+              : (
+                <EntityBodyPage kind={kind} name={name} view={view} roster={rosterProps} items={items.data ?? null}
+                  revision={itemsRevision} fetchPage={fetchPage}
+                  listScope={entityWorksListKey(kind, name, filters, props.jav, props.seed)}
+                  filters={filters} facetScope={{ scope_kind: kind, scope_name: name, jav: props.jav ? '1' : '' }}
+                  restoreNavigation={props.restoreNavigation}
+                  photos={photos} photoSize={props.photoSize}
+                  photoLayout={props.photoLayout} helpers={props.card.helpers} actions={bodyActions} layout={layout}
+                  selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
+                  wireDrag={props.wireDrag} skeletonHtml={props.skeletonHtml} groupCollapse={props.groupCollapse}
+                  canLoadMore={props.canLoadMore} />
+              )}
+            </>
           )}</EntityFolderWorkspace>,
         hosts.body)}
     </>
