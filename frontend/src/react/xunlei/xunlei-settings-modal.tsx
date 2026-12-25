@@ -123,8 +123,8 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
       }}
     >
       <div className="w-full max-w-[680px] rounded-lg border border-neutral-800 bg-neutral-950 text-text-primary animate-[shadcn-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]">
-        <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-4">
-          <div className="space-y-1">
+        <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-5">
+          <div className="flex flex-col gap-1">
             <h2 id="xunlei-settings-title" className="text-base font-semibold tracking-tight text-text-primary">
               {t('manage:xunlei.settings.title')}
             </h2>
@@ -140,9 +140,9 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
           </button>
         </div>
 
-        <div className="max-h-[72vh] space-y-4 overflow-y-auto px-6 py-5">
+        <div className="flex max-h-[72vh] flex-col gap-5 overflow-y-auto px-6 py-5">
           <div className="inline-grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5">
+            <label className="flex flex-col gap-1.5">
               <span className="block text-xs font-medium text-text-primary">
                 {t('manage:xunlei.settings.address')}
               </span>
@@ -155,7 +155,7 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
               />
             </label>
 
-            <label className="space-y-1.5">
+            <label className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-text-primary">
                   {t('manage:xunlei.settings.token')}
@@ -182,7 +182,7 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
           </div>
 
           <div className="inline-grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5">
+            <label className="flex flex-col gap-1.5">
               <span className="block text-xs font-medium text-text-primary">
                 {t('manage:xunlei.settings.downloadDir')}
               </span>
@@ -195,7 +195,7 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
               />
             </label>
 
-            <label className="space-y-1.5">
+            <label className="flex flex-col gap-1.5">
               <span className="block text-xs font-medium text-text-primary">
                 {t('manage:xunlei.settings.deviceSpace')}
               </span>
@@ -209,7 +209,7 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
             </label>
           </div>
 
-          <div className="space-y-2 border-t border-neutral-800 pt-4">
+          <div className="flex flex-col gap-2.5 border-t border-neutral-800 pt-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs font-medium text-text-primary">
@@ -230,7 +230,7 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
               </Button>
             </div>
 
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               {mappings.map((row, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <input

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, Sequence
 
@@ -28,6 +29,24 @@ from .user_messages import UserFacingError, UserValueError
 LOGGER = logging.getLogger(__name__)
 
 _MAX_BATCH_URLS = 50
+_LINK_SPLIT_RE = re.compile(
+    r"(?:\r?\n)+|\s+(?=(?:magnet:\?|ed2k://|https?://|thunder://|ftp://))",
+    re.IGNORECASE,
+)
+
+
+def extract_download_links(raw: Any) -> list[str]:
+    """按换行或协议前空格拆分多条下载链接，保留 ed2k/magnet 文件名内部空格。"""
+    chunks: list[str] = []
+    if isinstance(raw, str):
+        chunks = _LINK_SPLIT_RE.split(raw.strip()) if raw.strip() else []
+    elif isinstance(raw, Sequence) and not isinstance(raw, (bytes, bytearray)):
+        for item in raw:
+            text = str(item or "").strip()
+            if text:
+                chunks.extend(_LINK_SPLIT_RE.split(text))
+    cleaned = [part.strip() for part in chunks if part and part.strip()]
+    return list(dict.fromkeys(cleaned))[:_MAX_BATCH_URLS]
 
 
 def _state_root(contract) -> Path:
@@ -370,14 +389,7 @@ def _evaluate_size_filter(resolved: Mapping[str, Any], min_bytes: int) -> dict[s
 def w_xunlei_resolve(contract, body) -> dict[str, Any]:
     if not isinstance(body, Mapping):
         raise UserValueError("api.xunlei.invalidBody")
-    raw_urls = body.get("urls")
-    if isinstance(raw_urls, str):
-        lines = [line.strip() for line in raw_urls.splitlines() if line.strip()]
-    elif isinstance(raw_urls, Sequence):
-        lines = [str(item or "").strip() for item in raw_urls if str(item or "").strip()]
-    else:
-        lines = []
-    urls = list(dict.fromkeys(lines))[:_MAX_BATCH_URLS]
+    urls = extract_download_links(body.get("urls"))
     if not urls:
         raise UserValueError("api.xunlei.emptyUrls")
 

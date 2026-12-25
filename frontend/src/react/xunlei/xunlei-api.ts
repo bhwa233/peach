@@ -201,6 +201,21 @@ export const createXunleiTasks = (payload: {
   auto_ingest?: boolean;
 }) => apiSend<XunleiCreateResponse>('/api/xunlei/tasks', payload);
 
+const LINK_SPLIT_RE = /(?:\r?\n)+|\s+(?=(?:magnet:\?|ed2k:\/\/|https?:\/\/|thunder:\/\/|ftp:\/\/))/i;
+
+export function extractDownloadLinks(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  return Array.from(
+    new Set(
+      trimmed
+        .split(LINK_SPLIT_RE)
+        .map((part) => part.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
 export function formatSubFileIndex(indices: number[]): string {
   const ordered = Array.from(new Set(indices.filter((i) => Number.isInteger(i) && i >= 0))).sort(
     (a, b) => a - b,

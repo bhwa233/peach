@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatEta, formatSpeed, formatSubFileIndex } from '../../src/react/xunlei/xunlei-api';
+import {
+  extractDownloadLinks,
+  formatBytes,
+  formatEta,
+  formatSpeed,
+  formatSubFileIndex,
+} from '../../src/react/xunlei/xunlei-api';
 import { DEFAULT_SIDEBAR_ORDER, normalizeSidebarOrder } from '../../src/sidebar';
 import { ROUTE_META } from '../../src/history/route-meta';
 
@@ -17,6 +23,18 @@ describe('xunlei helpers & route registration', () => {
     expect(formatSubFileIndex([0, 1, 3, 4, 7])).toBe('0-1,3-4,7');
     expect(formatSubFileIndex([0])).toBe('0');
     expect(formatSubFileIndex([])).toBe('');
+  });
+
+  it('splits space- and newline-separated links while preserving internal filename spaces', () => {
+    const sample =
+      'magnet:?xt=urn:btih:ae8209211232a187792755a8612fa2bf6964cbcb&dn=SSIS-743-UC.torrent ' +
+      'ed2k://|file|SSIS-743_restored_wm.mp4 LTX|8942825369|D764AEB04D043F3E0E54387C27802C35|/ ' +
+      'https://example.com/a.mp4';
+    expect(extractDownloadLinks(sample)).toEqual([
+      'magnet:?xt=urn:btih:ae8209211232a187792755a8612fa2bf6964cbcb&dn=SSIS-743-UC.torrent',
+      'ed2k://|file|SSIS-743_restored_wm.mp4 LTX|8942825369|D764AEB04D043F3E0E54387C27802C35|/',
+      'https://example.com/a.mp4',
+    ]);
   });
 
   it('registers /xunlei in ROUTE_META and DEFAULT_SIDEBAR_ORDER', () => {

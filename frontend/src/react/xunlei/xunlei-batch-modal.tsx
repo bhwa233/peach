@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import {
   RiArrowRightUpLine,
   RiClipboardLine,
@@ -11,6 +11,7 @@ import { errorMessage } from '../../api';
 import { t } from '../../i18n';
 import {
   createXunleiTasks,
+  extractDownloadLinks,
   formatBytes,
   formatSubFileIndex,
   resolveXunleiUrls,
@@ -112,19 +113,9 @@ export function XunleiBatchModal({
   const [resolving, setResolving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const resolveSeqRef = useRef(0);
 
-  const parsedLines = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          rawText
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean),
-        ),
-      ),
-    [rawText],
-  );
+  const parsedLines = useMemo(() => extractDownloadLinks(rawText), [rawText]);
 
   const dirOptions = useMemo(() => {
     const set = new Set<string>();
@@ -140,25 +131,54 @@ export function XunleiBatchModal({
     [items, filterSmall, minSizeMb],
   );
 
-  const recomputeSelection = (
-    list: XunleiResolveItem[],
-    nextFilterSmall: boolean,
-    nextMinSizeMb: number,
-    nextSkipExisting: boolean,
-  ) => {
-    const next: Record<string, boolean> = {};
-    for (const item of list) {
-      const ev = evaluateItem(item, nextFilterSmall, nextMinSizeMb);
-      if (ev.status === 'error' || ev.status === 'too_small') {
-        next[item.url] = false;
-      } else if (nextSkipExisting && (ev.status === 'in_peach' || ev.status === 'in_xunlei')) {
-        next[item.url] = false;
-      } else {
-        next[item.url] = true;
+  const recomputeSelection = useCallback(
+    (
+      list: XunleiResolveItem[],
+      nextFilterSmall: boolean,
+      nextMinSizeMb: number,
+      nextSkipExisting: boolean,
+    ) => {
+      const next: Record<string, boolean> = {};
+      for (const item of list) {
+        const ev = evaluateItem(item, nextFilterSmall, nextMinSizeMb);
+        if (ev.status === 'error' || ev.status === 'too_small') {
+          next[item.url] = false;
+        } else if (nextSkipExisting && (ev.status === 'in_peach' || ev.status === 'in_xunlei')) {
+          next[item.url] = false;
+        } else {
+          next[item.url] = true;
+        }
       }
-    }
-    setSelectedMap(next);
-  };
+      setSelectedMap(next);
+    },
+    [],
+  );
+
+  const runResolve = useCallback(
+    async (urls: string[]) => {
+      if (!urls.length) return;
+      const seq = ++resolveSeqRef.current;
+      setError('');
+      setResolving(true);
+      try {
+        const res = await resolveXunleiUrls(urls, {
+          filter_small_files: filterSmall,
+          min_file_size_mb: minSizeMb,
+        });
+        if (resolveSeqRef.current !== seq) return;
+        setItems(res.items);
+        recomputeSelection(res.items, filterSmall, minSizeMb, skipExisting);
+      } catch (err) {
+        if (resolveSeqRef.current !== seq) return;
+        setError(errorMessage(err));
+      } finally {
+        if (resolveSeqRef.current === seq) {
+          setResolving(false);
+        }
+      }
+    },
+    [filterSmall, minSizeMb, skipExisting, recomputeSelection],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -181,33 +201,30 @@ export function XunleiBatchModal({
 
   if (!open) return null;
 
-  const handlePaste = async () => {
+  const handlePasteButton = async () => {
     try {
       const clip = await navigator.clipboard.readText();
-      if (clip) {
-        setRawText((prev) => (prev.trim() ? `${prev.trim()}\n${clip.trim()}` : clip.trim()));
-      }
+      if (!clip.trim()) return;
+      const nextText = rawText.trim() ? `${rawText.trim()}\n${clip.trim()}` : clip.trim();
+      setRawText(nextText);
+      const links = extractDownloadLinks(nextText);
+      if (links.length) void runResolve(links);
     } catch {
       setError(t('manage:xunlei.modal.clipboardDenied'));
     }
   };
 
-  const handleResolve = async () => {
-    if (!parsedLines.length) return;
-    setError('');
-    setResolving(true);
-    try {
-      const res = await resolveXunleiUrls(parsedLines, {
-        filter_small_files: filterSmall,
-        min_file_size_mb: minSizeMb,
-      });
-      setItems(res.items);
-      recomputeSelection(res.items, filterSmall, minSizeMb, skipExisting);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setResolving(false);
-    }
+  const handleTextareaPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = event.clipboardData.getData('text');
+    if (!pasted.trim()) return;
+    event.preventDefault();
+    const el = event.currentTarget;
+    const start = el.selectionStart ?? rawText.length;
+    const end = el.selectionEnd ?? rawText.length;
+    const nextText = `${rawText.slice(0, start)}${pasted}${rawText.slice(end)}`;
+    setRawText(nextText);
+    const links = extractDownloadLinks(nextText);
+    if (links.length) void runResolve(links);
   };
 
   const selectedEvaluated = evaluated.filter((ev) => ev.raw.ok && selectedMap[ev.raw.url]);
@@ -270,17 +287,17 @@ export function XunleiBatchModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[860px] rounded-xl border border-neutral-800 bg-neutral-950 text-text-primary animate-[shadcn-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]">
+      <div className="flex w-full max-w-[860px] flex-col rounded-xl border border-neutral-800 bg-neutral-950 text-text-primary animate-[shadcn-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-4">
-          <div className="space-y-1">
+        <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-5">
+          <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 id="xunlei-batch-title" className="text-base font-semibold tracking-tight text-text-primary">
+              <h2 id="xunlei-batch-title" className="text-lg font-semibold tracking-tight text-text-primary">
                 {t('manage:xunlei.modal.title')}
               </h2>
               {summary.device_name ? (
                 <span
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                     connected
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                       : 'border-red-500/30 bg-red-500/10 text-red-400'
@@ -291,22 +308,22 @@ export function XunleiBatchModal({
                 </span>
               ) : null}
             </div>
-            <p className="text-xs text-text-secondary">{t('manage:xunlei.modal.subtitle')}</p>
+            <p className="text-xs leading-relaxed text-text-secondary">{t('manage:xunlei.modal.subtitle')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('manage:xunlei.actions.close')}
-            className="flex size-8 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-neutral-800 hover:text-text-primary"
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-neutral-800 hover:text-text-primary"
           >
             <RiCloseLine className="size-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="max-h-[75vh] space-y-4 overflow-y-auto px-6 py-5">
+        <div className="flex max-h-[74vh] flex-col gap-5 overflow-y-auto px-6 py-5">
           {/* Step 1: Links textarea */}
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-text-primary">
@@ -316,8 +333,8 @@ export function XunleiBatchModal({
                   {t('manage:xunlei.modal.linksCount', { count: parsedLines.length })}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Button type="button" variant="secondary" size="xs" leadingIcon={RiClipboardLine} onClick={handlePaste}>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="secondary" size="xs" leadingIcon={RiClipboardLine} onClick={handlePasteButton}>
                   {t('manage:xunlei.modal.paste')}
                 </Button>
                 <Button
@@ -327,9 +344,11 @@ export function XunleiBatchModal({
                   leadingIcon={RiDeleteBack2Line}
                   disabled={!rawText}
                   onClick={() => {
+                    resolveSeqRef.current += 1;
                     setRawText('');
                     setItems([]);
                     setSelectedMap({});
+                    setResolving(false);
                     setError('');
                   }}
                 >
@@ -341,7 +360,7 @@ export function XunleiBatchModal({
                   size="xs"
                   leadingIcon={RiFlashlightLine}
                   disabled={!parsedLines.length || resolving}
-                  onClick={handleResolve}
+                  onClick={() => void runResolve(parsedLines)}
                 >
                   {resolving ? t('manage:xunlei.modal.resolving') : t('manage:xunlei.modal.resolveBtn')}
                 </Button>
@@ -351,13 +370,14 @@ export function XunleiBatchModal({
               rows={4}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
+              onPaste={handleTextareaPaste}
               placeholder={t('manage:xunlei.modal.placeholder')}
-              className="w-full resize-y rounded-lg border border-neutral-800 bg-neutral-900/90 p-3 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+              className="w-full resize-y rounded-lg border border-neutral-800 bg-neutral-900/90 p-3.5 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
             />
           </div>
 
           {/* Step 2: Smart Filter & Ingest Rules Panel */}
-          <div className="space-y-2.5 rounded-lg border border-neutral-800 bg-neutral-900/80 px-4 py-3">
+          <div className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-900/80 px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-text-primary">
                 <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
@@ -397,7 +417,7 @@ export function XunleiBatchModal({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-neutral-800/80 pt-2.5 text-xs text-text-primary">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-neutral-800 pt-3 text-xs text-text-primary">
               <label className="inline-flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -425,8 +445,12 @@ export function XunleiBatchModal({
           </div>
 
           {/* Step 3: Live Parse, Filter & Peach Dedup Preview Table */}
-          {evaluated.length > 0 ? (
-            <div className="space-y-2 animate-[shadcn-slide-down_150ms_cubic-bezier(0.16,1,0.3,1)]">
+          {resolving && evaluated.length === 0 ? (
+            <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 px-4 py-6 text-center text-xs text-text-secondary">
+              {t('manage:xunlei.modal.resolving')}
+            </div>
+          ) : evaluated.length > 0 ? (
+            <div className="flex flex-col gap-2.5 animate-[shadcn-slide-down_150ms_cubic-bezier(0.16,1,0.3,1)]">
               <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary tabular-nums">
                 <span className="font-medium text-text-primary">
                   {t('manage:xunlei.modal.summaryPrefix', { total: evaluated.length })}
@@ -470,7 +494,7 @@ export function XunleiBatchModal({
                     return (
                       <div
                         key={item.url}
-                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors duration-150 hover:bg-neutral-900/60 ${
+                        className={`flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors duration-150 hover:bg-neutral-900/60 ${
                           muted ? 'opacity-60' : ''
                         }`}
                       >
@@ -484,11 +508,11 @@ export function XunleiBatchModal({
                             }
                             className="size-4 shrink-0 accent-[var(--color-accent-500)]"
                           />
-                          <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <div className="truncate font-medium text-text-primary">
                               {item.name || item.url}
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
                               {item.code ? <span className="font-mono text-text-primary/80">{item.code}</span> : null}
                               {ev.status === 'too_small' ? (
                                 <span>{t('manage:xunlei.modal.tooSmallSubtext', { threshold: thresholdLabel })}</span>
@@ -564,8 +588,8 @@ export function XunleiBatchModal({
           ) : null}
 
           {/* Step 4: Destination Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="flex min-w-0 flex-1 items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex min-w-0 flex-1 items-center gap-3 text-xs">
               <span className="shrink-0 font-medium text-text-secondary">
                 {t('manage:xunlei.modal.targetDir')}
               </span>
@@ -573,7 +597,7 @@ export function XunleiBatchModal({
                 <select
                   value={targetDir}
                   onChange={(e) => setTargetDir(e.target.value)}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-2.5 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
                 >
                   {dirOptions.map((dir) => (
                     <option key={dir} value={dir}>
@@ -587,13 +611,13 @@ export function XunleiBatchModal({
                   value={targetDir}
                   onChange={(e) => setTargetDir(e.target.value)}
                   placeholder="/share/CACHEDEV2_DATA/movie/downloads/"
-                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-2.5 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
                 />
               )}
             </label>
 
             {summary.mount_label || summary.disk_total > 0 ? (
-              <span className="whitespace-nowrap rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 font-mono text-[11px] text-text-secondary tabular-nums">
+              <span className="whitespace-nowrap rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 font-mono text-[11px] text-text-secondary tabular-nums">
                 {summary.mount_label ? `${summary.mount_label}` : ''}
                 {summary.mount_label && summary.disk_total > 0 ? ' · ' : ''}
                 {summary.disk_total > 0
@@ -604,14 +628,14 @@ export function XunleiBatchModal({
           </div>
 
           {error ? (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
               {error}
             </div>
           ) : null}
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-800 px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-800 px-6 py-4">
           <div className="text-xs text-text-secondary tabular-nums">
             {submitCount > 0
               ? t('manage:xunlei.modal.footerReady', {
@@ -628,7 +652,7 @@ export function XunleiBatchModal({
                 })
               : t('manage:xunlei.modal.footerEmpty')}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Button type="button" variant="secondary" size="small" onClick={onClose}>
               {t('manage:xunlei.actions.cancel')}
             </Button>

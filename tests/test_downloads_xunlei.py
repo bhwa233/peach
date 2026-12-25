@@ -34,6 +34,7 @@ from peach.migrations import upgrade
 from peach.web_state import WebContract
 from peach.web_xunlei import (
     check_xunlei_connection,
+    extract_download_links,
     q_xunlei_config,
     q_xunlei_tasks,
     save_xunlei_settings,
@@ -200,6 +201,19 @@ class XunleiCoreTests(unittest.TestCase):
         })
         self.assertEqual(len(extracted), 2)
         self.assertEqual(extracted[1]["file_index"], 1)
+
+    def test_extract_download_links_splits_by_single_space_and_preserves_ed2k_spaces(self) -> None:
+        raw = (
+            "magnet:?xt=urn:btih:ae8209211232a187792755a8612fa2bf6964cbcb&dn=SSIS-743.torrent "
+            "ed2k://|file|SSIS-743_restored_wm.mp4 LTX|8942825369|D764AEB04D043F3E0E54387C27802C35|/"
+        )
+        self.assertEqual(
+            extract_download_links(raw),
+            [
+                "magnet:?xt=urn:btih:ae8209211232a187792755a8612fa2bf6964cbcb&dn=SSIS-743.torrent",
+                "ed2k://|file|SSIS-743_restored_wm.mp4 LTX|8942825369|D764AEB04D043F3E0E54387C27802C35|/",
+            ],
+        )
 
     def test_map_nas_path_to_local_longest_prefix(self) -> None:
         mappings = (
