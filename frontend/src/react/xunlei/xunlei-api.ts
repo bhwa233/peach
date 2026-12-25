@@ -25,10 +25,12 @@ export interface XunleiPeachAsset {
   title: string;
   path: string;
   resolution: string;
+  creator?: string;
+  followed?: boolean;
 }
 
 export type XunleiTaskStatus = 'running' | 'pending' | 'paused' | 'completed' | 'error';
-export type XunleiPeachStatus = 'ingested' | 'duplicate' | 'ready_to_ingest' | 'untracked' | 'error';
+export type XunleiPeachStatus = 'ingested' | 'upgrade' | 'duplicate' | 'ready_to_ingest' | 'untracked' | 'error';
 
 export interface XunleiTask {
   id: string;
@@ -52,6 +54,9 @@ export interface XunleiTask {
   code: string;
   peach_status: XunleiPeachStatus;
   peach_asset: XunleiPeachAsset | null;
+  upgrade_reason?: string;
+  performer?: string;
+  followed?: boolean;
 }
 
 export interface XunleiSummary {
@@ -61,6 +66,7 @@ export interface XunleiSummary {
   paused: number;
   error: number;
   ready_to_ingest: number;
+  ingested: number;
   total_speed: number;
   disk_used: number;
   disk_total: number;
@@ -98,9 +104,12 @@ export interface XunleiResolveItem {
   info_hash: string;
   code: string;
   error: string;
-  dedup_status: 'ready' | 'too_small' | 'in_peach' | 'in_xunlei' | 'error';
+  dedup_status: 'ready' | 'upgrade' | 'too_small' | 'in_peach' | 'in_xunlei' | 'error';
   selected: boolean;
   peach_asset: XunleiPeachAsset | null;
+  upgrade_reason?: string;
+  performer?: string;
+  followed?: boolean;
   sub_files: XunleiSubFile[];
   kept_file_count: number;
   filtered_file_count: number;
@@ -114,6 +123,7 @@ export interface XunleiResolveResponse {
   summary: {
     total: number;
     ready: number;
+    upgrade: number;
     filtered: number;
     duplicate: number;
     failed: number;
@@ -238,10 +248,13 @@ export function formatSubFileIndex(indices: number[]): string {
 }
 
 export const batchXunleiTasks = (payload: {
-  action: 'pause' | 'resume' | 'delete' | 'ingest';
-  task_ids: string[];
+  action: 'pause' | 'resume' | 'delete' | 'ingest' | 'clear_ingested';
+  task_ids?: string[];
   delete_files?: boolean;
 }) => apiSend<XunleiBatchResponse>('/api/xunlei/tasks/batch', payload);
+
+export const revealXunleiLocalPath = (payload: { local_path?: string; nas_path?: string }) =>
+  apiSend<{ ok: boolean; path: string }>('/api/xunlei/reveal', payload);
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '--';

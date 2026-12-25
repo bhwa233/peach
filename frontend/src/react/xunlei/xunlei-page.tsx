@@ -5,9 +5,11 @@ import {
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiArrowRightUpLine,
+  RiBrushLine,
   RiDeleteBinLine,
   RiDownloadCloud2Line,
   RiFolderDownloadLine,
+  RiFolderOpenLine,
   RiPauseLine,
   RiPlayLine,
   RiRefreshLine,
@@ -15,7 +17,6 @@ import {
   RiSettings3Line,
 } from '@remixicon/react';
 import { Button } from '@/components/base/buttons/button';
-import { errorMessage } from '../../api';
 import { t } from '../../i18n';
 import {
   batchXunleiTasks,
@@ -23,6 +24,7 @@ import {
   formatBytes,
   formatEta,
   formatSpeed,
+  revealXunleiLocalPath,
   XUNLEI_TASKS_KEY,
   type XunleiConfig,
   type XunleiSummary,
@@ -56,6 +58,7 @@ const EMPTY_SUMMARY: XunleiSummary = {
   paused: 0,
   error: 0,
   ready_to_ingest: 0,
+  ingested: 0,
   total_speed: 0,
   disk_used: 0,
   disk_total: 0,
@@ -159,17 +162,21 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   };
 
   const runBatch = async (
-    action: 'pause' | 'resume' | 'delete' | 'ingest',
-    ids: string[],
+    action: 'pause' | 'resume' | 'delete' | 'ingest' | 'clear_ingested',
+    ids: string[] = [],
   ) => {
-    if (!ids.length) return;
+    if (action !== 'clear_ingested' && !ids.length) return;
     setBusyAction(action);
     try {
-      const res = await batchXunleiTasks({ action, task_ids: ids });
-      if (action === 'delete') {
+      const res = await batchXunleiTasks({
+        action,
+        task_ids: action === 'clear_ingested' ? undefined : ids,
+      });
+      if (action === 'delete' || action === 'clear_ingested') {
         setSelectedIds((prev) => {
           const next = new Set(prev);
-          for (const id of ids) next.delete(id);
+          if (action === 'clear_ingested') next.clear();
+          else for (const id of ids) next.delete(id);
           return next;
         });
       }
@@ -183,6 +190,14 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
       failure(t(`manage:xunlei.batch.${action}`), err);
     } finally {
       setBusyAction('');
+    }
+  };
+
+  const handleReveal = async (task: XunleiTask) => {
+    try {
+      await revealXunleiLocalPath({ local_path: task.local_path, nas_path: task.nas_path });
+    } catch (err) {
+      failure(t('manage:xunlei.actions.reveal'), err);
     }
   };
 
@@ -280,6 +295,18 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {summary.ingested > 0 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              leadingIcon={RiBrushLine}
+              disabled={busyAction !== ''}
+              onClick={() => void runBatch('clear_ingested')}
+            >
+              {t('manage:xunlei.actions.clearIngested', { count: summary.ingested })}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="secondary"
@@ -533,6 +560,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                         onPause={() => void runBatch('pause', [task.id])}
                         onResume={() => void runBatch('resume', [task.id])}
                         onIngest={() => void runBatch('ingest', [task.id])}
+                        onReveal={() => void handleReveal(task)}
                         onDelete={() => void runBatch('delete', [task.id])}
                       />
                     ))
@@ -615,6 +643,7 @@ function TaskRow({
   onPause,
   onResume,
   onIngest,
+  onReveal,
   onDelete,
 }: {
   task: XunleiTask;
@@ -625,6 +654,7 @@ function TaskRow({
   onPause: () => void;
   onResume: () => void;
   onIngest: () => void;
+  onReveal: () => void;
   onDelete: () => void;
 }) {
   const eta = formatEta(task.eta_seconds);
@@ -654,6 +684,12 @@ function TaskRow({
         </div>
         <div className="mt-0.5 flex items-center gap-2 truncate text-[11px] text-text-secondary">
           {task.code ? <span className="font-mono text-text-primary/80">{task.code}</span> : null}
+          {task.performer ? (
+            <span className="truncate text-text-primary/75">
+              {task.performer}
+              {task.followed ? ` · ${t('manage:xunlei.peach.followed')}` : ''}
+            </span>
+          ) : null}
           <span className="truncate">
             {task.url.startsWith('magnet:')
               ? t('manage:xunlei.source.magnet')
@@ -679,6 +715,22 @@ function TaskRow({
                   className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-accent-400 hover:underline"
                 >
                   {t('manage:xunlei.actions.play')}
+                  <RiArrowRightUpLine className="size-3" />
+                </button>
+              ) : null}
+            </>
+          ) : task.peach_status === 'upgrade' ? (
+            <>
+              <span className="whitespace-nowrap rounded-md border border-accent-500/40 bg-accent-500/15 px-2 py-0.5 text-[11px] font-medium text-accent-400">
+                {t('manage:xunlei.peach.upgrade', { reason: task.upgrade_reason || '' })}
+              </span>
+              {task.peach_asset ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenAsset(task.peach_asset!.id)}
+                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-text-secondary hover:text-text-primary"
+                >
+                  {t('manage:xunlei.actions.openDetail')}
                   <RiArrowRightUpLine className="size-3" />
                 </button>
               ) : null}
@@ -800,6 +852,19 @@ function TaskRow({
               className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
             >
               <RiFolderDownloadLine className="size-4" />
+            </button>
+          ) : null}
+
+          {task.local_path ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onReveal}
+              title={t('manage:xunlei.actions.reveal')}
+              aria-label={t('manage:xunlei.actions.reveal')}
+              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
+            >
+              <RiFolderOpenLine className="size-4" />
             </button>
           ) : null}
 

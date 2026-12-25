@@ -3268,7 +3268,10 @@
       "http": "Xunlei API returned HTTP {{status}}.",
       "invalidReply": "Xunlei API returned an invalid JSON response.",
       "deviceSpaceMissing": "Could not detect NAS Xunlei device space.",
-      "resolveFailed": "Failed to resolve download link: {{reason}}"
+      "resolveFailed": "Failed to resolve download link: {{reason}}",
+      "revealOutsideMapping": "Path is outside configured Xunlei mount mappings.",
+      "revealMissing": "File not found at the mapped local path.",
+      "revealFailed": "Failed to reveal file in Explorer."
     }
   },
   "jobMessage": {

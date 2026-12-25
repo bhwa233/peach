@@ -29,15 +29,22 @@ from peach.downloads_xunlei import (
     _SALT_CACHE,
 )
 from peach.downloads import DONE, RUNNING, DownloadError, Magnet
+from peach.downloads_channels import LibraryChannels
 from peach.follow_secrets import CredentialStore
 from peach.migrations import upgrade
+from peach.routes_mcp import handle_mcp_message
+from peach.user_messages import UserValueError
 from peach.web_state import WebContract
 from peach.web_xunlei import (
+    XunleiAutoIngestWatcher,
     check_xunlei_connection,
+    detect_upgrade_reason,
     extract_download_links,
     q_xunlei_config,
     q_xunlei_tasks,
+    reveal_xunlei_local_path,
     save_xunlei_settings,
+    search_peach_library,
     w_xunlei_batch,
     w_xunlei_create,
     w_xunlei_resolve,
@@ -128,7 +135,7 @@ def _mock_transport(tasks_state: list[dict], *, expected_token: str = "secret-to
                         }]
                     }
                 })
-            name = "SSIS-904.4K.mp4" if "SSIS-904" in url else "MIDV-842.4K.HEVC.mkv"
+            name = "SSIS-904.4K.mp4" if "SSIS-904" in url else ("SONE-777.4K.LTX-UC.mp4" if "SONE-777" in url else "MIDV-842.4K.HEVC.mkv")
             return httpx.Response(200, json={
                 "list": {
                     "resources": [{
@@ -164,6 +171,12 @@ def _mock_transport(tasks_state: list[dict], *, expected_token: str = "secret-to
             return httpx.Response(200, json={"ok": True})
         if path == "/drive/v1/tasks" and request.method == "DELETE":
             ids = set(request.url.params.get_list("task_ids"))
+            if created_log is not None:
+                created_log.append({
+                    "_delete": True,
+                    "task_ids": sorted(ids),
+                    "delete_files": request.url.params.get("delete_files"),
+                })
             tasks_state[:] = [item for item in tasks_state if item["id"] not in ids]
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"error": "not_found"})
@@ -395,7 +408,10 @@ class XunleiWebEndpointsTests(unittest.TestCase):
                     ]
                 },
             )
-            self.assertEqual(resolved["summary"], {"total": 4, "ready": 1, "filtered": 1, "duplicate": 1, "failed": 1})
+            self.assertEqual(
+                resolved["summary"],
+                {"total": 4, "ready": 1, "upgrade": 0, "filtered": 1, "duplicate": 1, "failed": 1},
+            )
             self.assertEqual(resolved["items"][0]["dedup_status"], "ready")
             self.assertTrue(resolved["items"][0]["selected"])
             self.assertEqual(resolved["items"][0]["kept_file_count"], 1)
@@ -418,6 +434,203 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             deleted = w_xunlei_batch(self.contract, {"action": "delete", "task_ids": [new_id]})
             self.assertEqual(deleted["affected"], 1)
             self.assertEqual(len(tasks_state), 2)
+
+    def test_upgrade_detection_clear_ingested_reveal_watcher_and_mcp(self) -> None:
+        # Insert a 1080p asset so SONE-777 4K LTX-UC triggers upgrade detection
+        with self.contract.write_transaction() as conn:
+            conn.execute(
+                "INSERT INTO asset (location, path, name, size, mtime, medium, code, catalog_title, creator, studio, width, height, vcodec) "
+                "VALUES ('local', ?, 'SONE-777.1080p.mp4', 3200000000, '2026-12-21', 'video', 'SONE-777', 'SONE-777 Title', '河北彩花', 'S1', 1920, 1080, 'h264')",
+                (str(self.root / "mapped" / "SONE-777.1080p.mp4"),),
+            )
+
+        self.assertIn("4K", detect_upgrade_reason("SONE-777.4K.LTX-UC.mp4", {"width": 1920, "height": 1080, "name": "SONE-777.1080p.mp4", "path": ""}))
+        self.assertEqual(detect_upgrade_reason("SSIS-904.1080p.mp4", {"width": 3840, "height": 2160, "name": "SSIS-904.4K.mp4", "path": ""}), "")
+
+        mapped_dir = self.root / "mapped"
+        mapped_dir.mkdir(parents=True, exist_ok=True)
+        existing_file = mapped_dir / "SSIS-904.4K.mp4"
+        existing_file.write_bytes(b"fake-video")
+        new_video = mapped_dir / "NEW-101.mp4"
+        new_video.write_bytes(b"fake-video-2")
+
+        save_xunlei_settings(
+            self.contract,
+            {
+                "address": "http://192.168.50.32:21067",
+                "token": "secret-tok",
+                "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
+                "auto_ingest": True,
+                "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": str(mapped_dir)}],
+            },
+        )
+
+        # Reveal guard: rejects outside mapping & traversal, allows mapped existing file
+        with self.assertRaises(UserValueError):
+            reveal_xunlei_local_path(self.contract, {"local_path": r"C:\Windows\System32\cmd.exe"})
+        with self.assertRaises(UserValueError):
+            reveal_xunlei_local_path(self.contract, {"local_path": str(mapped_dir / ".." / "ledger.db")})
+        with mock.patch("peach.web_xunlei.reveal_path", return_value=True) as mock_reveal:
+            rev = reveal_xunlei_local_path(self.contract, {"local_path": str(existing_file)})
+            self.assertTrue(rev["ok"])
+            mock_reveal.assert_called_once()
+
+        # Search library helper
+        hits = search_peach_library(self.contract, "SONE-777")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["creator"], "河北彩花")
+
+        action_log: list[dict] = []
+        tasks_state = [
+            {
+                "id": "t-ingested",
+                "name": "SONE-777.1080p.mp4",
+                "file_name": "SONE-777.1080p.mp4",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_COMPLETE",
+                "progress": 100,
+                "file_size": "3200000000",
+                "params": {
+                    "real_path": "/share/CACHEDEV2_DATA/movie/迅雷下载/SONE-777.1080p.mp4",
+                    "url": "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                },
+            },
+            {
+                "id": "t-running",
+                "name": "NEW-101.mp4",
+                "file_name": "NEW-101.mp4",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_RUNNING",
+                "progress": 50,
+                "file_size": "4000000000",
+                "params": {
+                    "real_path": "/share/CACHEDEV2_DATA/movie/迅雷下载/NEW-101.mp4",
+                    "url": "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                },
+            },
+        ]
+        transport = _mock_transport(tasks_state, created_log=action_log)
+        real_init = XunleiClient.__init__
+
+        def patched_init(client_self, address, token="", *, device_space="", transport_arg=None, timeout=15.0):
+            real_init(client_self, address, token, device_space=device_space, transport=transport, timeout=timeout)
+
+        with mock.patch.object(XunleiClient, "__init__", patched_init):
+            # Upgrade resolve test
+            res = w_xunlei_resolve(self.contract, {"urls": "magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc&dn=SONE-777"})
+            self.assertEqual(res["summary"]["upgrade"], 1)
+            self.assertEqual(res["items"][0]["dedup_status"], "upgrade")
+            self.assertTrue(res["items"][0]["selected"])
+            self.assertIn("4K", res["items"][0]["upgrade_reason"])
+
+            # Auto-ingest watcher: first poll bootstraps without ingesting, second poll ingests newly completed task
+            watcher = XunleiAutoIngestWatcher(self.contract, available=True, interval=30.0)
+            self.assertEqual(watcher.poll_once(), 0)
+            tasks_state[1]["phase"] = "PHASE_TYPE_COMPLETE"
+            tasks_state[1]["progress"] = 100
+            with mock.patch("peach.web_xunlei._ingest_local_target", return_value={"ok": True, "ingested": 1}) as mock_ing:
+                self.assertEqual(watcher.poll_once(), 1)
+                mock_ing.assert_called_once()
+                self.assertEqual(watcher.poll_once(), 0)
+
+            # MCP protocol & all 6 tools
+            init_resp = handle_mcp_message(self.contract, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            self.assertEqual(init_resp["result"]["serverInfo"]["name"], "peach-mcp")
+            self.assertIsNone(handle_mcp_message(self.contract, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
+            self.assertEqual(handle_mcp_message(self.contract, {"jsonrpc": "2.0", "id": 2, "method": "ping"})["result"], {})
+
+            tools_resp = handle_mcp_message(self.contract, {"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+            tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+            self.assertEqual(
+                tool_names,
+                ["xunlei_status", "xunlei_list_tasks", "xunlei_resolve_links", "xunlei_add_downloads", "xunlei_batch_action", "peach_search_library"],
+            )
+
+            # Unknown method
+            err_resp = handle_mcp_message(self.contract, {"jsonrpc": "2.0", "id": 4, "method": "unknown/method"})
+            self.assertEqual(err_resp["error"]["code"], -32601)
+
+            # Call peach_search_library
+            search_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": {"name": "peach_search_library", "arguments": {"query": "SONE-777"}},
+            })
+            self.assertFalse(search_resp["result"]["isError"])
+            self.assertEqual(search_resp["result"]["structuredContent"]["count"], 1)
+
+            # Call xunlei_status & xunlei_list_tasks
+            status_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": {"name": "xunlei_status", "arguments": {}},
+            })
+            self.assertTrue(status_resp["result"]["structuredContent"]["connected"])
+
+            list_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                "params": {"name": "xunlei_list_tasks", "arguments": {"query": "NEW-101"}},
+            })
+            self.assertEqual(list_resp["result"]["structuredContent"]["matched"], 1)
+
+            # Call xunlei_resolve_links & xunlei_add_downloads
+            resolve_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                "params": {"name": "xunlei_resolve_links", "arguments": {"urls": "magnet:?xt=urn:btih:dddddddddddddddddddddddddddddddddddddddd&dn=BUNDLE"}},
+            })
+            self.assertEqual(resolve_resp["result"]["structuredContent"]["summary"]["ready"], 1)
+
+            add_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                "params": {"name": "xunlei_add_downloads", "arguments": {"urls": "magnet:?xt=urn:btih:dddddddddddddddddddddddddddddddddddddddd&dn=BUNDLE"}},
+            })
+            self.assertEqual(add_resp["result"]["structuredContent"]["submitted"], 1)
+
+            # Call xunlei_batch_action(clear_ingested) and verify delete_files is NOT set
+            clear_resp = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+                "params": {"name": "xunlei_batch_action", "arguments": {"action": "clear_ingested"}},
+            })
+            self.assertEqual(clear_resp["result"]["structuredContent"]["affected"], 1)
+            del_entries = [e for e in action_log if e.get("_delete")]
+            self.assertEqual(len(del_entries), 1)
+            self.assertEqual(del_entries[0]["task_ids"], ["t-ingested"])
+            self.assertIsNone(del_entries[0]["delete_files"])
+
+            # Unknown tool returns isError=True
+            unk_tool = handle_mcp_message(self.contract, {
+                "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                "params": {"name": "nonexistent_tool", "arguments": {}},
+            })
+            self.assertTrue(unk_tool["result"]["isError"])
+
+    def test_library_channels_exposes_xunlei_when_configured(self) -> None:
+        save_xunlei_settings(
+            self.contract,
+            {
+                "address": "http://192.168.50.32:21067",
+                "token": "secret-tok",
+                "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
+                "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
+            },
+        )
+        from peach.downloads import DownloadConfig
+
+        class _StubLanding:
+            declared_roots = {"local": (r"V:\迅雷下载",)}
+            mounts = {}
+            push_discovery = None
+
+        class _StubService:
+            config = DownloadConfig()
+            landing = _StubLanding()
+            credentials = CredentialStore(self.root / "secrets")
+            state_root = self.root / "state"
+
+        channels = LibraryChannels(_StubService(), lambda: {r"V:\迅雷下载": "迅雷媒体库"})
+        snap = channels(probe=False)
+        xunlei_rows = [row for row in snap["providers"] if row["key"] == "xunlei"]
+        self.assertEqual(len(xunlei_rows), 1)
+        self.assertEqual(xunlei_rows[0]["kind"], "local")
+        self.assertIn("迅雷 NAS", xunlei_rows[0]["label"])
 
 
 if __name__ == "__main__":

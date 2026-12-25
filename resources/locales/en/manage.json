@@ -1519,24 +1519,29 @@
       "pause": "Pause selected",
       "resume": "Resume selected",
       "ingest": "Ingest into Peach",
-      "delete": "Delete selected"
+      "delete": "Delete selected",
+      "clear_ingested": "Clear ingested records"
     },
     "receipts": {
       "pause": "Paused {{count}} Xunlei task(s)",
       "resume": "Resumed {{count}} Xunlei task(s)",
       "delete": "Deleted {{count}} Xunlei task(s)",
       "ingest": "Ingested {{count}} video file(s) into Peach",
+      "clear_ingested": "Cleared {{count}} ingested task record(s) (files kept)",
       "submitted": "Submitted {{count}} download task(s) to NAS",
       "saved": "Xunlei NAS settings saved"
     },
     "actions": {
       "batchAdd": "Batch add",
       "ingestAllReady": "Ingest ready ({{count}})",
+      "clearIngested": "Clear ingested ({{count}})",
       "refresh": "Refresh",
       "settings": "Xunlei settings",
       "pause": "Pause task",
       "resume": "Resume task",
       "ingestNow": "Ingest now",
+      "reveal": "Reveal local file",
+      "removeItem": "Remove from queue",
       "delete": "Delete task",
       "play": "Play",
       "openDetail": "Open detail",
@@ -1563,9 +1568,11 @@
     },
     "peach": {
       "ingested": "In library",
+      "upgrade": "Upgrade ({{reason}})",
       "duplicate": "Code in Peach",
       "readyToIngest": "Ready to ingest",
       "untracked": "Not in library",
+      "followed": "Followed",
       "error": "Error"
     },
     "empty": {
@@ -1585,11 +1592,13 @@
       "placeholder": "magnet:?xt=urn:btih:... ed2k://|file|...\nSeparate links with spaces or newlines; auto-resolves on paste",
       "summaryPrefix": "Resolved ({{total}})",
       "summaryReady": "{{count}} ready",
+      "summaryUpgrade": "{{count}} upgrade(s)",
       "summaryDup": "{{count}} already in Peach",
       "summaryFailed": "{{count}} failed",
       "skipExistingToggle": "Auto-skip codes already in Peach library",
       "fileCount": "{{count}} files",
       "statusReady": "Ready to add",
+      "statusUpgrade": "Upgrade ({{reason}})",
       "statusInPeach": "Already in Peach",
       "statusInPeachRes": "In Peach ({{resolution}})",
       "statusInXunlei": "Already in Xunlei",
@@ -1635,6 +1644,10 @@
       "checking": "Testing…",
       "checkOk": "Connected: {{device}} (Xunlei v{{version}})",
       "checkFailed": "Connection failed. Check proxy address and token.",
+      "mcpTitle": "MCP endpoint",
+      "mcpHint": "Connect Antigravity, Claude, or Cursor to search Peach & manage Xunlei",
+      "mcpCopy": "Copy URL",
+      "mcpCopied": "Copied",
       "save": "Save settings",
       "saving": "Saving…"
     }

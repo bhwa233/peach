@@ -3268,7 +3268,10 @@
       "http": "迅雷接口返回异常状态码 HTTP {{status}}",
       "invalidReply": "迅雷接口返回了无法解析的响应",
       "deviceSpaceMissing": "未能识别 NAS 迅雷设备空间，请检查迅雷登录状态",
-      "resolveFailed": "解析下载链接失败：{{reason}}"
+      "resolveFailed": "解析下载链接失败：{{reason}}",
+      "revealOutsideMapping": "该路径不在已配置的迅雷映射目录内",
+      "revealMissing": "本地映射路径下未找到该文件",
+      "revealFailed": "无法在资源管理器中打开该文件"
     }
   },
   "jobMessage": {

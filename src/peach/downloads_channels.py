@@ -14,6 +14,7 @@ from .downloads import (
 )
 from .downloads_clouddrive import CloudDriveClient, PROBE_TIMEOUT, legacy_cloud_path, token_path, verify_account, within_token_root
 from .downloads_rpc_settings import RPC_PROVIDERS, read_client
+from .downloads_xunlei import load_xunlei_config
 from .media_sources import SOURCES
 from .clouddrive_proxy import media_remote_path
 from .push_discovery import normalise_prefix
@@ -74,15 +75,7 @@ class LibraryChannels:
             qb = None
         qb_values = dict(qb.values) if qb else {}
         qb_secret = (str(qb_values.get("username", "")) + "\0" + str(qb_values.get("password", "")) + "\0" + str(qb_values.get("anonymous", ""))).encode()
-        local_clients = {}
-        for key in RPC_PROVIDERS:
-            try:
-                values = read_client(service.credentials, key)
-            except DownloadError as error:
-                problems.append(Problem.of(error))
-                continue
-            if values.get("address") and values.get("save_path") and values.get("media_root"):
-                local_clients[key] = (values["media_root"], values["save_path"])
+        local_clients = self._local_clients(service, problems)
         fingerprint = (tuple(local_clients.items()), repr(config.payload()), repr(roots), repr(prefixes), repr(names),
                        repr(getattr(service.landing, "mounts", {})), logged_in,
                        hashlib.sha256(token.encode()).digest(), owner,
@@ -95,12 +88,44 @@ class LibraryChannels:
             if not probe and self._cached:
                 result["providers"].extend(row for row in self._cached[2]["providers"] if row.get("kind") != "local"
                                            and row["key"] != "pikpak")
-            for key, (root, path) in local_clients.items():
-                result["providers"].append(self._row(key, "local", root, path, names, kind="local", local_root=path))
+            for key, (root, target, local_root) in local_clients.items():
+                result["providers"].append(self._row(key, "local", root, target, names, kind="local", local_root=local_root))
             result["problems"] = list(dict.fromkeys((*problems, *result["problems"])))
             if probe:
                 self._cached = fingerprint, now, result
             return result
+
+    @classmethod
+    def _local_clients(cls, service, problems):
+        clients = {}
+        for key in RPC_PROVIDERS:
+            try:
+                values = read_client(service.credentials, key)
+            except DownloadError as error:
+                problems.append(Problem.of(error))
+                continue
+            if values.get("address") and values.get("save_path") and values.get("media_root"):
+                clients[key] = (values["media_root"], values["save_path"], values["save_path"])
+        xunlei = cls._xunlei_entry(service)
+        if xunlei is not None:
+            clients["xunlei"] = xunlei
+        return clients
+
+    @staticmethod
+    def _xunlei_entry(service):
+        state_root = getattr(service, "state_root", None)
+        if not state_root:
+            return None
+        cfg = load_xunlei_config(state_root)
+        if not (cfg.address and cfg.download_dir and cfg.path_mappings):
+            return None
+        local_prefix = cfg.path_mappings[0].local_prefix
+        declared_locals = tuple(service.landing.declared_roots.get("local", ()))
+        media_root = next(
+            (r for r in declared_locals if root_key(local_prefix).startswith(root_key(r))),
+            declared_locals[0] if declared_locals else local_prefix,
+        )
+        return (media_root, cfg.download_dir, local_prefix)
 
     def _discover(self, config, roots, prefixes, names, token, logged_in, owner=""):
         rows, problems = [], []

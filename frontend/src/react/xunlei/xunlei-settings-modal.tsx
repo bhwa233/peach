@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RiAddLine, RiCheckLine, RiCloseLine, RiDeleteBinLine, RiPlugLine } from '@remixicon/react';
+import { RiAddLine, RiCheckLine, RiClipboardLine, RiCloseLine, RiDeleteBinLine, RiPlugLine } from '@remixicon/react';
 import { Button } from '@/components/base/buttons/button';
 import { errorMessage } from '../../api';
 import { t } from '../../i18n';
@@ -37,7 +37,9 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checkResult, setCheckResult] = useState<XunleiCheckResponse | null>(null);
+  const [copiedMcp, setCopiedMcp] = useState(false);
   const [error, setError] = useState('');
+  const mcpUrl = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : '/mcp';
 
   useEffect(() => {
     if (!open) return;
@@ -280,6 +282,39 @@ export function XunleiSettingsModal({ open, config, onClose, onSaved }: XunleiSe
               />
               <span>{t('manage:xunlei.settings.autoIngest')}</span>
             </label>
+          </div>
+
+          <div className="flex flex-col gap-1.5 border-t border-neutral-800 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-text-primary">
+                {t('manage:xunlei.settings.mcpTitle')}
+              </span>
+              <span className="text-[11px] text-text-secondary">
+                {t('manage:xunlei.settings.mcpHint')}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={mcpUrl}
+                className="h-8 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-2.5 font-mono text-xs text-text-secondary outline-none"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                leadingIcon={copiedMcp ? RiCheckLine : RiClipboardLine}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(mcpUrl).then(() => {
+                    setCopiedMcp(true);
+                    window.setTimeout(() => setCopiedMcp(false), 1800);
+                  });
+                }}
+              >
+                {copiedMcp ? t('manage:xunlei.settings.mcpCopied') : t('manage:xunlei.settings.mcpCopy')}
+              </Button>
+            </div>
           </div>
 
           {checkResult ? (

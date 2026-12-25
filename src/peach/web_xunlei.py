@@ -1,9 +1,10 @@
-"""迅雷 NAS 下载管理的 Web 端点：配置读写、连通性检查、任务聚合、Peach 查重与一键入库。"""
+"""迅雷 NAS 下载管理的 Web 端点：配置读写、连通性检查、任务聚合、智能洗版查重、后台自动入库与本机定位。"""
 from __future__ import annotations
 
 import logging
 import os
 import re
+import threading
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, Sequence
 
@@ -23,6 +24,8 @@ from .downloads_xunlei import (
     save_xunlei_token,
 )
 from .follow_secrets import CredentialStore
+from .ingest_notices import NOTICES
+from .interaction import reveal_path
 from .scan import ingest_path, medium_of
 from .user_messages import UserFacingError, UserValueError
 
@@ -33,6 +36,10 @@ _LINK_SPLIT_RE = re.compile(
     r"(?:\r?\n)+|\s+(?=(?:magnet:\?|ed2k://|https?://|thunder://|ftp://))",
     re.IGNORECASE,
 )
+_RE_4K = re.compile(r"(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])", re.IGNORECASE)
+_RE_LTX = re.compile(r"(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复", re.IGNORECASE)
+_RE_UC = re.compile(r"(?:-uc|-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出", re.IGNORECASE)
+_RE_CN = re.compile(r"(?:-uc|-c)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)
 
 
 def extract_download_links(raw: Any) -> list[str]:
@@ -100,23 +107,75 @@ def _resolution_label(width: Any, height: Any, codec: Any) -> str:
     return " ".join(parts)
 
 
-def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """一次查询构建 Peach 馆藏索引：按规范番号键与规范化路径索引未删除资产。"""
+def _text_quality_flags(text: str) -> dict[str, bool]:
+    sample = str(text or "")
+    return {
+        "is_4k": bool(_RE_4K.search(sample)),
+        "is_ltx": bool(_RE_LTX.search(sample)),
+        "is_uc": bool(_RE_UC.search(sample)),
+        "is_cn": bool(_RE_CN.search(sample)),
+    }
+
+
+def detect_upgrade_reason(incoming_name: str, existing_asset: Mapping[str, Any] | None) -> str:
+    """比较新资源与馆藏已有资产的规格，识别 4K / LTX 修复 / 无码破解洗版升级。"""
+    if not existing_asset or not incoming_name:
+        return ""
+    inc = _text_quality_flags(incoming_name)
+    existing_text = f"{existing_asset.get('path', '')} {existing_asset.get('title', '')}"
+    ext = _text_quality_flags(existing_text)
+    existing_res = str(existing_asset.get("resolution") or "")
+    existing_is_4k = ext["is_4k"] or "4K" in existing_res
+
+    gains: list[str] = []
+    if inc["is_4k"] and not existing_is_4k:
+        gains.append("4K")
+    if inc["is_ltx"] and not ext["is_ltx"]:
+        gains.append("LTX")
+    if inc["is_uc"] and not ext["is_uc"]:
+        gains.append("UC")
+    if not gains:
+        return ""
+    prev = existing_res.split()[0] if existing_res else "旧版"
+    return f"{prev} → {' '.join(gains)}"
+
+
+def _load_followed_names(connection) -> set[str]:
+    names: set[str] = set()
+    try:
+        rows = connection.execute(
+            "SELECT name FROM follow_author WHERE name IS NOT NULL AND name != ''"
+        ).fetchall()
+        for row in rows:
+            val = str(row[0] or "").strip().casefold()
+            if val:
+                names.add(val)
+    except Exception:
+        pass
+    return names
+
+
+def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], set[str]]:
+    """一次查询构建 Peach 馆藏索引：按规范番号键、规范化路径索引未删除资产与关注艺人名集合。"""
     by_code: dict[str, dict[str, Any]] = {}
     by_path: dict[str, dict[str, Any]] = {}
     with contract.read_connection() as connection:
+        followed = _load_followed_names(connection)
         rows = connection.execute(
             "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
-            "path, width, height, vcodec "
+            "path, width, height, vcodec, creator "
             "FROM asset WHERE disposal IS NULL"
         ).fetchall()
     for row in rows:
+        creator = str(row["creator"] or "").strip()
         asset = {
             "id": int(row["id"]),
             "code": str(row["code"] or ""),
             "title": str(row["title"] or ""),
             "path": str(row["path"] or ""),
             "resolution": _resolution_label(row["width"], row["height"], row["vcodec"]),
+            "creator": creator,
+            "followed": bool(creator and creator.casefold() in followed),
         }
         path_key = asset["path"].replace("/", "\\").rstrip("\\").casefold()
         if path_key:
@@ -124,7 +183,7 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
         ident = release_identity(asset["code"]) if asset["code"] else ""
         if ident and ident not in by_code:
             by_code[ident] = asset
-    return by_code, by_path
+    return by_code, by_path, followed
 
 
 def _local_path_exists(local_path: str) -> bool:
@@ -154,9 +213,10 @@ def annotate_tasks_with_library(
     contract,
     tasks: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    by_code, by_path = _load_library_index(contract)
+    by_code, by_path, _followed = _load_library_index(contract)
     for task in tasks:
-        code = _extract_code(task.get("name", "") or task.get("file_name", ""), task.get("url", ""))
+        name = task.get("name", "") or task.get("file_name", "")
+        code = _extract_code(name, task.get("url", ""))
         task["code"] = code
         ident = release_identity(code) if code else ""
         local_path = str(task.get("local_path") or "")
@@ -164,25 +224,29 @@ def annotate_tasks_with_library(
         matched_code = by_code.get(ident) if ident else None
         asset = matched_path or matched_code
         status = task.get("status")
+        upgrade_reason = "" if matched_path is not None else detect_upgrade_reason(name, matched_code)
 
         if status == "error":
             peach_status = "error"
         elif matched_path is not None:
             peach_status = "ingested"
         elif status == "completed":
-            if matched_code is not None:
+            if matched_code is not None and not upgrade_reason:
                 peach_status = "ingested"
-            elif local_path and _local_path_exists(local_path):
+            elif local_path:
                 peach_status = "ready_to_ingest"
             else:
-                peach_status = "ready_to_ingest" if local_path else "untracked"
+                peach_status = "untracked"
         elif matched_code is not None:
-            peach_status = "duplicate"
+            peach_status = "upgrade" if upgrade_reason else "duplicate"
         else:
             peach_status = "untracked"
 
         task["peach_status"] = peach_status
         task["peach_asset"] = asset
+        task["upgrade_reason"] = upgrade_reason
+        task["performer"] = asset.get("creator", "") if asset else ""
+        task["followed"] = bool(asset.get("followed")) if asset else False
     return tasks
 
 
@@ -268,6 +332,27 @@ def check_xunlei_connection(contract, body: Mapping[str, Any] | None = None) -> 
         return {"ok": False, "connected": False, "error": str(getattr(exc, "detail", "") or exc)}
 
 
+def _empty_summary(cfg: XunleiConfig) -> dict[str, Any]:
+    return {
+        "total": 0,
+        "running": 0,
+        "completed": 0,
+        "paused": 0,
+        "error": 0,
+        "ready_to_ingest": 0,
+        "ingested": 0,
+        "total_speed": 0,
+        "disk_used": 0,
+        "disk_total": 0,
+        "quota_used": 0,
+        "quota_total": 0,
+        "device_name": "",
+        "device_space": cfg.device_space,
+        "download_paths": [cfg.download_dir] if cfg.download_dir else [],
+        "mount_label": cfg.path_mappings[0].local_prefix if cfg.path_mappings else "",
+    }
+
+
 def q_xunlei_tasks(contract, args) -> dict[str, Any]:
     cfg = load_xunlei_config(_state_root(contract))
     creds = _credentials(contract)
@@ -279,23 +364,7 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
             "connected": False,
             "error": "",
             "config": cfg.payload(token_set=token_set),
-            "summary": {
-                "total": 0,
-                "running": 0,
-                "completed": 0,
-                "paused": 0,
-                "error": 0,
-                "ready_to_ingest": 0,
-                "total_speed": 0,
-                "disk_used": 0,
-                "disk_total": 0,
-                "quota_used": 0,
-                "quota_total": 0,
-                "device_name": "",
-                "device_space": "",
-                "download_paths": [],
-                "mount_label": cfg.path_mappings[0].local_prefix if cfg.path_mappings else "",
-            },
+            "summary": _empty_summary(cfg),
             "tasks": [],
         }
 
@@ -311,23 +380,7 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
             "connected": False,
             "error": str(getattr(exc, "detail", "") or exc),
             "config": cfg.payload(token_set=token_set),
-            "summary": {
-                "total": 0,
-                "running": 0,
-                "completed": 0,
-                "paused": 0,
-                "error": 0,
-                "ready_to_ingest": 0,
-                "total_speed": 0,
-                "disk_used": 0,
-                "disk_total": 0,
-                "quota_used": 0,
-                "quota_total": 0,
-                "device_name": "",
-                "device_space": cfg.device_space,
-                "download_paths": [cfg.download_dir] if cfg.download_dir else [],
-                "mount_label": cfg.path_mappings[0].local_prefix if cfg.path_mappings else "",
-            },
+            "summary": _empty_summary(cfg),
             "tasks": [],
         }
 
@@ -336,6 +389,7 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
     paused = sum(1 for t in tasks if t["status"] == "paused")
     errored = sum(1 for t in tasks if t["status"] == "error")
     ready_to_ingest = sum(1 for t in tasks if t["peach_status"] == "ready_to_ingest")
+    ingested_count = sum(1 for t in tasks if t["peach_status"] == "ingested")
     total_speed = sum(int(t["speed"]) for t in tasks if t["status"] == "running")
 
     mount_label = cfg.path_mappings[0].local_prefix if cfg.path_mappings else ""
@@ -352,6 +406,7 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
             "paused": paused,
             "error": errored,
             "ready_to_ingest": ready_to_ingest,
+            "ingested": ingested_count,
             "total_speed": total_speed,
             "disk_used": device.disk_used,
             "disk_total": device.disk_total,
@@ -386,6 +441,26 @@ def _evaluate_size_filter(resolved: Mapping[str, Any], min_bytes: int) -> dict[s
     }
 
 
+def _classify_resolve_item(
+    resolved: Mapping[str, Any],
+    sf_eval: Mapping[str, Any],
+    matched_asset: Mapping[str, Any] | None,
+    in_xunlei: bool,
+) -> tuple[str, bool, str]:
+    if not resolved.get("ok"):
+        return "error", False, ""
+    if sf_eval["too_small"]:
+        return "too_small", False, ""
+    if matched_asset is not None:
+        reason = detect_upgrade_reason(str(resolved.get("name") or ""), matched_asset)
+        if reason:
+            return "upgrade", True, reason
+        return "in_peach", False, ""
+    if in_xunlei:
+        return "in_xunlei", False, ""
+    return "ready", True, ""
+
+
 def w_xunlei_resolve(contract, body) -> dict[str, Any]:
     if not isinstance(body, Mapping):
         raise UserValueError("api.xunlei.invalidBody")
@@ -401,13 +476,14 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
         min_size_mb = cfg.min_file_size_mb
     min_bytes = min_size_mb * 1024 * 1024 if filter_small else 0
 
-    by_code, _ = _load_library_index(contract)
+    by_code, _, _followed = _load_library_index(contract)
     existing_tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
     existing_hashes = {t["info_hash"] for t in existing_tasks if t.get("info_hash")}
     existing_urls = {t["url"] for t in existing_tasks if t.get("url")}
 
     items: list[dict[str, Any]] = []
-    counts = {"ready": 0, "filtered": 0, "duplicate": 0, "failed": 0}
+    counts = {"ready": 0, "upgrade": 0, "filtered": 0, "duplicate": 0, "failed": 0}
+    status_bucket = {"ready": "ready", "upgrade": "upgrade", "too_small": "filtered", "in_peach": "duplicate", "in_xunlei": "duplicate", "error": "failed"}
 
     for url in urls:
         resolved = client.resolve_url(url)
@@ -417,22 +493,8 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
         matched_asset = by_code.get(ident) if ident else None
         in_xunlei = (resolved.get("info_hash") and resolved["info_hash"] in existing_hashes) or (url in existing_urls)
         sf_eval = _evaluate_size_filter(resolved, min_bytes)
-
-        if not resolved.get("ok"):
-            dedup_status, selected = "error", False
-            counts["failed"] += 1
-        elif sf_eval["too_small"]:
-            dedup_status, selected = "too_small", False
-            counts["filtered"] += 1
-        elif matched_asset is not None:
-            dedup_status, selected = "in_peach", False
-            counts["duplicate"] += 1
-        elif in_xunlei:
-            dedup_status, selected = "in_xunlei", False
-            counts["duplicate"] += 1
-        else:
-            dedup_status, selected = "ready", True
-            counts["ready"] += 1
+        dedup_status, selected, upgrade_reason = _classify_resolve_item(resolved, sf_eval, matched_asset, in_xunlei)
+        counts[status_bucket[dedup_status]] += 1
 
         items.append({
             **resolved,
@@ -440,6 +502,9 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
             "dedup_status": dedup_status,
             "selected": selected,
             "peach_asset": matched_asset,
+            "upgrade_reason": upgrade_reason,
+            "performer": matched_asset.get("creator", "") if matched_asset else "",
+            "followed": bool(matched_asset.get("followed")) if matched_asset else False,
             "kept_file_count": sf_eval["kept_file_count"],
             "filtered_file_count": sf_eval["filtered_file_count"],
             "effective_size": sf_eval["effective_size"],
@@ -517,7 +582,22 @@ def _collect_video_paths(local_target: str) -> list[str]:
     return found
 
 
-def _ingest_local_target(contract, local_target: str) -> dict[str, Any]:
+def _lookup_ingested_asset(contract, video_paths: Sequence[str]) -> tuple[int, str]:
+    if not video_paths:
+        return 0, ""
+    placeholders = ",".join("?" for _ in video_paths)
+    with contract.read_connection() as connection:
+        row = connection.execute(
+            f"SELECT id, COALESCE(code, catalog_title, name, '') AS label "
+            f"FROM asset WHERE path IN ({placeholders}) AND disposal IS NULL ORDER BY id DESC LIMIT 1",
+            list(video_paths),
+        ).fetchone()
+    if row is None:
+        return 0, ""
+    return int(row["id"]), str(row["label"] or "")
+
+
+def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -> dict[str, Any]:
     roots = _declared_roots(contract)
     if not local_target:
         return {"ok": False, "ingested": 0, "error": "未配置对应的本地挂载路径映射"}
@@ -533,8 +613,13 @@ def _ingest_local_target(contract, local_target: str) -> dict[str, Any]:
                 ingested += 1
         except Exception as exc:
             errors.append(str(exc))
-    if ingested > 0 and hasattr(contract, "bump_foreground"):
-        contract.bump_foreground()
+    if ingested > 0:
+        if hasattr(contract, "bump_foreground"):
+            contract.bump_foreground()
+        if notify:
+            asset_id, label = _lookup_ingested_asset(contract, files)
+            if asset_id > 0:
+                NOTICES.add("download", asset_id, label or Path(local_target).name)
     return {
         "ok": ingested > 0 or not errors,
         "ingested": ingested,
@@ -547,14 +632,27 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
     if not isinstance(body, Mapping):
         raise UserValueError("api.xunlei.invalidBody")
     action = str(body.get("action") or "").strip().lower()
-    raw_ids = body.get("task_ids")
-    task_ids = [str(x).strip() for x in (raw_ids if isinstance(raw_ids, Sequence) and not isinstance(raw_ids, (str, bytes)) else []) if str(x).strip()]
-    if action not in {"pause", "resume", "delete", "ingest"}:
+    if action not in {"pause", "resume", "delete", "ingest", "clear_ingested"}:
         raise UserValueError("api.xunlei.invalidAction")
-    if not task_ids:
-        raise UserValueError("api.xunlei.emptyTaskIds")
 
     cfg, client = _build_client(contract)
+
+    if action == "clear_ingested":
+        tasks = client.list_tasks(limit=300, mappings=cfg.path_mappings)
+        annotate_tasks_with_library(contract, tasks)
+        ingested_ids = [t["id"] for t in tasks if t["peach_status"] == "ingested" and t.get("id")]
+        if ingested_ids:
+            client.delete_tasks(ingested_ids, delete_files=False)
+        return {"ok": True, "action": "clear_ingested", "affected": len(ingested_ids), "errors": []}
+
+    raw_ids = body.get("task_ids")
+    task_ids = [
+        str(x).strip()
+        for x in (raw_ids if isinstance(raw_ids, Sequence) and not isinstance(raw_ids, (str, bytes)) else [])
+        if str(x).strip()
+    ]
+    if not task_ids:
+        raise UserValueError("api.xunlei.emptyTaskIds")
 
     if action == "delete":
         delete_files = bool(body.get("delete_files", False))
@@ -576,7 +674,6 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
                 errors.append({"id": tid, "error": str(getattr(exc, "detail", "") or exc)})
         return {"ok": True, "action": action, "affected": affected, "errors": errors}
 
-    # action == "ingest"
     total_ingested = 0
     errors = []
     for tid in task_ids:
@@ -585,13 +682,141 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
             errors.append({"id": tid, "error": "任务不存在"})
             continue
         local_path = task.get("local_path") or map_nas_path_to_local(task.get("nas_path", ""), cfg.path_mappings)
-        res = _ingest_local_target(contract, local_path)
+        res = _ingest_local_target(contract, local_path, notify=True)
         total_ingested += int(res.get("ingested") or 0)
         if res.get("error"):
             errors.append({"id": tid, "error": str(res["error"])})
-    return {
-        "ok": True,
-        "action": "ingest",
-        "affected": total_ingested,
-        "errors": errors,
-    }
+    return {"ok": True, "action": "ingest", "affected": total_ingested, "errors": errors}
+
+
+def _within_mapped_prefixes(local_path: str, cfg: XunleiConfig) -> bool:
+    raw = str(local_path or "").strip()
+    if not raw or ".." in PureWindowsPath(raw).parts:
+        return False
+    norm = str(PureWindowsPath(raw)).rstrip("\\").casefold()
+    for item in cfg.path_mappings:
+        prefix = str(PureWindowsPath(item.local_prefix)).rstrip("\\").casefold()
+        if prefix and (norm == prefix or norm.startswith(prefix + "\\")):
+            return True
+    return False
+
+
+def reveal_xunlei_local_path(contract, body: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(body, Mapping):
+        raise UserValueError("api.xunlei.invalidBody")
+    cfg = load_xunlei_config(_state_root(contract))
+    local_path = str(body.get("local_path") or "").strip()
+    if not local_path and body.get("nas_path"):
+        local_path = map_nas_path_to_local(str(body.get("nas_path") or ""), cfg.path_mappings)
+    if not local_path or not _within_mapped_prefixes(local_path, cfg):
+        raise UserValueError("errors.xunlei.revealOutsideMapping")
+    target = Path(local_path)
+    if not target.exists():
+        raise UserValueError("errors.xunlei.revealMissing")
+    if not reveal_path(target):
+        raise UserValueError("errors.xunlei.revealFailed")
+    return {"ok": True, "path": str(target)}
+
+
+def search_peach_library(contract, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    """供 MCP 工具检索 Peach 本地馆藏（按番号、标题、艺人、厂牌或路径模糊匹配）。"""
+    q = str(query or "").strip()
+    cap = max(1, min(int(limit or 20), 100))
+    like = f"%{q}%"
+    with contract.read_connection() as connection:
+        if q:
+            rows = connection.execute(
+                "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
+                "creator, studio, path, width, height, vcodec, play_count, rating, mtime "
+                "FROM asset WHERE disposal IS NULL AND ("
+                "code LIKE ? OR catalog_title LIKE ? OR original_title LIKE ? OR "
+                "name LIKE ? OR creator LIKE ? OR studio LIKE ? OR path LIKE ?"
+                ") ORDER BY id DESC LIMIT ?",
+                (like, like, like, like, like, like, like, cap),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
+                "creator, studio, path, width, height, vcodec, play_count, rating, mtime "
+                "FROM asset WHERE disposal IS NULL ORDER BY id DESC LIMIT ?",
+                (cap,),
+            ).fetchall()
+    return [
+        {
+            "id": int(r["id"]),
+            "code": str(r["code"] or ""),
+            "title": str(r["title"] or ""),
+            "creator": str(r["creator"] or ""),
+            "studio": str(r["studio"] or ""),
+            "resolution": _resolution_label(r["width"], r["height"], r["vcodec"]),
+            "path": str(r["path"] or ""),
+            "play_count": int(r["play_count"] or 0),
+            "rating": r["rating"],
+            "mtime": str(r["mtime"] or ""),
+        }
+        for r in rows
+    ]
+
+
+class XunleiAutoIngestWatcher:
+    """后台轻量轮询 NAS 迅雷，感知新完成任务后自动登记入库并发送站内通知。"""
+
+    def __init__(self, contract, *, available: bool = True, interval: float = 30.0) -> None:
+        self.contract = contract
+        self.available = available
+        self.interval = max(5.0, float(interval))
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._bootstrapped = False
+        self._seen_completed: set[str] = set()
+
+    def start(self) -> None:
+        if not self.available or self._thread is not None:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="peach-xunlei-ingest", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        self._thread = None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=3.0)
+
+    def poll_once(self) -> int:
+        cfg = load_xunlei_config(_state_root(self.contract))
+        if not cfg.address or not cfg.auto_ingest or not cfg.path_mappings:
+            return 0
+        try:
+            _, client = _build_client(self.contract, cfg)
+            tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
+        except Exception:
+            return 0
+        completed_ids = {t["id"] for t in tasks if t.get("status") == "completed" and t.get("id")}
+        if not self._bootstrapped:
+            self._seen_completed.update(completed_ids)
+            self._bootstrapped = True
+            return 0
+        newly_done = [t for t in tasks if t.get("id") in (completed_ids - self._seen_completed)]
+        if not newly_done:
+            return 0
+        annotate_tasks_with_library(self.contract, newly_done)
+        ingested_total = 0
+        for task in newly_done:
+            tid = task["id"]
+            if task.get("peach_status") == "ready_to_ingest" and task.get("local_path"):
+                if _local_path_exists(task["local_path"]):
+                    res = _ingest_local_target(self.contract, task["local_path"], notify=True)
+                    ingested_total += int(res.get("ingested") or 0)
+                    self._seen_completed.add(tid)
+            else:
+                self._seen_completed.add(tid)
+        return ingested_total
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            try:
+                self.poll_once()
+            except Exception:
+                LOGGER.debug("xunlei auto-ingest poll failed", exc_info=True)

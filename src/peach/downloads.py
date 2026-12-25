@@ -332,7 +332,7 @@ class OfflineProvider(Protocol):
 
 PROVIDER_LABELS = {"115": "115", "pikpak": "PikPak"}
 #: 本地下载器不参与云下载的默认渠道表；只在渠道发现里出现。
-LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "aria2": "aria2"}
+LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "aria2": "aria2", "xunlei": "迅雷 NAS"}
 
 # ---------------------------------------------------------------- 时间
 
@@ -1378,6 +1378,15 @@ class DownloadService:
         return self.store.get(task_id)
 
     def _provider_state(self, key: str) -> dict:
+        if key == "xunlei":
+            from .downloads_xunlei import load_xunlei_config
+            xunlei_cfg = load_xunlei_config(self.state_root)
+            return {
+                "key": "xunlei",
+                "label": LOCAL_PROVIDER_LABELS["xunlei"],
+                "configured": bool(xunlei_cfg.address and xunlei_cfg.download_dir),
+                "target": xunlei_cfg.download_dir,
+            }
         if key in {"transmission", "aria2"}:
             from .downloads_rpc_settings import read_client
             values = read_client(self.credentials, key)

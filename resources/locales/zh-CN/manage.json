@@ -1396,24 +1396,29 @@
       "pause": "批量暂停",
       "resume": "批量继续",
       "ingest": "批量触发 Peach 入库",
-      "delete": "批量删除"
+      "delete": "批量删除",
+      "clear_ingested": "清理已入库记录"
     },
     "receipts": {
       "pause": "已暂停 {{count}} 个迅雷任务",
       "resume": "已恢复 {{count}} 个迅雷任务",
       "delete": "已删除 {{count}} 个迅雷任务",
       "ingest": "已将 {{count}} 个视频文件登记入库",
+      "clear_ingested": "已清理 {{count}} 条已入库任务记录（保留盘上文件）",
       "submitted": "已向 NAS 提交 {{count}} 个下载任务",
       "saved": "迅雷 NAS 连接设置已保存"
     },
     "actions": {
       "batchAdd": "批量新建下载",
       "ingestAllReady": "扫描待入库 ({{count}})",
+      "clearIngested": "清理已入库 ({{count}})",
       "refresh": "刷新",
       "settings": "迅雷连接设置",
       "pause": "暂停任务",
       "resume": "继续任务",
       "ingestNow": "立即入库",
+      "reveal": "定位本地文件",
+      "removeItem": "移出列表",
       "delete": "删除任务",
       "play": "播放",
       "openDetail": "查看详情",
@@ -1440,9 +1445,11 @@
     },
     "peach": {
       "ingested": "已入库",
+      "upgrade": "可洗版 ({{reason}})",
       "duplicate": "Peach 已有同番号",
       "readyToIngest": "待入库",
       "untracked": "未入库",
+      "followed": "已关注",
       "error": "资源异常"
     },
     "empty": {
@@ -1462,11 +1469,13 @@
       "placeholder": "magnet:?xt=urn:btih:... ed2k://|file|...\n支持空格或换行分隔，粘贴后自动解析并查重",
       "summaryPrefix": "解析结果 ({{total}})",
       "summaryReady": "{{count}} 条可下载",
+      "summaryUpgrade": "{{count}} 条可洗版升级",
       "summaryDup": "{{count}} 条 Peach 已有",
       "summaryFailed": "{{count}} 条失败",
       "skipExistingToggle": "自动跳过 Peach 已有同番号资源",
       "fileCount": "{{count}} 个文件",
       "statusReady": "未入库 · 可下载",
+      "statusUpgrade": "可洗版 ({{reason}})",
       "statusInPeach": "Peach 库中已有",
       "statusInPeachRes": "Peach 已有 ({{resolution}})",
       "statusInXunlei": "迅雷队列已有",
@@ -1512,6 +1521,10 @@
       "checking": "检测中…",
       "checkOk": "连接成功：{{device}}（迅雷 v{{version}}）",
       "checkFailed": "连接失败，请核对代理地址与 Token",
+      "mcpTitle": "MCP 接入端点",
+      "mcpHint": "支持 Antigravity / Claude / Cursor 直接查询馆藏并提交迅雷任务",
+      "mcpCopy": "复制地址",
+      "mcpCopied": "已复制",
       "save": "保存配置",
       "saving": "保存中…"
     }

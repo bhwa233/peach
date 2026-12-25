@@ -490,6 +490,18 @@ def _own_data_path(raw: str) -> Path | None:
     return None
 
 
+@router.post("/api/xunlei/reveal")
+def reveal_xunlei(request: Request, body: dict[str, Any] = Body(default_factory=dict), _args=Depends(require_auth)):
+    """在本机资源管理器中定位威联通迅雷映射目录内的已下载文件。"""
+    if not local_client(request):
+        raise HTTPException(403, message_fields("api.configuration.openOnHost"))
+    from . import web_xunlei
+    try:
+        return web_xunlei.reveal_xunlei_local_path(request.app.state.web_contract, body)
+    except UserFacingError as exc:
+        raise HTTPException(400, error_fields(exc)) from exc
+
+
 @router.post("/api/reveal")
 def reveal(request: Request, body: dict[str, Any] = Body(default_factory=dict), args: dict[str, str] = Depends(require_auth)):
     """定位文件；无桌面时返回服务端路径。媒体按 `id`，应用数据按 `path`。
