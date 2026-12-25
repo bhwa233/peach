@@ -120,12 +120,7 @@ class LibraryChannels:
         if not (cfg.address and cfg.download_dir and cfg.path_mappings):
             return None
         local_prefix = cfg.path_mappings[0].local_prefix
-        declared_locals = tuple(service.landing.declared_roots.get("local", ()))
-        media_root = next(
-            (r for r in declared_locals if root_key(local_prefix).startswith(root_key(r))),
-            declared_locals[0] if declared_locals else local_prefix,
-        )
-        return (media_root, cfg.download_dir, local_prefix)
+        return (local_prefix, cfg.download_dir, cfg.download_dir)
 
     def _discover(self, config, roots, prefixes, names, token, logged_in, owner=""):
         rows, problems = [], []

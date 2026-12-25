@@ -70,6 +70,8 @@ def build_download_service(*, database: LedgerDatabase, state_root: Path,
             return XunleiProvider(
                 XunleiClient(xunlei_cfg.address, xunlei_token, device_space=xunlei_cfg.device_space),
                 mappings=xunlei_cfg.path_mappings,
+                filter_small_files=xunlei_cfg.filter_small_files,
+                min_file_size_mb=xunlei_cfg.min_file_size_mb,
             )
         raise DownloadError("config", "errors.webDownloads.unknownChannel", {"key": key})
 

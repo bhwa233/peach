@@ -718,21 +718,44 @@ class XunleiProvider:
     key = "xunlei"
     label = "迅雷 NAS"
 
-    def __init__(self, client: XunleiClient, *, mappings: Sequence[PathMapping] = ()) -> None:
+    def __init__(
+        self,
+        client: XunleiClient,
+        *,
+        mappings: Sequence[PathMapping] = (),
+        filter_small_files: bool = True,
+        min_file_size_mb: int = 500,
+    ) -> None:
         self.client = client
         self.mappings = tuple(mappings)
+        self.filter_small_files = bool(filter_small_files)
+        self.min_file_size_mb = max(0, int(min_file_size_mb))
 
     def submit(self, magnet: Magnet, target: str) -> RemoteStatus:
         resolved = self.client.resolve_url(magnet.uri)
         if not resolved.get("ok"):
             raise DownloadError("invalid_link", "errors.xunlei.resolveFailed", {"reason": resolved.get("error", "")})
+        sub_files = resolved.get("sub_files") if isinstance(resolved.get("sub_files"), list) else []
+        min_bytes = self.min_file_size_mb * 1024 * 1024 if self.filter_small_files else 0
+        file_size = int(resolved.get("file_size") or 0)
+        file_count = int(resolved.get("file_count") or 1)
+        sub_file_index = ""
+        if min_bytes > 0 and sub_files:
+            kept = [sf for sf in sub_files if int(sf.get("file_size") or 0) >= min_bytes]
+            if kept and len(kept) < len(sub_files):
+                indices = [int(sf["file_index"]) for sf in kept if int(sf.get("file_index", -1)) >= 0]
+                if indices:
+                    sub_file_index = format_sub_file_index(indices)
+                    file_count = len(kept)
+                    file_size = sum(int(sf.get("file_size") or 0) for sf in kept)
         created = self.client.create_task(
             url=magnet.uri,
             name=resolved["name"] or magnet.name or magnet.info_hash,
             file_name=resolved["file_name"] or magnet.name or magnet.info_hash,
-            file_size=int(resolved.get("file_size") or 0),
-            total_file_count=int(resolved.get("file_count") or 1),
+            file_size=file_size,
+            total_file_count=file_count,
             target_dir=target,
+            sub_file_index=sub_file_index,
         )
         return RemoteStatus(RUNNING, created.get("id") or magnet.info_hash, created.get("name") or resolved["name"])
 

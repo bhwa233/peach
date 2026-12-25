@@ -18,6 +18,7 @@ import { recordWantMagnets, recordFoundWants, invalidateWants } from './wants';
 import { Disclosure } from '../settings/section';
 import { cachedResources, rememberResources, resourcesFresh } from './resource-cache';
 import { providerIcon, ScrapeSourceLabel } from '../components/source-label';
+import { createXunleiTasks } from '../xunlei/xunlei-api';
 import { resourceSize, resourceSourceKey } from './resource-display';
 import { ResourceWarningNotes, type ResourceWarnings } from './resource-warning-notes';
 import { codedText, serverLabel } from '../../core/server-text';
@@ -138,8 +139,32 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
     }
   }, [query.data, query.dataUpdatedAt, queryUrl, want.id, readOnly]);
   const configured = downloads?.providers.find((row) => row.key === provider && row.configured);
+  const canDownload = (candidate: MagnetCandidate) =>
+    candidate.protocol === 'magnet' || (candidate.protocol === 'ed2k' && configured?.key === 'xunlei');
   const add = (candidate: MagnetCandidate) => {
-    if (readOnly || !downloads?.available || !configured || candidate.protocol !== 'magnet') return;
+    if (readOnly || !downloads?.available || !configured || !canDownload(candidate)) return;
+    if (candidate.protocol === 'ed2k' && configured.key === 'xunlei') {
+      void action.run(candidate.id, async () => {
+        const res = await createXunleiTasks({
+          items: [{
+            url: candidate.uri,
+            name: '',
+            file_name: '',
+            file_size: 0,
+            file_count: 1,
+          }],
+          target_dir: configured.target,
+        });
+        if (res.submitted <= 0) {
+          throw new Error(res.errors[0]?.error || t('catalog:wantMagnets.addFailed'));
+        }
+        return res;
+      }, () => {
+        setSubmitted((current) => [...current, candidate.id]);
+        toast(t('catalog:wantMagnets.downloadAdded', { name: candidate.name }));
+      });
+      return;
+    }
     void action.run(candidate.id, async (signal) => {
       const result = await apiSend<DownloadSubmitResult>(DOWNLOADS_URL, {
         magnet: candidate.uri, provider: configured.key, target: configured.target,
@@ -216,7 +241,7 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
               </ButtonLink>
               <Button variant="secondary" size="small" leadingIcon={RiFileCopyLine} {...busyProps(action.busy === `copy:${candidate.id}`)}
                 onClick={() => copy(candidate)}>{t('catalog:wantMagnets.copyLink')}</Button>
-              {candidate.protocol === 'magnet' ?
+              {canDownload(candidate) ?
               <Button variant="primary" size="small" leadingIcon={configured ? providerIcon(configured.key) : RiCloudLine} title={configured ? t('catalog:wantMagnets.downloadTo', { provider: configured.label }) : undefined} disabled={readOnly || !downloads?.available || !configured || added}
                 {...busyProps(action.busy === candidate.id)} onClick={() => add(candidate)}>
                 {added ? t('catalog:wantMagnets.added') : t('catalog:wantMagnets.addDownload')}

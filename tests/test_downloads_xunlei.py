@@ -28,7 +28,7 @@ from peach.downloads_xunlei import (
     save_xunlei_token,
     _SALT_CACHE,
 )
-from peach.downloads import DONE, RUNNING, DownloadError, Magnet
+from peach.downloads import DONE, RUNNING, DownloadError, DownloadTask, Landing, Magnet
 from peach.downloads_channels import LibraryChannels
 from peach.follow_secrets import CredentialStore
 from peach.migrations import upgrade
@@ -288,11 +288,16 @@ class XunleiCoreTests(unittest.TestCase):
         self.assertEqual(tasks[0]["local_path"], r"V:\迅雷下载\MIDV-842.4K.HEVC.mkv")
         self.assertEqual(tasks[0]["status"], "running")
 
-        # OfflineProvider adapter
-        provider = XunleiProvider(client)
-        magnet = Magnet("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "MIDV-842")
+        # OfflineProvider adapter (including automatic <500 MB sub-file filtering)
+        created_log: list[dict] = []
+        transport_filter = _mock_transport(tasks_state, created_log=created_log)
+        client_filter = XunleiClient("http://192.168.50.32:21067", "secret-tok", transport=transport_filter)
+        provider = XunleiProvider(client_filter, filter_small_files=True, min_file_size_mb=500)
+        magnet = Magnet("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&dn=BUNDLE", "MIDV-842")
         remote = provider.submit(magnet, "/share/CACHEDEV2_DATA/movie/迅雷下载/")
         self.assertEqual(remote.state, RUNNING)
+        self.assertEqual(created_log[-1]["params"]["sub_file_index"], "0")
+        self.assertEqual(created_log[-1]["file_size"], "6400000000")
 
         class _StubTask:
             remote_id = remote.remote_id
@@ -631,6 +636,26 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         self.assertEqual(len(xunlei_rows), 1)
         self.assertEqual(xunlei_rows[0]["kind"], "local")
         self.assertIn("迅雷 NAS", xunlei_rows[0]["label"])
+        self.assertEqual(xunlei_rows[0]["root"], r"V:\迅雷下载")
+        self.assertEqual(xunlei_rows[0]["local_root"], "/share/CACHEDEV2_DATA/movie/迅雷下载/")
+
+        # Landing.ledger_path maps NAS save path -> Windows local library path cleanly
+        landing = Landing(None, declared_roots={"local": (r"V:\迅雷下载",)})
+        landing.channel_catalog = lambda: snap
+        task = DownloadTask(
+            id=1,
+            info_hash="b" * 40,
+            provider="xunlei",
+            source_uri="magnet:?xt=urn:btih:" + "b" * 40,
+            display_name="MIDV-842.4K.HEVC.mkv",
+            target="/share/CACHEDEV2_DATA/movie/迅雷下载",
+            state="remote_done",
+            remote_name="MIDV-842.4K.HEVC.mkv",
+        )
+        self.assertEqual(
+            landing.ledger_path(task, DownloadConfig()),
+            ("local", r"V:\迅雷下载\MIDV-842.4K.HEVC.mkv"),
+        )
 
 
 if __name__ == "__main__":
