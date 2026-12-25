@@ -142,17 +142,19 @@ function StageDialog({ view: current }: { view: View }) {
   const { phase, content } = current;
   /* 原地换条时关注详情按条目重建：选中的那份媒体、写操作的忙碌与失败都只属于上一条。作品详情
      自己按条目给 `Detail` 换键，队列取数留在外层不重来。 */
-  const body = content.kind === 'item'
-    ? <ItemDetailPage {...content.props} />
-    : content.kind === 'jav'
-      ? (() => {
-        const { JavDetailPage } = javDetailPageChunk.get();
-        return <JavDetailPage key={content.props.code} {...content.props} cardCover={current.cover} />;
-      })()
-      : (() => {
-        const { FollowDetailPage } = followDetailPageChunk.get();
-        return <FollowDetailPage key={content.props.id} {...content.props} />;
-      })();
+  const body = phase === 'skeleton'
+    ? null
+    : content.kind === 'item'
+      ? <ItemDetailPage {...content.props} />
+      : content.kind === 'jav'
+        ? (() => {
+          const { JavDetailPage } = javDetailPageChunk.get();
+          return <JavDetailPage key={content.props.code} {...content.props} cardCover={current.cover} />;
+        })()
+        : (() => {
+          const { FollowDetailPage } = followDetailPageChunk.get();
+          return <FollowDetailPage key={content.props.id} {...content.props} />;
+        })();
   return (
     <dialog ref={ref} id="stage" data-stage="" data-stage-kind={content.kind} data-cover-entry={current.cover ? '' : undefined} aria-label={t('catalog:stagePlayer.detailsLabel')}
       onKeyDown={(event) => {
@@ -293,8 +295,8 @@ async function open(request: StageRequest, returnPosition?: StageReturnPosition 
   const waiting = (content.kind === 'item'
     ? prefetchItemDetail(content.props, abort.signal)
     : content.kind === 'jav'
-      ? Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal)])
-      : Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal)])
+      ? Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal).catch(() => {})])
+      : Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal).catch(() => {})])
   ).catch(() => {});
   if (mine !== generation || view?.request !== request) { await waiting; return }
   const cached = cachedContent(content);
@@ -379,8 +381,8 @@ async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<v
   }
   try {
     if (content.kind === 'item') await prefetchItemDetail(content.props, abort.signal);
-    else if (content.kind === 'jav') await Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal)]);
-    else await Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal)]);
+    else if (content.kind === 'jav') await Promise.all([javDetailPageChunk.preload(), prefetchJavDetail(content.props, abort.signal).catch(() => {})]);
+    else await Promise.all([followDetailPageChunk.preload(), prefetchFollowDetail(content.props, abort.signal).catch(() => {})]);
   } catch {
     if (abort.signal.aborted) return;
   }
