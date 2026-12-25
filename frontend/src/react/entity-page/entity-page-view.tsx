@@ -41,6 +41,13 @@ import {
 import { MergeDialog } from './merge-dialog';
 import { NameContributionDialog } from './name-contribution-dialog';
 import { useEntityOnline } from './use-entity-online';
+import {
+  ActressCatalogGrid,
+  ActressCatalogToolbar,
+  useActressCatalogQuery,
+  type CatalogScope,
+  type EditionFilter,
+} from './actress-catalog-workspace';
 import { PENDING_REFETCH_MS, usePendingWorkRefetch } from '../components/pending-work';
 import { t } from '../../i18n';
 import { codedText } from '../../core/server-text';
@@ -409,6 +416,24 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
     ? { kind: kind === 'studio' ? 'studios' : 'performers', people: roster, layout: props.peopleLayout } : null),
   [kind, props.peopleLayout, roster]);
 
+  /* ── 女优全集视图（默认只看已有，零额外请求；切换未下载/全部或规格快筛时加载全集） ── */
+  const isJavPerformer = kind === 'performer' && javPage;
+  const [catalogScope, setCatalogScope] = useState<CatalogScope>('owned');
+  const [editionFilter, setEditionFilter] = useState<EditionFilter>('all');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogSort, setCatalogSort] = useState<'ingested' | 'release'>('ingested');
+  useEffect(() => {
+    setCatalogScope('owned');
+    setEditionFilter('all');
+    setCatalogSearch('');
+  }, [entity.canonical_name]);
+  const useCustomCatalog = isJavPerformer && view === 'videos' && (catalogScope !== 'owned' || editionFilter !== 'all');
+  const actressCatalogMeta = useActressCatalogQuery(
+    entity.canonical_name || name,
+    useCustomCatalog,
+    catalogScope !== 'owned',
+  );
+
   return (
     <>
       <EntityHeroPage key={avatarEpoch} kind={kind} name={name} entity={entity}
@@ -417,14 +442,51 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
       {contributingName && entityId ? <NameContributionDialog entityId={Number(entityId)} close={() => setContributingName(false)}
         saved={() => helpers.receipt(t('catalog:seedName.saved'))} /> : null}
       {createPortal(
-        <EntityFilterPage kind={kind} name={name} view={view} views={views} state={filters.state || ''}
-          states={props.states} query={filters.q || ''} tags={tags} combo={combo} readout={readout} busy={busy}
-          video={worksEmpty ? null : video} photo={photo} online={view === 'online' ? online.head : null} actions={filterActions}
-          helpers={filterHelpers} />,
+        <>
+          {isJavPerformer && view === 'videos' ? (
+            <ActressCatalogToolbar
+              performer={entity.canonical_name || name}
+              ownedCount={entity.asset_count || 0}
+              scope={catalogScope}
+              edition={editionFilter}
+              query={catalogSearch}
+              sort={catalogSort}
+              onlineLoaded={Boolean(actressCatalogMeta.data?.online_loaded)}
+              counts={actressCatalogMeta.data?.counts}
+              isFetchingOnline={actressCatalogMeta.isFetching && catalogScope !== 'owned'}
+              onScopeChange={(next) => {
+                setCatalogScope(next);
+                if (next === 'unowned') setEditionFilter('all');
+              }}
+              onEditionChange={setEditionFilter}
+              onQueryChange={setCatalogSearch}
+              onSortChange={setCatalogSort}
+            />
+          ) : null}
+          {!useCustomCatalog ? (
+            <EntityFilterPage kind={kind} name={name} view={view} views={views} state={filters.state || ''}
+              states={props.states} query={filters.q || ''} tags={tags} combo={combo} readout={readout} busy={busy}
+              video={worksEmpty ? null : video} photo={photo} online={view === 'online' ? online.head : null} actions={filterActions}
+              helpers={filterHelpers} />
+          ) : null}
+        </>,
         hosts.filter)}
       {createPortal(
-        <EntityFolderWorkspace enabled={view === 'videos'}>
-          {view === 'photos' && shuffleFailure?.set === wallSet
+        <EntityFolderWorkspace enabled={view === 'videos' && !useCustomCatalog}>
+          {useCustomCatalog ? (
+            <ActressCatalogGrid
+              performer={entity.canonical_name || name}
+              layout={layout}
+              scope={catalogScope}
+              edition={editionFilter}
+              query={catalogSearch}
+              sort={catalogSort}
+              onOpenAsset={(assetId, code, title, anchor) => {
+                props.card.actions.open({ id: assetId, code, name: title, is_jav: true }, anchor);
+              }}
+              receipt={helpers.receipt}
+            />
+          ) : view === 'photos' && shuffleFailure?.set === wallSet
             ? <Note tone="error" title={<span data-copy-key="catalog.entityPage.shufflePhotosFailure">{t('catalog:entityPage.shufflePhotosFailure')}</span>}
               action={<Button size="small" variant="secondary" onClick={() => { void filterActions.reshuffle() }}>{t('catalog:shared.retryNow')}</Button>}>
               {shuffleFailure.message}

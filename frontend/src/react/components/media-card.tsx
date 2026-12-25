@@ -260,6 +260,33 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   const { avatar, who, cast } = identityParts(item, actions.openEntity);
   const tags = (item.follow_tags || item.tags || []).slice(0, 3);
   const trash = item.disposal === 'trash';
+  const ingestedDate = typeof item.first_seen === 'string' && item.first_seen.length >= 10 ? item.first_seen.slice(0, 10) : '';
+  const javSpecPills = item.is_jav ? (() => {
+    const raw = String(item.name || '');
+    const code = String(item.code || '');
+    const idx = code ? raw.toUpperCase().indexOf(code.toUpperCase()) : -1;
+    const tail = idx >= 0 ? raw.slice(idx + code.length) : raw;
+    // i18n-exempt: 文件名中常见的修复版关键字匹配
+    const isLtx = /(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复/i.test(tail);
+    const has4k = (Number(item.width) >= 3800 || Number(item.height) >= 2100) || /(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])/i.test(tail);
+    const badges = Array.isArray(item.edition_badges) ? item.edition_badges : [];
+    const pills: { key: string; label: string; cls: string }[] = [];
+    if (isLtx) {
+      pills.push({
+        key: 'ltx',
+        label: t('catalog:actressCatalog.tagLtx'),
+        cls: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
+      });
+    }
+    if (!isLtx && !has4k && badges.length === 0) {
+      pills.push({
+        key: 'ordinary',
+        label: t('catalog:actressCatalog.tagOrdinary'),
+        cls: 'border-neutral-700 bg-neutral-800/80 text-neutral-400',
+      });
+    }
+    return pills;
+  })() : [];
 
   const pointerDown = (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || selectMode || hasSelectionModifier(event)) return;
@@ -369,7 +396,28 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
             {who}{cast}
             {why && variant !== 'next' ? <span data-media-why="" title={why}>{why}</span> : null}
             <span data-media-facts="">
-              {item.is_jav && item.release_date ? <CardDate value={item.release_date} label={item.release_date} /> : null}
+              {javSpecPills.map((pill) => (
+                <span
+                  key={pill.key}
+                  className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-medium leading-4 ${pill.cls}`}
+                >
+                  {pill.label}
+                </span>
+              ))}
+              {ingestedDate ? (
+                <CardDate
+                  value={ingestedDate}
+                  label={t('catalog:actressCatalog.ingestedDate', { date: ingestedDate })}
+                  title={t('catalog:actressCatalog.ingestedDate', { date: ingestedDate })}
+                />
+              ) : null}
+              {item.is_jav && item.release_date ? (
+                <CardDate
+                  value={item.release_date}
+                  label={t('catalog:actressCatalog.releaseDate', { date: item.release_date })}
+                  title={t('catalog:actressCatalog.releaseDate', { date: item.release_date })}
+                />
+              ) : null}
               <span data-media-size=""><Icon name="hard-drive" />{Number(shownSize) > 0 ? fmtSize(Number(shownSize)) : t('shell:fileSize.unknown')}</span>
             </span>
           </div>

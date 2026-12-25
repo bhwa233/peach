@@ -490,6 +490,16 @@ def _own_data_path(raw: str) -> Path | None:
     return None
 
 
+@router.get("/api/xunlei/actress-catalog")
+def xunlei_actress_catalog(request: Request, _args=Depends(require_auth)):
+    """女优全集视图（本地已有 + 迅雷下载中 + DMM 在线全集）。"""
+    from . import web_xunlei
+    try:
+        return web_xunlei.q_xunlei_actress_catalog(request.app.state.web_contract, dict(request.query_params))
+    except UserFacingError as exc:
+        raise HTTPException(400, error_fields(exc)) from exc
+
+
 @router.post("/api/xunlei/reveal")
 def reveal_xunlei(request: Request, body: dict[str, Any] = Body(default_factory=dict), _args=Depends(require_auth)):
     """在本机资源管理器中定位威联通迅雷映射目录内的已下载文件。"""

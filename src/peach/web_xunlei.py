@@ -7,6 +7,7 @@ import re
 import threading
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, Sequence
+from urllib.parse import quote
 
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
@@ -39,7 +40,9 @@ _LINK_SPLIT_RE = re.compile(
 _RE_4K = re.compile(r"(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])", re.IGNORECASE)
 _RE_LTX = re.compile(r"(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复", re.IGNORECASE)
 _RE_UC = re.compile(r"(?:-uc|-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出", re.IGNORECASE)
-_RE_CN = re.compile(r"(?:-uc|-c)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)
+_RE_UC_EXACT = re.compile(r"(?:^|[\s._\-\[\(])uc(?:$|[\s._\-\]\)])|-uc(?:$|[\s._\-\]\)])", re.IGNORECASE)
+_RE_CRACKED = re.compile(r"(?:-u|-umr|-c-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出|ai去码", re.IGNORECASE)
+_RE_CN = re.compile(r"(?:-uc|-c|-ch)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)
 
 
 def extract_download_links(raw: Any) -> list[str]:
@@ -115,6 +118,48 @@ def _text_quality_flags(text: str) -> dict[str, bool]:
         "is_uc": bool(_RE_UC.search(sample)),
         "is_cn": bool(_RE_CN.search(sample)),
     }
+
+
+def classify_video_editions(
+    name: Any,
+    path: Any = "",
+    width: Any = 0,
+    height: Any = 0,
+    code: Any = "",
+) -> list[str]:
+    """识别单个作品文件的组合规格标签：ltx / 4k / uc / cracked / cn；全无则返回 ['ordinary']。"""
+    sample = f"{name or ''} {path or ''}"
+    code_str = str(code or "").strip()
+    after_code = sample
+    if code_str:
+        idx = sample.upper().find(code_str.upper())
+        if idx >= 0:
+            after_code = sample[idx + len(code_str):]
+    w, h = int(width or 0), int(height or 0)
+    is_ltx = bool(_RE_LTX.search(after_code))
+    is_4k = w >= 3800 or h >= 2100 or bool(_RE_4K.search(after_code))
+    is_uc_exact = bool(_RE_UC_EXACT.search(after_code))
+    is_cracked = bool(_RE_CRACKED.search(after_code))
+    is_cn = bool(_RE_CN.search(after_code))
+    tags: list[str] = []
+    if is_ltx:
+        tags.append("ltx")
+    if is_4k:
+        tags.append("4k")
+    if is_uc_exact or (is_cracked and is_cn):
+        tags.append("uc")
+    elif is_cracked:
+        tags.append("cracked")
+    elif is_cn:
+        tags.append("cn")
+    return tags or ["ordinary"]
+
+
+def _format_first_seen_date(value: Any) -> str:
+    text = str(value or "").strip()
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        return text[:10]
+    return ""
 
 
 def detect_upgrade_reason(incoming_name: str, existing_asset: Mapping[str, Any] | None) -> str:
@@ -820,3 +865,255 @@ class XunleiAutoIngestWatcher:
                 self.poll_once()
             except Exception:
                 LOGGER.debug("xunlei auto-ingest poll failed", exc_info=True)
+
+
+def _asset_cover_url(contract, asset_id: int, code: str) -> str:
+    from .web_catalog import artwork_key
+    key = artwork_key(asset_id, code or None)
+    if key and hasattr(contract, "has_cover") and contract.has_cover(key):
+        return f"/cover?code={quote(key)}&thumb=2"
+    return f"/poster?id={asset_id}"
+
+
+def _load_actress_owned_assets(contract, performer_name: str) -> list[dict[str, Any]]:
+    from . import entities
+    norm = entities.normalize_entity_name(performer_name)
+    with contract.read_connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT a.id, a.code, a.name, a.path, "
+            "COALESCE(NULLIF(a.catalog_title, ''), NULLIF(a.original_title, ''), a.name) AS title, "
+            "a.release_date, a.first_seen, a.duration, a.size, a.width, a.height, a.vcodec, a.play_count "
+            "FROM asset a "
+            "JOIN asset_entity ae ON ae.asset_id = a.id "
+            "JOIN entity e ON e.id = ae.entity_id "
+            "WHERE a.disposal IS NULL AND a.medium = 'video' "
+            "AND e.kind = 'performer' AND (e.canonical_name = ? OR e.normalized_name = ?) "
+            "ORDER BY COALESCE(a.first_seen, '') DESC, a.id DESC",
+            (performer_name, norm),
+        ).fetchall()
+    result: list[dict[str, Any]] = []
+    for r in rows:
+        code = str(r["code"] or "").strip().upper()
+        editions = classify_video_editions(r["name"], r["path"], r["width"], r["height"], code)
+        result.append({
+            "key": release_identity(code) if code else f"asset:{r['id']}",
+            "asset_id": int(r["id"]),
+            "code": code,
+            "title": str(r["title"] or r["name"] or ""),
+            "name": str(r["name"] or ""),
+            "release_date": str(r["release_date"] or "")[:10],
+            "first_seen": _format_first_seen_date(r["first_seen"]),
+            "first_seen_raw": str(r["first_seen"] or ""),
+            "duration": int(r["duration"] or 0),
+            "size": int(r["size"] or 0),
+            "resolution": _resolution_label(r["width"], r["height"], r["vcodec"]),
+            "editions": editions,
+            "status": "owned",
+            "cover_url": _asset_cover_url(contract, int(r["id"]), code),
+            "javdb_url": f"https://javdb.com/search?q={quote(code)}&f=all" if code else "",
+            "dmm_url": "",
+            "pre_order": False,
+            "xunlei": None,
+        })
+    return result
+
+
+def _load_actress_xunlei_map(contract) -> dict[str, dict[str, Any]]:
+    cfg = load_xunlei_config(_state_root(contract))
+    if not cfg.address:
+        return {}
+    try:
+        _, client = _build_client(contract, cfg)
+        tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
+    except Exception:
+        return {}
+    by_ident: dict[str, dict[str, Any]] = {}
+    for t in tasks:
+        if t.get("status") not in ("running", "pending", "paused"):
+            continue
+        code = _extract_code(str(t.get("name") or ""), str(t.get("url") or ""))
+        ident = release_identity(code) if code else ""
+        if ident and ident not in by_ident:
+            by_ident[ident] = {
+                "task_id": str(t.get("id") or ""),
+                "progress": int(t.get("progress") or 0),
+                "speed": int(t.get("speed") or 0),
+                "status": str(t.get("status") or ""),
+                "name": str(t.get("name") or ""),
+            }
+    return by_ident
+
+
+def _load_actress_dmm_works(contract, performer_name: str, *, max_pages: int = 4) -> tuple[list[dict[str, Any]], int, str]:
+    from . import web_jav_catalog
+    try:
+        first = web_jav_catalog.q_jav_catalog(contract, {"performer": performer_name, "page": "1"})
+    except Exception as exc:
+        return [], 0, str(getattr(exc, "detail", "") or exc)
+    rows = list(first.get("items") or [])
+    total = int(first.get("total") or len(rows))
+    pages = min(max_pages, int(first.get("pages") or 1))
+    for p in range(2, pages + 1):
+        try:
+            nxt = web_jav_catalog.q_jav_catalog(contract, {"performer": performer_name, "page": str(p)})
+            rows.extend(nxt.get("items") or [])
+        except Exception:
+            break
+    return rows, total, ""
+
+
+def _merge_edition_tags(existing: list[str], extra: list[str]) -> list[str]:
+    merged = [tag for tag in dict.fromkeys([*existing, *extra]) if tag != "ordinary"]
+    return merged or ["ordinary"]
+
+
+def _count_actress_catalog(items: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    counts = {
+        "owned": 0, "downloading": 0, "unowned": 0, "all": len(items),
+        "ltx": 0, "k4": 0, "uc_cracked": 0, "ordinary": 0,
+    }
+    for it in items:
+        st = it["status"]
+        if st in counts:
+            counts[st] += 1
+        if st == "owned":
+            eds = set(it.get("editions") or ())
+            if "ltx" in eds:
+                counts["ltx"] += 1
+            if "4k" in eds:
+                counts["k4"] += 1
+            if "uc" in eds or "cracked" in eds:
+                counts["uc_cracked"] += 1
+            if "ordinary" in eds:
+                counts["ordinary"] += 1
+    return counts
+
+
+def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any]:
+    """女优资料页全集视图：融合本地已有（含入库时间与规格标签）、迅雷下载中与 DMM 在线全集。"""
+    name = str(args.get("name") or "").strip()
+    if not name:
+        raise UserValueError("api.xunlei.invalidBody")
+    include_online = str(args.get("include_online") or "").strip().lower() in ("1", "true", "yes")
+    owned_rows = _load_actress_owned_assets(contract, name)
+    xunlei_map = _load_actress_xunlei_map(contract)
+
+    merged: dict[str, dict[str, Any]] = {}
+    for row in owned_rows:
+        key = row["key"]
+        if key in merged:
+            merged[key]["editions"] = _merge_edition_tags(merged[key]["editions"], row["editions"])
+            if row["first_seen"] > merged[key]["first_seen"]:
+                merged[key]["first_seen"] = row["first_seen"]
+            continue
+        if key in xunlei_map:
+            row["xunlei"] = xunlei_map[key]
+        merged[key] = row
+
+    online_total = 0
+    online_error = ""
+    if include_online:
+        dmm_rows, online_total, online_error = _load_actress_dmm_works(contract, name)
+        for work in dmm_rows:
+            code = str(work.get("code") or "").strip().upper()
+            ident = release_identity(code) if code else ""
+            if not ident:
+                continue
+            if ident in merged:
+                if not merged[ident]["dmm_url"] and work.get("url"):
+                    merged[ident]["dmm_url"] = str(work["url"])
+                if not merged[ident]["release_date"] and work.get("date"):
+                    merged[ident]["release_date"] = str(work["date"])[:10]
+                continue
+            xl = xunlei_map.get(ident)
+            merged[ident] = {
+                "key": ident,
+                "asset_id": None,
+                "code": code,
+                "title": str(work.get("title") or code),
+                "name": code,
+                "release_date": str(work.get("date") or "")[:10],
+                "first_seen": "",
+                "first_seen_raw": "",
+                "duration": int(work.get("duration") or 0),
+                "size": 0,
+                "resolution": "",
+                "editions": [],
+                "status": "downloading" if xl else "unowned",
+                "cover_url": str(work.get("cover_url") or ""),
+                "javdb_url": f"https://javdb.com/search?q={quote(code)}&f=all",
+                "dmm_url": str(work.get("url") or ""),
+                "pre_order": bool(work.get("pre_order")),
+                "xunlei": xl,
+            }
+
+    items = list(merged.values())
+    counts = _count_actress_catalog(items)
+    return {
+        "ok": True,
+        "performer": name,
+        "online_loaded": include_online and not online_error,
+        "online_total": online_total,
+        "online_error": online_error,
+        "counts": counts,
+        "items": items,
+    }
+
+
+def lookup_code_editions(contract, code: str) -> dict[str, Any]:
+    """供油猴脚本查询某番号在 Peach 馆藏里的规格标签与入库日期。"""
+    ident = release_identity(str(code or "").strip())
+    if not ident:
+        return {}
+    by_code, _, _ = _load_library_index(contract)
+    asset = by_code.get(ident)
+    if not asset:
+        return {}
+    with contract.read_connection() as conn:
+        row = conn.execute(
+            "SELECT first_seen, name, path, width, height FROM asset WHERE id = ? AND disposal IS NULL",
+            (asset["id"],),
+        ).fetchone()
+    if row is None:
+        return {}
+    editions = classify_video_editions(row["name"], row["path"], row["width"], row["height"], code)
+    return {
+        "library_editions": editions,
+        "first_seen": _format_first_seen_date(row["first_seen"]),
+    }
+
+
+def w_jav_browser_xunlei(contract, body: Mapping[str, Any]) -> dict[str, Any]:
+    """油猴脚本一键直发磁力或 JavDB 评论区 ED2K 链接到威联通 NAS 迅雷（自动过滤 <500MB 小文件）。"""
+    if not isinstance(body, Mapping):
+        raise UserValueError("api.xunlei.invalidBody")
+    url = str(body.get("url") or "").strip()
+    if not url:
+        raise UserValueError("api.xunlei.emptyUrls")
+    resolved = w_xunlei_resolve(contract, {"urls": [url]})
+    item = resolved["items"][0] if resolved.get("items") else None
+    if not item or not item.get("ok"):
+        err = (item or {}).get("error") or "解析下载链接失败"
+        return {"ok": False, "submitted": 0, "error": str(err)}
+    created = w_xunlei_create(
+        contract,
+        {
+            "items": [{
+                "url": item["url"],
+                "name": item["name"],
+                "file_name": item["file_name"],
+                "file_size": item.get("effective_size", item.get("file_size", 0)),
+                "file_count": item.get("kept_file_count", item.get("file_count", 1)),
+                "sub_file_index": item.get("sub_file_index", ""),
+            }],
+            "target_dir": str(body.get("target_dir") or "").strip(),
+        },
+    )
+    return {
+        "ok": created["submitted"] > 0,
+        "submitted": created["submitted"],
+        "name": item.get("name", ""),
+        "code": item.get("code", ""),
+        "filtered_file_count": int(item.get("filtered_file_count") or 0),
+        "error": created["errors"][0]["error"] if created.get("errors") else "",
+    }

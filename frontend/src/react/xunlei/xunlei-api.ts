@@ -253,6 +253,62 @@ export const batchXunleiTasks = (payload: {
   delete_files?: boolean;
 }) => apiSend<XunleiBatchResponse>('/api/xunlei/tasks/batch', payload);
 
+export interface ActressCatalogItem {
+  key: string;
+  asset_id: number | null;
+  code: string;
+  title: string;
+  name: string;
+  release_date: string;
+  first_seen: string;
+  first_seen_raw: string;
+  duration: number;
+  size: number;
+  resolution: string;
+  editions: string[];
+  status: 'owned' | 'downloading' | 'unowned';
+  cover_url: string;
+  javdb_url: string;
+  dmm_url: string;
+  pre_order: boolean;
+  xunlei: {
+    task_id: string;
+    progress: number;
+    speed: number;
+    status: string;
+    name: string;
+  } | null;
+}
+
+export interface ActressCatalogResponse {
+  ok: boolean;
+  performer: string;
+  online_loaded: boolean;
+  online_total: number;
+  online_error: string;
+  counts: {
+    owned: number;
+    downloading: number;
+    unowned: number;
+    all: number;
+    ltx: number;
+    k4: number;
+    uc_cracked: number;
+    ordinary: number;
+  };
+  items: ActressCatalogItem[];
+}
+
+export const fetchActressCatalog = (
+  name: string,
+  includeOnline: boolean,
+  signal?: AbortSignal,
+) =>
+  apiGet<ActressCatalogResponse>(
+    `/api/xunlei/actress-catalog?name=${encodeURIComponent(name)}&include_online=${includeOnline ? '1' : '0'}`,
+    signal,
+  );
+
 export const revealXunleiLocalPath = (payload: { local_path?: string; nas_path?: string }) =>
   apiSend<{ ok: boolean; path: string }>('/api/xunlei/reveal', payload);
 

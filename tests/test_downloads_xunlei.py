@@ -38,13 +38,17 @@ from peach.web_state import WebContract
 from peach.web_xunlei import (
     XunleiAutoIngestWatcher,
     check_xunlei_connection,
+    classify_video_editions,
     detect_upgrade_reason,
     extract_download_links,
+    lookup_code_editions,
+    q_xunlei_actress_catalog,
     q_xunlei_config,
     q_xunlei_tasks,
     reveal_xunlei_local_path,
     save_xunlei_settings,
     search_peach_library,
+    w_jav_browser_xunlei,
     w_xunlei_batch,
     w_xunlei_create,
     w_xunlei_resolve,
@@ -656,6 +660,98 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             landing.ledger_path(task, DownloadConfig()),
             ("local", r"V:\迅雷下载\MIDV-842.4K.HEVC.mkv"),
         )
+
+    def test_classify_video_editions_actress_catalog_and_jav_browser_xunlei(self) -> None:
+        self.assertEqual(classify_video_editions("SONE-319-LTX-4K.mp4", "", 3840, 2160, "SONE-319"), ["ltx", "4k"])
+        self.assertEqual(classify_video_editions("SSIS-743-UC.mp4", "", 1920, 1080, "SSIS-743"), ["uc"])
+        self.assertEqual(classify_video_editions("MIDV-100-U.mp4", "", 1920, 1080, "MIDV-100"), ["cracked"])
+        self.assertEqual(classify_video_editions("ABF-087.mp4", "", 1920, 1080, "ABF-087"), ["ordinary"])
+
+        with self.contract.write_transaction() as conn:
+            conn.execute(
+                "INSERT INTO entity (kind, canonical_name, normalized_name, created_at, updated_at) "
+                "VALUES ('performer', '河北彩花', '河北彩花', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+            )
+            ent_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO asset (location, path, name, size, mtime, first_seen, medium, code, catalog_title, release_date, width, height, vcodec) "
+                "VALUES ('local', ?, 'SONE-319-LTX-4K.mp4', 8000000000, '2026-12-20', '2026-12-20 10:00:00', 'video', 'SONE-319', '五周年纪念', '2024-08-13', 3840, 2160, 'hevc')",
+                (r"V:\迅雷下载\SONE-319-LTX-4K.mp4",),
+            )
+            a1 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO asset (location, path, name, size, mtime, first_seen, medium, code, catalog_title, release_date, width, height, vcodec) "
+                "VALUES ('local', ?, 'SONE-100.mp4', 4000000000, '2026-12-10', '2026-12-10 10:00:00', 'video', 'SONE-100', '普通原版', '2024-01-10', 1920, 1080, 'h264')",
+                (r"V:\迅雷下载\SONE-100.mp4",),
+            )
+            a2 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO asset_entity (asset_id, entity_id, role, source) "
+                "VALUES (?, ?, 'performer', 'manual'), (?, ?, 'performer', 'manual')",
+                (a1, ent_id, a2, ent_id),
+            )
+
+        save_xunlei_settings(
+            self.contract,
+            {
+                "address": "http://192.168.50.32:21067",
+                "token": "secret-tok",
+                "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
+                "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
+            },
+        )
+
+        # lookup_code_editions for userscript status enrichment
+        ed_info = lookup_code_editions(self.contract, "SONE-319")
+        self.assertEqual(ed_info["library_editions"], ["ltx", "4k"])
+        self.assertEqual(ed_info["first_seen"], "2026-12-20")
+
+        tasks_state = [
+            {
+                "id": "t-dl",
+                "name": "SONE-285.4K.mp4",
+                "file_name": "SONE-285.4K.mp4",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_RUNNING",
+                "progress": 64,
+                "file_size": "6000000000",
+                "params": {"speed": "10485760", "url": "magnet:?xt=urn:btih:1111111111111111111111111111111111111111"},
+            }
+        ]
+        transport = _mock_transport(tasks_state)
+        real_init = XunleiClient.__init__
+
+        def patched_init(client_self, address, token="", *, device_space="", transport_arg=None, timeout=15.0):
+            real_init(client_self, address, token, device_space=device_space, transport=transport, timeout=timeout)
+
+        fake_dmm = {
+            "total": 3, "page": 1, "pages": 1, "size": 24,
+            "items": [
+                {"id": "sone00319", "code": "SONE-319", "title": "五周年纪念", "date": "2024-08-13", "pre_order": False, "url": "https://dmm/319", "cover_url": "/cover-image?a=1", "duration": 7200},
+                {"id": "sone00285", "code": "SONE-285", "title": "下载中作品", "date": "2024-07-23", "pre_order": False, "url": "https://dmm/285", "cover_url": "/cover-image?a=2", "duration": 7200},
+                {"id": "sone00352", "code": "SONE-352", "title": "未下载新作", "date": "2024-09-10", "pre_order": False, "url": "https://dmm/352", "cover_url": "/cover-image?a=3", "duration": 7200},
+            ],
+        }
+        with mock.patch.object(XunleiClient, "__init__", patched_init), \
+                mock.patch("peach.web_jav_catalog.q_jav_catalog", return_value=fake_dmm):
+            cat = q_xunlei_actress_catalog(self.contract, {"name": "河北彩花", "include_online": "1"})
+            self.assertTrue(cat["online_loaded"])
+            self.assertEqual(cat["counts"]["owned"], 2)
+            self.assertEqual(cat["counts"]["downloading"], 1)
+            self.assertEqual(cat["counts"]["unowned"], 1)
+            self.assertEqual(cat["counts"]["ltx"], 1)
+            self.assertEqual(cat["counts"]["ordinary"], 1)
+            by_code = {it["code"]: it for it in cat["items"]}
+            self.assertEqual(by_code["SONE-319"]["first_seen"], "2026-12-20")
+            self.assertEqual(by_code["SONE-285"]["status"], "downloading")
+            self.assertEqual(by_code["SONE-285"]["xunlei"]["progress"], 64)
+            self.assertEqual(by_code["SONE-352"]["status"], "unowned")
+
+            # Userscript direct-send to Xunlei with <500 MB sub-file filtering
+            sent = w_jav_browser_xunlei(self.contract, {"url": "magnet:?xt=urn:btih:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee&dn=BUNDLE"})
+            self.assertTrue(sent["ok"])
+            self.assertEqual(sent["submitted"], 1)
+            self.assertEqual(sent["filtered_file_count"], 2)
 
 
 if __name__ == "__main__":
