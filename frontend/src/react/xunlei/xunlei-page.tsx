@@ -244,7 +244,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
             </div>
             <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-neutral-800">
               <div
-                className="h-full rounded-full bg-accent-500"
+                className="h-full rounded-full bg-accent-500 transition-[width] duration-300 ease-out"
                 style={{ width: `${diskRatio}%` }}
               />
             </div>
@@ -273,7 +273,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
               setPage(1);
             }}
             placeholder={t('manage:xunlei.searchPlaceholder')}
-            className="h-9 w-full rounded-md border border-neutral-800 bg-neutral-900 pr-3 pl-9 text-xs text-text-primary outline-none focus:border-accent-500"
+            className="h-9 w-full rounded-md border border-neutral-800 bg-neutral-900 pr-3 pl-9 text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
           />
         </div>
 
@@ -370,7 +370,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                       setTab(key);
                       setPage(1);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium ${
+                    className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
                       active
                         ? 'bg-neutral-800 text-text-primary'
                         : 'text-text-secondary hover:text-text-primary'
@@ -391,7 +391,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                   setOnlyUntracked((prev) => !prev);
                   setPage(1);
                 }}
-                className={`h-8 rounded-md border px-2.5 text-xs font-medium ${
+                className={`h-8 rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 ${
                   onlyUntracked
                     ? 'border-accent-500 bg-accent-500/15 text-accent-400'
                     : 'border-neutral-800 bg-neutral-900 text-text-secondary hover:text-text-primary'
@@ -426,7 +426,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
 
           {/* Contextual Bulk Action Bar */}
           {selectedIds.size > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-500/40 bg-neutral-900 px-3.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-500/40 bg-neutral-900 px-3.5 py-2 animate-[shadcn-slide-down_150ms_cubic-bezier(0.16,1,0.3,1)]">
               <div className="flex items-center gap-3 text-xs">
                 <span className="font-medium text-text-primary tabular-nums">
                   {t('manage:xunlei.bulk.selected', { count: selectedIds.size })}
@@ -635,7 +635,7 @@ function TaskRow({
           : 'bg-neutral-500';
 
   return (
-    <tr className="hover:bg-background-tertiary-default/50">
+    <tr className="transition-colors duration-150 hover:bg-background-tertiary-default/50">
       <td className="px-3 py-3 align-middle">
         <input
           type="checkbox"
@@ -745,7 +745,7 @@ function TaskRow({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-background-tertiary-default">
               <div
-                className={`h-full rounded-full ${barColor}`}
+                className={`h-full rounded-full transition-[width] duration-300 ease-out ${barColor}`}
                 style={{ width: `${Math.max(0, Math.min(100, task.progress))}%` }}
               />
             </div>
@@ -772,7 +772,7 @@ function TaskRow({
               onClick={onPause}
               title={t('manage:xunlei.actions.pause')}
               aria-label={t('manage:xunlei.actions.pause')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
+              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
             >
               <RiPauseLine className="size-4" />
             </button>
@@ -783,7 +783,7 @@ function TaskRow({
               onClick={onResume}
               title={t('manage:xunlei.actions.resume')}
               aria-label={t('manage:xunlei.actions.resume')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
+              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
             >
               <RiPlayLine className="size-4" />
             </button>
@@ -794,7 +794,7 @@ function TaskRow({
               onClick={onIngest}
               title={t('manage:xunlei.actions.ingestNow')}
               aria-label={t('manage:xunlei.actions.ingestNow')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
+              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
             >
               <RiFolderDownloadLine className="size-4" />
             </button>
@@ -806,7 +806,7 @@ function TaskRow({
             onClick={onDelete}
             title={t('manage:xunlei.actions.delete')}
             aria-label={t('manage:xunlei.actions.delete')}
-            className="flex size-7 items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-red-400 disabled:opacity-40"
+            className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-red-400 disabled:opacity-40"
           >
             <RiDeleteBinLine className="size-4" />
           </button>

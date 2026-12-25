@@ -183,7 +183,7 @@ export function XunleiBatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-[shadcn-fade-in_150ms_ease-out]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="xunlei-batch-title"
@@ -191,7 +191,7 @@ export function XunleiBatchModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[820px] rounded-lg border border-neutral-800 bg-neutral-950 text-text-primary">
+      <div className="w-full max-w-[820px] rounded-lg border border-neutral-800 bg-neutral-950 text-text-primary animate-[shadcn-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]">
         <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-4">
           <div className="space-y-1">
             <h2 id="xunlei-batch-title" className="text-base font-semibold tracking-tight text-text-primary">
