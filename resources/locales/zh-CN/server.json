@@ -1474,6 +1474,13 @@
     "ledger": {
       "migrating": "正在更新本地数据库，完成后刷新页面即可使用。",
       "migrationFailed": "本地数据库更新失败，后台任务没有启动：{{error}}"
+    },
+    "xunlei": {
+      "invalidBody": "请求体必须是 JSON 对象",
+      "emptyUrls": "请至少提供一条下载链接",
+      "emptyItems": "请至少选择一条要提交的下载任务",
+      "invalidAction": "不支持的批量操作类型",
+      "emptyTaskIds": "请至少选择一个任务"
     }
   },
   "errors": {
@@ -3250,6 +3257,18 @@
       "credentials": "无法读取 {{client}} 的本机连接设置。",
       "directory": "请选择或填写下载器的保存目录。",
       "address": "请填写 {{client}} 的地址。"
+    },
+    "xunlei": {
+      "invalidAddress": "迅雷代理地址必须是有效的 http:// 或 https:// 地址",
+      "notConfigured": "尚未配置迅雷 NAS 代理地址",
+      "unreachable": "无法连接到迅雷 NAS 代理：{{error}}",
+      "unauthorized": "迅雷 NAS 代理鉴权失败，请检查 Proxy Token",
+      "upstreamDown": "NAS 上的迅雷服务当前不可用",
+      "saltUnavailable": "无法从迅雷前端提取签名盐，请确认代理指向 xunlei-pan",
+      "http": "迅雷接口返回异常状态码 HTTP {{status}}",
+      "invalidReply": "迅雷接口返回了无法解析的响应",
+      "deviceSpaceMissing": "未能识别 NAS 迅雷设备空间，请检查迅雷登录状态",
+      "resolveFailed": "解析下载链接失败：{{reason}}"
     }
   },
   "jobMessage": {

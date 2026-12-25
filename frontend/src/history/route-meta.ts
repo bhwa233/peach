@@ -34,6 +34,7 @@ const ROUTE_ENTRIES = {
   [REPAIR_CENTER_PATH]: { title: t('shell:routeTitle.repair'), section: 'configuration', refresh: 'reopen' },
   '/jav': { nav: 'jav', title: 'JAV', refresh: 'reopen' },
   '/ai': { nav: 'ai', title: t('catalog:libraryAssistant.title'), refresh: 'reopen' },
+  '/xunlei': { nav: 'xunlei', title: t('navigation:sidebar.xunlei'), refresh: 'reopen' },
   '/stats': { section: 'stats', title: t('shell:routeTitle.stats') },
   '/taste': { section: 'taste', title: t('shell:routeTitle.taste'), refresh: 'reopen' },
   '/review': { section: 'review', title: t('shell:routeTitle.review'), refresh: 'reopen' },

@@ -1474,6 +1474,13 @@
     "ledger": {
       "migrating": "Updating the local database. Refresh the page when it's done.",
       "migrationFailed": "The local database couldn't be updated, so background tasks didn't start: {{error}}"
+    },
+    "xunlei": {
+      "invalidBody": "Request body must be a JSON object.",
+      "emptyUrls": "Provide at least one download URL.",
+      "emptyItems": "Select at least one download item to submit.",
+      "invalidAction": "Unsupported bulk operation.",
+      "emptyTaskIds": "Select at least one task."
     }
   },
   "errors": {
@@ -3250,6 +3257,18 @@
       "credentials": "Cannot read local connection settings for {{client}}.",
       "directory": "Choose or enter the save directory used by the downloader.",
       "address": "Enter the {{client}} address."
+    },
+    "xunlei": {
+      "invalidAddress": "Xunlei proxy address must be a valid http:// or https:// URL.",
+      "notConfigured": "Xunlei NAS proxy address is not configured.",
+      "unreachable": "Cannot reach Xunlei NAS proxy: {{error}}",
+      "unauthorized": "Xunlei NAS proxy rejected the token. Check your Proxy Token.",
+      "upstreamDown": "The Xunlei service on the NAS is currently unreachable.",
+      "saltUnavailable": "Failed to extract pan-auth salt from Xunlei bundle.",
+      "http": "Xunlei API returned HTTP {{status}}.",
+      "invalidReply": "Xunlei API returned an invalid JSON response.",
+      "deviceSpaceMissing": "Could not detect NAS Xunlei device space.",
+      "resolveFailed": "Failed to resolve download link: {{reason}}"
     }
   },
   "jobMessage": {

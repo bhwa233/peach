@@ -32,10 +32,13 @@ from .profiles import DEFAULT_PROFILE_ID
 
 #: 默认侧栏顺序。首页和 AI 助手是跨馆藏入口。
 DEFAULT_SIDEBAR_ORDER = (
-    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
+    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "xunlei", "manage",
 )
 _SIDEBAR_ORDER_BEFORE_AI = (
     "", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
+)
+_SIDEBAR_ORDER_BEFORE_XUNLEI = (
+    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
 )
 #: 可以加进侧栏、但默认不在的入口。播放列表和沉浸模式都是从一条作品或一个索引里
 #: 发起的动作，常驻一格换来的是每次都要跳过它，所以归到这里等人自己加。
@@ -385,6 +388,8 @@ def q_settings(contract: SettingsContract, _args=None) -> dict:
     sidebar_order = payload.get("sidebarOrder")
     if sidebar_order == list(_SIDEBAR_ORDER_BEFORE_AI) and payload.get("sidebarAiHidden") is not True:
         sidebar_order = None
+    elif sidebar_order == list(_SIDEBAR_ORDER_BEFORE_XUNLEI) and payload.get("sidebarXunleiHidden") is not True:
+        sidebar_order = None
     cadence = wants.cadence_from(payload)
     return {
         "sidebarOrder": normalise_sidebar_order(sidebar_order),
@@ -524,6 +529,8 @@ def w_settings(contract: SettingsContract, body) -> dict:
     if patch.get("sidebarOrder") == list(_SIDEBAR_ORDER_BEFORE_AI):
         # 用户在新版明确保存了相同的布局，后续读取应保留这一选择。
         patch["sidebarAiHidden"] = True
+    if patch.get("sidebarOrder") == list(_SIDEBAR_ORDER_BEFORE_XUNLEI):
+        patch["sidebarXunleiHidden"] = True
     _write_settings(contract, patch)
     return {"ok": True, **q_settings(contract)}
 

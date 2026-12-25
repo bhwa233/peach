@@ -128,6 +128,13 @@ from .web_tutorial import q_tutorial_progress, w_tutorial_progress
 from .web_folders import q_folders, w_folder_preview, w_folder_rule
 from .web_media_directory import q_media_directory
 from .web_file_browser import q_file_browser_trash, w_file_browser
+from .web_xunlei import (
+    q_xunlei_config,
+    q_xunlei_tasks,
+    w_xunlei_batch,
+    w_xunlei_create,
+    w_xunlei_resolve,
+)
 from .web_scraping import (
     q_scraping, q_scraping_amane_bridge, w_scraping_amane_check, w_scraping_amane_rebuild,
     w_scraping_check, w_scraping_check_all, w_scraping_cover, w_scraping_settings,
@@ -400,6 +407,8 @@ GET_HANDLERS = {
     "/api/tasks": q_tasks,
     "/api/result-updates": q_result_updates,
     "/api/downloads": q_downloads,
+    "/api/xunlei/config": q_xunlei_config,
+    "/api/xunlei/tasks": q_xunlei_tasks,
     "/api/resources/search": q_resource_search,
     "/api/jav/detail": q_jav_detail,
     "/api/jav/reviews": q_jav_reviews,
@@ -489,6 +498,9 @@ POST_HANDLERS = {
     "/api/downloads": w_download_submit,
     "/api/downloads/cancel": w_download_cancel,
     "/api/downloads/postprocess": w_download_postprocess,
+    "/api/xunlei/resolve": w_xunlei_resolve,
+    "/api/xunlei/tasks": w_xunlei_create,
+    "/api/xunlei/tasks/batch": w_xunlei_batch,
     "/api/library-processing": w_library_processing,
     "/api/thumbnail-jobs": w_thumbnail_jobs,
     "/api/scraping/settings": w_scraping_settings,
@@ -585,6 +597,7 @@ READ_ONLY_POST_ROUTES = frozenset({
     "/api/organize/preview",
     # 人脸模型存在本机 tools 目录，取一次不碰账本。
     "/api/face-models",
+    "/api/xunlei/resolve",
 })
 # `/api/resource-sync/apply` 不在上面：它永久删除文件已不在盘上的账本行，走的是
 # `purge_assets`。检查那一步只读盘，候选留在进程内存里；它在任务中心的那一行

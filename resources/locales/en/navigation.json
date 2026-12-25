@@ -92,7 +92,8 @@
     "performers": "Performers",
     "playlists": "Playlists",
     "studios": "Studios",
-    "tags": "Tags"
+    "tags": "Tags",
+    "xunlei": "Xunlei"
   },
   "sidebarFilters": {
     "collapseGroup": "Show fewer in {{title}}",

@@ -1,0 +1,356 @@
+"""QNAP NAS 迅雷下载集成：客户端签名、路径映射、凭据隔离与 Web API 行为测试。"""
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx
+
+from peach.downloads_xunlei import (
+    PathMapping,
+    XunleiClient,
+    XunleiConfig,
+    XunleiProvider,
+    clean_xunlei_address,
+    compute_pan_auth,
+    extract_pan_auth_salt,
+    has_xunlei_token,
+    load_xunlei_config,
+    load_xunlei_token,
+    map_nas_path_to_local,
+    save_xunlei_config,
+    save_xunlei_token,
+    _SALT_CACHE,
+)
+from peach.downloads import DONE, RUNNING, DownloadError, Magnet
+from peach.follow_secrets import CredentialStore
+from peach.migrations import upgrade
+from peach.web_state import WebContract
+from peach.web_xunlei import (
+    check_xunlei_connection,
+    q_xunlei_config,
+    q_xunlei_tasks,
+    save_xunlei_settings,
+    w_xunlei_batch,
+    w_xunlei_create,
+    w_xunlei_resolve,
+)
+
+SAMPLE_JS = (
+    'function a1(){return"alpha_"}function b2(){return"beta_salt"}'
+    'function J8e(e){return e+"."+R8e(e+a1()+b2())}'
+    'const s=J8e(u),h={"pan-auth":s,"Device-Space":l};'
+)
+
+
+def _mock_transport(tasks_state: list[dict], *, expected_token: str = "secret-tok", created_log: list[dict] | None = None):
+    expected_salt = "alpha_beta_salt"
+    now_ts = 1798200000
+    expected_auth = compute_pan_auth(now_ts, expected_salt)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if expected_token and request.headers.get("X-Proxy-Token") != expected_token:
+            return httpx.Response(401, json={"error": "unauthorized"})
+        path = request.url.path
+        if path == "/":
+            return httpx.Response(200, text='<script src="assets/index.deadbeef.js"></script>')
+        if path == "/assets/index.deadbeef.js":
+            return httpx.Response(200, text=SAMPLE_JS)
+        if path == "/device/now":
+            return httpx.Response(200, json={"now": now_ts})
+
+        if request.headers.get("pan-auth") != expected_auth:
+            return httpx.Response(403, json={"error": "permission_deny"})
+
+        if path == "/device/info":
+            return httpx.Response(200, json={
+                "target": "device_id#test123",
+                "product_name": "威联通",
+                "client_version": "3.1.5",
+                "is_connected": True,
+                "download_running": True,
+                "downloads": [
+                    {
+                        "path": "/share/CACHEDEV2_DATA/movie/迅雷下载",
+                        "usage": 2_000_000_000_000,
+                        "limit": 10_000_000_000_000,
+                        "is_root_path": False,
+                    }
+                ],
+                "plugin_banner": {"pc": [{"url": "https://ad.example.com"}]},
+            })
+        if path == "/device/config":
+            return httpx.Response(200, json={"download_paths": ["/share/CACHEDEV2_DATA/movie/迅雷下载/"]})
+        if path == "/drive/v1/about":
+            return httpx.Response(200, json={"quota": {"usage": 1000, "limit": 5000}})
+        if path == "/drive/v1/tasks" and request.method == "GET":
+            if request.url.params.get("type") == "user#runner":
+                return httpx.Response(200, json={"tasks": [{"name": "威联通-NAS51B303", "type": "user#runner"}]})
+            return httpx.Response(200, json={"tasks": list(tasks_state)})
+        if path == "/drive/v1/resource/list" and request.method == "POST":
+            body = json.loads(request.content.decode("utf-8"))
+            url = body.get("urls", "")
+            if "dead" in url:
+                return httpx.Response(200, json={"list": {"resources": []}})
+            name = "SSIS-904.4K.mp4" if "SSIS-904" in url else "MIDV-842.4K.HEVC.mkv"
+            return httpx.Response(200, json={
+                "list": {
+                    "resources": [{
+                        "name": name,
+                        "file_size": 6_400_000_000,
+                        "file_count": 1,
+                        "meta": {"hash": hashlib.sha1(url.encode()).hexdigest()},
+                    }]
+                }
+            })
+        if path == "/drive/v1/task" and request.method == "POST":
+            body = json.loads(request.content.decode("utf-8"))
+            new_task = {
+                "id": f"task-{len(tasks_state) + 1}",
+                "name": body["name"],
+                "file_name": body["file_name"],
+                "type": body["type"],
+                "phase": "PHASE_TYPE_RUNNING",
+                "progress": 0,
+                "file_size": body["file_size"],
+                "params": {"url": body["params"]["url"], "speed": "1048576"},
+            }
+            tasks_state.append(new_task)
+            if created_log is not None:
+                created_log.append(body)
+            return httpx.Response(200, json={"task": new_task})
+        if path == "/drive/v1/task" and request.method == "PATCH":
+            body = json.loads(request.content.decode("utf-8"))
+            spec = json.loads(body["set_params"]["spec"])
+            for item in tasks_state:
+                if item["id"] == body["id"]:
+                    item["phase"] = spec["phase"]
+            return httpx.Response(200, json={"ok": True})
+        if path == "/drive/v1/tasks" and request.method == "DELETE":
+            ids = set(request.url.params.get_list("task_ids"))
+            tasks_state[:] = [item for item in tasks_state if item["id"] not in ids]
+            return httpx.Response(200, json={})
+        return httpx.Response(404, json={"error": "not_found"})
+
+    return httpx.MockTransport(handler)
+
+
+class XunleiCoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        _SALT_CACHE.clear()
+
+    def test_extract_pan_auth_salt_and_sign(self) -> None:
+        salt = extract_pan_auth_salt(SAMPLE_JS)
+        self.assertEqual(salt, "alpha_beta_salt")
+        sig = compute_pan_auth(123456, salt)
+        self.assertEqual(sig, f"123456.{hashlib.md5(b'123456alpha_beta_salt').hexdigest()}")
+
+    def test_extract_salt_fails_on_unknown_bundle(self) -> None:
+        with self.assertRaises(DownloadError):
+            extract_pan_auth_salt("console.log('nope')")
+
+    def test_map_nas_path_to_local_longest_prefix(self) -> None:
+        mappings = (
+            PathMapping("/share/CACHEDEV2_DATA/movie", r"V:"),
+            PathMapping("/share/CACHEDEV2_DATA/movie/迅雷下载", r"V:\迅雷下载"),
+        )
+        self.assertEqual(
+            map_nas_path_to_local("/share/CACHEDEV2_DATA/movie/迅雷下载/MIDV-842/movie.mkv", mappings),
+            r"V:\迅雷下载\MIDV-842\movie.mkv",
+        )
+        self.assertEqual(map_nas_path_to_local("/other/path/a.mp4", mappings), "")
+
+    def test_address_validation_and_config_token_isolation(self) -> None:
+        self.assertEqual(clean_xunlei_address("192.168.50.32:21067/"), "http://192.168.50.32:21067")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            creds = CredentialStore(root / "secrets")
+            cfg = XunleiConfig(
+                address="http://192.168.50.32:21067",
+                download_dir="/share/CACHEDEV2_DATA/movie/迅雷下载/",
+                path_mappings=(PathMapping("/share/CACHEDEV2_DATA/movie/迅雷下载", r"V:\迅雷下载"),),
+            )
+            save_xunlei_config(root, cfg)
+            save_xunlei_token(creds, "super-secret-token")
+
+            raw_json = (root / "xunlei_config.json").read_text(encoding="utf-8")
+            self.assertNotIn("super-secret-token", raw_json)
+            self.assertEqual(load_xunlei_config(root).address, "http://192.168.50.32:21067")
+            self.assertTrue(has_xunlei_token(creds))
+            self.assertEqual(load_xunlei_token(creds), "super-secret-token")
+
+    def test_client_and_provider_end_to_end(self) -> None:
+        tasks_state = [
+            {
+                "id": "t1",
+                "name": "MIDV-842.4K.HEVC.mkv",
+                "file_name": "MIDV-842.4K.HEVC.mkv",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_RUNNING",
+                "progress": 68,
+                "file_size": "6400000000",
+                "params": {
+                    "speed": "20000000",
+                    "real_path": "/share/CACHEDEV2_DATA/movie/迅雷下载/MIDV-842.4K.HEVC.mkv",
+                    "url": "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "info_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                },
+            }
+        ]
+        transport = _mock_transport(tasks_state)
+        client = XunleiClient("http://192.168.50.32:21067", "secret-tok", transport=transport)
+        summary = client.device_summary()
+        self.assertTrue(summary.connected)
+        self.assertEqual(summary.device_name, "威联通-NAS51B303")
+        self.assertEqual(summary.device_space, "device_id#test123")
+
+        tasks = client.list_tasks(mappings=(PathMapping("/share/CACHEDEV2_DATA/movie/迅雷下载", r"V:\迅雷下载"),))
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["local_path"], r"V:\迅雷下载\MIDV-842.4K.HEVC.mkv")
+        self.assertEqual(tasks[0]["status"], "running")
+
+        # OfflineProvider adapter
+        provider = XunleiProvider(client)
+        magnet = Magnet("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "MIDV-842")
+        remote = provider.submit(magnet, "/share/CACHEDEV2_DATA/movie/迅雷下载/")
+        self.assertEqual(remote.state, RUNNING)
+
+        class _StubTask:
+            remote_id = remote.remote_id
+            info_hash = magnet.info_hash
+
+        tasks_state[-1]["phase"] = "PHASE_TYPE_COMPLETE"
+        self.assertEqual(provider.status(_StubTask()).state, DONE)
+        self.assertTrue(provider.landed(_StubTask()))
+        provider.cancel(_StubTask())
+        self.assertEqual(len(tasks_state), 1)
+
+    def test_unauthorized_token_rejected(self) -> None:
+        transport = _mock_transport([], expected_token="right-token")
+        client = XunleiClient("http://192.168.50.32:21067", "wrong-token", transport=transport)
+        with self.assertRaises(DownloadError) as ctx:
+            client.device_summary()
+        self.assertEqual(ctx.exception.failure, "config")
+
+
+class XunleiWebEndpointsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        _SALT_CACHE.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.db_path = self.root / "ledger.db"
+        upgrade(self.db_path, Path(__file__).resolve().parents[1] / "migrations")
+        self.contract = WebContract(
+            self.db_path,
+            follow_state_root=self.root / "state",
+            follow_secrets_root=self.root / "secrets",
+        )
+        with self.contract.write_transaction() as conn:
+            conn.execute(
+                "INSERT INTO asset (location, path, name, size, mtime, medium, code, catalog_title, width, height, vcodec) "
+                "VALUES ('local', ?, 'SSIS-904.4K.mp4', 5200000000, '2026-12-20', 'video', 'SSIS-904', 'SSIS-904', 3840, 2160, 'hevc')",
+                (r"V:\迅雷下载\SSIS-904.4K.mp4",),
+            )
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_web_config_tasks_resolve_create_and_batch(self) -> None:
+        saved = save_xunlei_settings(
+            self.contract,
+            {
+                "address": "http://192.168.50.32:21067",
+                "token": "secret-tok",
+                "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
+                "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
+            },
+        )
+        self.assertTrue(saved["config"]["token_set"])
+        self.assertNotIn("secret-tok", json.dumps(saved))
+
+        cfg_resp = q_xunlei_config(self.contract, {})
+        self.assertTrue(cfg_resp["config"]["configured"])
+        self.assertNotIn("secret-tok", json.dumps(cfg_resp))
+
+        tasks_state = [
+            {
+                "id": "t-ingested",
+                "name": "SSIS-904.4K.mp4",
+                "file_name": "SSIS-904.4K.mp4",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_COMPLETE",
+                "progress": 100,
+                "file_size": "5200000000",
+                "params": {
+                    "real_path": "/share/CACHEDEV2_DATA/movie/迅雷下载/SSIS-904.4K.mp4",
+                    "url": "magnet:?xt=urn:btih:1111111111111111111111111111111111111111",
+                },
+            },
+            {
+                "id": "t-ready",
+                "name": "SONE-319.1080p.mp4",
+                "file_name": "SONE-319.1080p.mp4",
+                "type": "user#download-url",
+                "phase": "PHASE_TYPE_COMPLETE",
+                "progress": 100,
+                "file_size": "4800000000",
+                "params": {
+                    "real_path": "/share/CACHEDEV2_DATA/movie/迅雷下载/SONE-319.1080p.mp4",
+                    "url": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222",
+                },
+            },
+        ]
+        transport = _mock_transport(tasks_state)
+        real_init = XunleiClient.__init__
+
+        def patched_init(client_self, address, token="", *, device_space="", transport_arg=None, timeout=15.0):
+            real_init(client_self, address, token, device_space=device_space, transport=transport, timeout=timeout)
+
+        with mock.patch.object(XunleiClient, "__init__", patched_init):
+            chk = check_xunlei_connection(self.contract, {})
+            self.assertTrue(chk["ok"])
+            self.assertEqual(chk["device_name"], "威联通-NAS51B303")
+
+            snap = q_xunlei_tasks(self.contract, {})
+            self.assertTrue(snap["connected"])
+            by_id = {row["id"]: row for row in snap["tasks"]}
+            self.assertEqual(by_id["t-ingested"]["peach_status"], "ingested")
+            self.assertEqual(by_id["t-ingested"]["peach_asset"]["code"], "SSIS-904")
+            self.assertEqual(by_id["t-ready"]["peach_status"], "ready_to_ingest")
+
+            resolved = w_xunlei_resolve(
+                self.contract,
+                {
+                    "urls": [
+                        "magnet:?xt=urn:btih:3333333333333333333333333333333333333333&dn=MIDV-842",
+                        "magnet:?xt=urn:btih:4444444444444444444444444444444444444444&dn=SSIS-904",
+                        "magnet:?xt=urn:btih:deadbeef",
+                    ]
+                },
+            )
+            self.assertEqual(resolved["summary"], {"total": 3, "ready": 1, "duplicate": 1, "failed": 1})
+            self.assertEqual(resolved["items"][0]["dedup_status"], "ready")
+            self.assertTrue(resolved["items"][0]["selected"])
+            self.assertEqual(resolved["items"][1]["dedup_status"], "in_peach")
+            self.assertFalse(resolved["items"][1]["selected"])
+            self.assertEqual(resolved["items"][2]["dedup_status"], "error")
+
+            created = w_xunlei_create(self.contract, {"items": [resolved["items"][0]]})
+            self.assertEqual(created["submitted"], 1)
+            new_id = created["tasks"][0]["id"]
+
+            paused = w_xunlei_batch(self.contract, {"action": "pause", "task_ids": [new_id]})
+            self.assertEqual(paused["affected"], 1)
+            self.assertEqual(tasks_state[-1]["phase"], "PHASE_TYPE_PAUSED")
+
+            deleted = w_xunlei_batch(self.contract, {"action": "delete", "task_ids": [new_id]})
+            self.assertEqual(deleted["affected"], 1)
+            self.assertEqual(len(tasks_state), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

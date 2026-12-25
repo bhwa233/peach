@@ -91,7 +91,8 @@
     "performers": "艺人",
     "playlists": "播放列表",
     "studios": "厂牌",
-    "tags": "标签"
+    "tags": "标签",
+    "xunlei": "迅雷下载"
   },
   "sidebarFilters": {
     "collapseGroup": "收起{{title}}",

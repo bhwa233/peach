@@ -67,9 +67,8 @@
     "videoGone": "Video no longer exists"
   },
   "backgroundIssues": {
-    "loadFailed": "Couldn't load background service issues",
-    "detectedAt": "Detected {{time}}",
     "loadFailed": "Couldn't check for background issues",
+    "detectedAt": "Detected {{time}}",
     "retryFailed": "{{moment}}\nCouldn't retry: {{error}}",
     "since": "Since {{time}}",
     "title": "Needs attention"
@@ -1477,5 +1476,155 @@
     "stopReading": "Stop reading",
     "stopReadingBody": "Imported history and bookmarks are still used for taste analysis.",
     "stopReadingTitle": "Stop reading {{browser}}"
+  },
+  "xunlei": {
+    "title": "Xunlei Downloads",
+    "subtitle": "QNAP NAS direct proxy · Ad-free minimal view",
+    "searchPlaceholder": "Search task name, release code, or magnet…",
+    "loading": "Loading NAS Xunlei tasks…",
+    "status": {
+      "online": "Online",
+      "offline": "Offline",
+      "completed": "Completed",
+      "paused": "Paused",
+      "error": "Failed"
+    },
+    "kpi": {
+      "speed": "Download speed",
+      "diskFree": "NAS free space",
+      "overview": "Queue overview",
+      "overviewValue": "{{running}} active · {{ready}} ready to ingest"
+    },
+    "tabs": {
+      "all": "All",
+      "running": "Downloading",
+      "completed": "Completed",
+      "paused": "Paused",
+      "error": "Failed"
+    },
+    "filters": {
+      "onlyUntracked": "Un-ingested only",
+      "sortLabel": "Sort order"
+    },
+    "sort": {
+      "recent": "Recently added",
+      "progress": "Progress",
+      "size": "File size"
+    },
+    "bulk": {
+      "selected": "{{count}} selected",
+      "clearSelection": "Clear selection"
+    },
+    "batch": {
+      "pause": "Pause selected",
+      "resume": "Resume selected",
+      "ingest": "Ingest into Peach",
+      "delete": "Delete selected"
+    },
+    "receipts": {
+      "pause": "Paused {{count}} Xunlei task(s)",
+      "resume": "Resumed {{count}} Xunlei task(s)",
+      "delete": "Deleted {{count}} Xunlei task(s)",
+      "ingest": "Ingested {{count}} video file(s) into Peach",
+      "submitted": "Submitted {{count}} download task(s) to NAS",
+      "saved": "Xunlei NAS settings saved"
+    },
+    "actions": {
+      "batchAdd": "Batch add",
+      "ingestAllReady": "Ingest ready ({{count}})",
+      "refresh": "Refresh",
+      "settings": "Xunlei settings",
+      "pause": "Pause task",
+      "resume": "Resume task",
+      "ingestNow": "Ingest now",
+      "delete": "Delete task",
+      "play": "Play",
+      "openDetail": "Open detail",
+      "viewExisting": "View existing",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "table": {
+      "selectAll": "Select all on page",
+      "task": "Task",
+      "peachStatus": "Peach library",
+      "progress": "Progress & speed",
+      "sizePath": "Size & path",
+      "actions": "Actions",
+      "footerSummary": "{{total}} tasks · {{selected}} selected",
+      "pageIndicator": "Page {{page}} of {{total}}",
+      "prevPage": "Previous page",
+      "nextPage": "Next page"
+    },
+    "source": {
+      "magnet": "Magnet",
+      "ed2k": "ed2k",
+      "direct": "Direct / BT"
+    },
+    "peach": {
+      "ingested": "In library",
+      "duplicate": "Code in Peach",
+      "readyToIngest": "Ready to ingest",
+      "untracked": "Not in library",
+      "error": "Error"
+    },
+    "empty": {
+      "notConfiguredTitle": "QNAP NAS Xunlei not connected",
+      "notConfiguredBody": "Configure the LAN proxy address and local path mapping to manage Xunlei downloads ad-free with live Peach deduplication and one-click ingest.",
+      "configureBtn": "Configure Xunlei proxy",
+      "noTasks": "No Xunlei tasks match the current filter"
+    },
+    "modal": {
+      "title": "Batch add Xunlei downloads",
+      "subtitle": "Paste one magnet, ed2k, or HTTP link per line to inspect sizes and check for duplicates in your Peach library.",
+      "linksLabel": "Links ({{count}} detected)",
+      "paste": "Paste",
+      "clear": "Clear",
+      "resolveBtn": "Resolve & dedup",
+      "resolving": "Resolving…",
+      "placeholder": "magnet:?xt=urn:btih:...\nOne URL per line (magnet / ed2k / http)",
+      "summaryPrefix": "Resolved {{total}}:",
+      "summaryReady": "{{count}} ready",
+      "summaryDup": "{{count}} duplicate (skipped)",
+      "summaryFailed": "{{count}} failed",
+      "skipExistingToggle": "Auto-skip codes already in Peach library",
+      "fileCount": "{{count}} files",
+      "statusReady": "Ready to add",
+      "statusInPeach": "Already in Peach",
+      "statusInPeachRes": "In Peach ({{resolution}})",
+      "statusInXunlei": "Already in Xunlei",
+      "statusError": "Resolve failed",
+      "targetDir": "NAS save directory",
+      "autoIngest": "Trigger Peach incremental ingest after completion",
+      "footerReady": "Submit {{count}} task(s) to {{device}}{{size}}",
+      "footerEmpty": "Paste links and select tasks to submit",
+      "submitBtn": "Submit {{count}} task(s)",
+      "submitting": "Submitting…",
+      "submitFailed": "Failed to submit download tasks",
+      "clipboardDenied": "Cannot read clipboard. Paste directly with Ctrl+V."
+    },
+    "settings": {
+      "title": "QNAP NAS Xunlei settings",
+      "subtitle": "Connect to NAS xunlei-pan via the authenticated LAN proxy. The token is stored only in your local CredentialStore.",
+      "address": "NAS proxy address",
+      "token": "Proxy token",
+      "tokenSaved": "Saved",
+      "tokenKeepPlaceholder": "Leave blank to keep saved token",
+      "tokenPlaceholder": "Enter X-Proxy-Token from NAS proxy",
+      "downloadDir": "Default NAS download directory",
+      "deviceSpace": "Device space (optional)",
+      "deviceSpacePlaceholder": "Leave blank to auto-detect device_id#…",
+      "pathMappings": "NAS → local mount mappings",
+      "pathMappingsHint": "Maps completed NAS paths to local drives for one-click Peach ingest.",
+      "addMapping": "Add mapping",
+      "skipExisting": "Skip existing Peach release codes by default",
+      "autoIngest": "Enable automatic ingest option by default",
+      "testConnection": "Test connection",
+      "checking": "Testing…",
+      "checkOk": "Connected: {{device}} (Xunlei v{{version}})",
+      "checkFailed": "Connection failed. Check proxy address and token.",
+      "save": "Save settings",
+      "saving": "Saving…"
+    }
   }
 }

@@ -1,0 +1,210 @@
+import { apiGet, apiSend } from '../../api';
+import { queryClient } from '../query';
+
+export interface XunleiPathMapping {
+  nas_prefix: string;
+  local_prefix: string;
+}
+
+export interface XunleiConfig {
+  address: string;
+  device_space: string;
+  download_dir: string;
+  path_mappings: XunleiPathMapping[];
+  auto_ingest: boolean;
+  skip_existing: boolean;
+  token_set: boolean;
+  configured: boolean;
+}
+
+export interface XunleiPeachAsset {
+  id: number;
+  code: string;
+  title: string;
+  path: string;
+  resolution: string;
+}
+
+export type XunleiTaskStatus = 'running' | 'pending' | 'paused' | 'completed' | 'error';
+export type XunleiPeachStatus = 'ingested' | 'duplicate' | 'ready_to_ingest' | 'untracked' | 'error';
+
+export interface XunleiTask {
+  id: string;
+  name: string;
+  file_name: string;
+  task_type: string;
+  phase: string;
+  status: XunleiTaskStatus;
+  progress: number;
+  speed: number;
+  eta_seconds: number | null;
+  file_size: number;
+  downloaded_size: number;
+  created_time: string;
+  updated_time: string;
+  url: string;
+  info_hash: string;
+  nas_path: string;
+  local_path: string;
+  message: string;
+  code: string;
+  peach_status: XunleiPeachStatus;
+  peach_asset: XunleiPeachAsset | null;
+}
+
+export interface XunleiSummary {
+  total: number;
+  running: number;
+  completed: number;
+  paused: number;
+  error: number;
+  ready_to_ingest: number;
+  total_speed: number;
+  disk_used: number;
+  disk_total: number;
+  quota_used: number;
+  quota_total: number;
+  device_name: string;
+  device_space: string;
+  download_paths: string[];
+  mount_label: string;
+}
+
+export interface XunleiTasksResponse {
+  ok: boolean;
+  configured: boolean;
+  connected: boolean;
+  error: string;
+  config: XunleiConfig;
+  summary: XunleiSummary;
+  tasks: XunleiTask[];
+}
+
+export interface XunleiResolveItem {
+  url: string;
+  ok: boolean;
+  name: string;
+  file_name: string;
+  file_size: number;
+  file_count: number;
+  info_hash: string;
+  code: string;
+  error: string;
+  dedup_status: 'ready' | 'in_peach' | 'in_xunlei' | 'error';
+  selected: boolean;
+  peach_asset: XunleiPeachAsset | null;
+}
+
+export interface XunleiResolveResponse {
+  ok: boolean;
+  items: XunleiResolveItem[];
+  summary: {
+    total: number;
+    ready: number;
+    duplicate: number;
+    failed: number;
+  };
+}
+
+export interface XunleiCheckResponse {
+  ok: boolean;
+  connected: boolean;
+  device_name?: string;
+  device_space?: string;
+  client_version?: string;
+  download_paths?: string[];
+  disk_used?: number;
+  disk_total?: number;
+  quota_used?: number;
+  quota_total?: number;
+  error: string;
+}
+
+export interface XunleiBatchResponse {
+  ok: boolean;
+  action: string;
+  affected: number;
+  errors: { id: string; error: string }[];
+}
+
+export interface XunleiCreateResponse {
+  ok: boolean;
+  submitted: number;
+  failed: number;
+  tasks: XunleiTask[];
+  errors: { url: string; error: string }[];
+}
+
+export const XUNLEI_TASKS_KEY = ['xunlei', 'tasks'] as const;
+
+export const fetchXunleiTasks = (signal?: AbortSignal): Promise<XunleiTasksResponse> =>
+  apiGet<XunleiTasksResponse>('/api/xunlei/tasks', signal);
+
+export const prefetchXunleiTasks = (signal?: AbortSignal): Promise<void> =>
+  queryClient.prefetchQuery({
+    queryKey: XUNLEI_TASKS_KEY,
+    queryFn: ({ signal: querySignal }) => fetchXunleiTasks(signal ?? querySignal),
+    staleTime: 3_000,
+  });
+
+export const saveXunleiConfig = (payload: {
+  address: string;
+  token?: string;
+  clear_token?: boolean;
+  device_space?: string;
+  download_dir?: string;
+  path_mappings?: XunleiPathMapping[];
+  auto_ingest?: boolean;
+  skip_existing?: boolean;
+  check?: boolean;
+}) => apiSend<{ ok: boolean; config: XunleiConfig; check?: XunleiCheckResponse }>('/api/configuration/xunlei/save', payload);
+
+export const checkXunleiConnection = (payload: {
+  address?: string;
+  token?: string;
+  device_space?: string;
+}) => apiSend<XunleiCheckResponse>('/api/configuration/xunlei/check', payload);
+
+export const resolveXunleiUrls = (urls: string[]) =>
+  apiSend<XunleiResolveResponse>('/api/xunlei/resolve', { urls });
+
+export const createXunleiTasks = (payload: {
+  items: { url: string; name: string; file_name: string; file_size: number; file_count: number }[];
+  target_dir?: string;
+  auto_ingest?: boolean;
+}) => apiSend<XunleiCreateResponse>('/api/xunlei/tasks', payload);
+
+export const batchXunleiTasks = (payload: {
+  action: 'pause' | 'resume' | 'delete' | 'ingest';
+  task_ids: string[];
+  delete_files?: boolean;
+}) => apiSend<XunleiBatchResponse>('/api/xunlei/tasks/batch', payload);
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '--';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024;
+    idx += 1;
+  }
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[idx]}`;
+}
+
+export function formatSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 B/s';
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
+export function formatEta(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return '';
+  if (seconds < 60) return `${Math.ceil(seconds)}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  if (mins < 60) return `${mins}m ${secs}s`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return `${hrs}h ${remMins}m`;
+}
