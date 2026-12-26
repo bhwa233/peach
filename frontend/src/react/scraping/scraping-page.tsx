@@ -15,7 +15,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Radio } from 'react-aria-components';
 
 import { SettingsCard, SettingsRow } from '@/components/application/settings/settings-rows';
-import { Button, ButtonLink } from '@/components/base/buttons/button';
+import { Button } from '@/components/base/buttons/button';
 import { LinkButton } from '@/components/base/buttons/link-button';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '@/components/base/select/select';
@@ -204,8 +204,10 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
   const title = codedText(source, 'label');
   const settings = (
     <form aria-label={title} noValidate onSubmit={submit} className="min-w-0 wrap-anywhere">
-      {source.login && !javdb ? <div className="flex pb-2 pr-3">
-        <ExternalLink href={source.login}>{linkHost(source.login)}</ExternalLink>
+      {source.login ? <div className="flex pb-2 pr-3">
+        <ExternalLink href={javdb ? new URL('/login', source.login).href : source.login}>
+          {javdb ? t('manage:sourceSettings.javdbSignIn') : linkHost(source.login)}
+        </ExternalLink>
       </div> : null}
       <Rows>
         <SettingsRow label={t('manage:sourceSettings.connectionMode')}>
@@ -247,21 +249,16 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
         {source.accepts_cookie && !source.browser ? <>
           <div className="flex flex-col gap-2"><span className="self-start"><StatusLabel tone={source.cookie_saved ? 'success' : 'neutral'}>{source.cookie_saved ? t('manage:sourceSettings.cookieSaved') : t('manage:sourceSettings.cookieNotSet')}</StatusLabel></span>
             <p className="text-body-2-regular text-text-secondary">
-              {t(javdb ? 'manage:sourceSettings.javdbSessionHint' : source.cookie_saved ? 'manage:sourceSettings.signInUnverified' : 'manage:sourceSettings.provideCookieHint')}
+              {t(javdb && login.data?.available ? 'manage:sourceSettings.javdbSessionHint' : source.cookie_saved ? 'manage:sourceSettings.signInUnverified' : 'manage:sourceSettings.provideCookieHint')}
             </p>
             {supportsBrowserLogin || javdb ? <div className="flex flex-wrap gap-2">
-              {javdb && source.login ? <ButtonLink href={new URL('/login', source.login).href} target="_blank" rel="noopener noreferrer">
-                {t('manage:sourceSettings.currentBrowserSignIn')}
-              </ButtonLink> : <SourceBrowserLoginButton login={login} disabled={busy} onStart={verifySession.reset} />}
+              <SourceBrowserLoginButton login={login} disabled={busy} onStart={verifySession.reset} />
               {javdb ? <Button variant="secondary" {...busyProps(busy)} onClick={() => {
                 if (busy) return;
                 save.reset();
                 verifySession.mutate();
               }}>{t('manage:sourceSettings.testJavdbSession')}</Button> : null}
             </div> : null}
-            {javdb && login.data?.available ? <Disclosure summary={t('manage:sourceSettings.privateSignIn')}>
-              <SourceBrowserLoginButton login={login} disabled={busy} onStart={verifySession.reset} />
-            </Disclosure> : null}
             <SourceBrowserLoginStatus login={login} saved={source.cookie_saved} />
             {sessionResult ? <Note tone={sessionResult.ok ? 'success' : sessionResult.kind === 'unchecked' ? 'neutral' : 'warning'}>
               {checkText(sessionResult, title)}

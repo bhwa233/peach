@@ -37,10 +37,7 @@ export function QueryErrorNote({ titleKey, query, reason, className }: {
   );
   return <Note tone="error" className={className} title={<span data-copy-key={titleKey.replace(':', '.')}>{t(titleKey)}</span>} action={
     unauthorized ? <div className="flex flex-wrap gap-2">
-      {javdbLogin ? <ButtonLink size="small" href="https://javdb.com/login" target="_blank" rel="noopener noreferrer">
-        {t('manage:sourceSettings.javdbSignIn')}
-      </ButtonLink> : null}
-      <ButtonLink size="small" variant="secondary" href="/sources" target={javdbLogin ? '_blank' : undefined} rel="noopener">{t('shell:routeTitle.sources')}</ButtonLink>
+      <ButtonLink size="small" variant="secondary" href={javdbLogin ? '/sources#source-javdb' : '/sources'} target={javdbLogin ? '_blank' : undefined} rel="noopener">{t('shell:routeTitle.sources')}</ButtonLink>
       {retry}
     </div> : retry
   }>{message}{javdbLogin ? <><br />{t('manage:sourceSettings.javdbSessionHint')}</> : null}</Note>;
