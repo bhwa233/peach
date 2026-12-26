@@ -16,6 +16,13 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.26.3] - 2026-12-26
+
+### Fixed / 修复
+
+- **Updates**: Windows now ships the tool archives needed by the automatic updater (#5), fixing the Amane download 404. / **更新**：为自动更新功能（#5）补齐 Windows 工具包，修复下载 Amane 时出现的 404 错误。
+- **Playback**: If a local video is unavailable, retry, open Other versions (#4) or check the file in Resource sync. / **播放**：本地视频无法读取时可重新检测、查看其他版本（#4）或打开资源同步。
+
 ## [2026.12.26.2] - 2026-12-26
 
 ### Added / 新增
@@ -1650,7 +1657,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.26.3...HEAD
+[2026.12.26.3]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...v2026.12.26.3
 [2026.12.26.2]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...v2026.12.26.2
 [2026.12.26.1]: https://github.com/bhwa233/peach/compare/v2026.12.21.1...v2026.12.26.1
 [2026.12.21.1]: https://github.com/bhwa233/peach/compare/v2026.12.20.11...v2026.12.21.1
