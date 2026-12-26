@@ -527,6 +527,8 @@
     "unknownType": "提交主题「{{subject}}」的类型「{{type}}」不在清单，允许：{{allowed}}"
   },
   "version_bump": {
+    "earlierDate": "发布日期 {{today}} 早于已有标签 {{latest}}",
+    "useCalver": "日期版本请使用 release_tag.py --calver",
     "gitFailed": "git {{command}} 失败：{{error}}",
     "readmeNoLinks": "{{name}}: 没有 Release 下载直链",
     "readmeStaleLinks": "{{name}}: 下载直链版本 {{versions}} 不是 {{allowed}}；用 release_tag.py --point-readme --apply 换到当前版本",
@@ -561,6 +563,8 @@
     "releasedExternal": "修复已在 [{{tag}}]({{url}}) 发布，请升级后确认问题是否解决。满 21 天未收到反馈会自动关闭。"
   },
   "update_compat": {
+    "missingClients": "缺少已发布客户端标签 {{tags}}",
+    "releaseTags": "GitHub 正式发行标签列表",
     "description": "发布前核对：仍在支持范围内的旧版独立包，用它们自己的更新代码能不能装上这一版。\n\n旧客户端的更新代码装在用户机器上，改不了；能改的只有这一版发出去的发布条目与更新包。\n所以拿每个旧版本标签里的 `release_updates` 与 `update_packages` 原样去读这一版：选得中新版本，\n选中应用更新包时读得了它的工具清单，清单里旧版不认得的工具都是运行时自己能补齐的\n（`update_packages.SELF_PROVISIONED`）。有一个旧版本过不了就拒绝发布（ADR-0120）。\n\n本机测试用打包代码合成的制品跑这道核对，构建作业用真实制品再跑一遍。\n",
     "noClientTags": "没有可核对的旧版本标签（{{oldest}} 起）；检出须带发布标签",
     "noOutput": "无输出",
@@ -2263,6 +2267,10 @@
     "description": "发版前只读检查上游、依赖与参考项目，证据写入 build。"
   },
   "release_tag": {
+    "serialRange": "{{tag}} 超出 Windows 文件版本序号范围",
+    "previousMismatch": "本地与远端上一版标签不一致 {{previous}}",
+    "sameHead": "请核对上一版标签 {{previous}} 和待发布提交",
+    "calverHelp": "按北京时间定版并推送 Windows 发行标签",
     "noTestRun": "此提交没有 master 的 Test 工作流记录",
     "testNotPassed": "此提交最新 Test 尚未通过：{{url}}",
     "noTags": "无",

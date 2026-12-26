@@ -28,7 +28,7 @@ import {
 } from './stats';
 import { watchDecoding } from './decode-support';
 import {
-  detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource, prefetchDetailStreamSource,
+  detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource,
   streamFallbackChain, watchesDecoding,
 } from './stream';
 import { stopTelemetry, wireFollowTelemetry, wireTelemetry } from './telemetry';
@@ -41,6 +41,7 @@ import { interfaceLanguage, t } from '../i18n';
 export interface PlayerResume { time: number; autoplay: boolean }
 
 export interface DetailPlayerOptions {
+  reuse?: VjsPlayer | undefined;
   released?: () => boolean;
   guidePreview?: boolean;
   playbackEndControl?: boolean;
@@ -56,6 +57,7 @@ export interface DetailPlayerOptions {
   /** 清晰度表与字节数，跟默认片源并行解析，回来得比挂载晚。 */
   mediaPromise?: Promise<MediaFacts | null>;
   resume?: PlayerResume | null;
+  resumeTime?: Promise<number>;
 }
 
 /** 媒体框里那三块读数：统计键、统计面板与加载速度角标（`playerStatsOverlayHtml`）。 */
@@ -98,7 +100,8 @@ export async function mountDetailPlayer(
   if (options.guidePreview) autoplay = false;
   const source = () => (options.source ? Promise.resolve(options.source) : detailStreamSource(item));
   // 与 `ensureVideojs()` 并行发起片源协商（已预热时直接认领同一趟 Promise），避免串行多等一轮往返。
-  const sourcePromise = options.guidePreview ? null : source();
+  // 先挂控件，同时准备播放方案和续播位置；两者就绪后才向媒体引擎交第一条地址。
+  const sourcePromise = options.guidePreview ? null : Promise.all([source(), options.resumeTime ?? resume?.time ?? 0]);
   sourcePromise?.catch(() => {});
   /* 拉不到就退回原生 video，和「页面里没有 videojs」是同一个兜底出口。 */
   let videojs;
@@ -107,18 +110,18 @@ export async function mountDetailPlayer(
     video.controls = true;
     if (options.guidePreview) return null;
     if (options.nativeVolumeSignal) mountVolumeMemory(video, options.nativeVolumeSignal);
-    sourcePromise!.then((next) => {
+    sourcePromise!.then(([next, time]) => {
       if (options.released?.()) return;
       if (options.nativeVolumeSignal) mountPlaybackLoudness(video, options.nativeVolumeSignal)(next.src);
       video.addEventListener('loadedmetadata', () => {
-        if (resume && resume.time > 0) video.currentTime = Math.min(resume.time, realDuration(video.duration) || resume.time);
+        if (time > 0) video.currentTime = Math.min(time, realDuration(video.duration) || time);
       }, { once: true });
       video.src = next.src; if (autoplay) video.play().catch(() => {});
     }).catch(() => {});
     return null;
   }
   if (options.released?.()) return null;
-  const player = videojs(video, {
+  const player = options.reuse ?? videojs(video, {
     controls: true, preload: (autoplay ?? host.settings().detailAutoplay) ? 'auto' : 'metadata', language: interfaceLanguage, responsive: true,
     /* 海报与作品当前封面偏好一致，交给原生视频显示。 */
     poster: options.poster || detailPosterUrl(item, host.settings().javImage),
@@ -147,7 +150,7 @@ export async function mountDetailPlayer(
   const meter = createBufferMeter(averageBitrate(mediaSize, item.duration));
   let statsLoaded = 0;
   let correcting = false;
-  const live = () => detailPlayer() === player && !player.isDisposed();
+  const live = () => detailPlayer() === player && !player.isDisposed() && sessions.get(player) === session;
   const enforceDuration = () => {
     if (!expected || correcting || !live()) return;
     const reported = Number(player.duration());
@@ -221,27 +224,28 @@ export async function mountDetailPlayer(
   let takeFallback: (error: unknown, failed: PlayerSource) => Promise<PlayerSource | null> = async () => null;
   /** 挂在播放器上的那条片源与盯首帧的那一轮；换源时一起换。 */
   let mounted: PlayerSource | null = null, watching: AbortController | null = null;
-  const mountSource = (next: PlayerSource) => {
+  const mountSource = (next: PlayerSource, position = 0) => {
     watching?.abort(); watching = null;
     mounted = next;
     if (watchesDecoding(next)) {
       const signal = (watching = new AbortController()).signal;
       watchDecoding(video, () => { void fallBack({ code: 3 }, next) }, signal);
     }
-    player.src(next);
+    // 回退链按对象身份判断当前片源，只给引擎的副本加上续播分片位置。
+    player.src(position > 0 && next.type.includes('mpegurl') ? { ...next, startPosition: position } : next);
   };
   /** 片源解不了时换下一条，保留当前秒数；换成了返回 true。 */
   const fallBack = async (error: unknown, failed: PlayerSource | null): Promise<boolean> => {
-    if (!failed || player.isDisposed()) return false;
+    if (!failed || !live()) return false;
     const resumeAt = video.currentTime, playing = autoplay || !video.paused;
     const next = await takeFallback(error, failed);
-    if (!next || player.isDisposed() || mounted !== failed) return false;
+    if (!next || !live() || mounted !== failed) return false;
     if (resumeAt > 0) player.one('loadedmetadata', () => { if (!player.isDisposed()) player.currentTime(resumeAt) });
-    mountSource(next);
+    mountSource(next, resumeAt);
     if (playing) player.play()?.catch(() => {});
     return true;
   };
-  player.on('dispose', () => { watching?.abort(); watching = null });
+  player.on('dispose', () => { sessions.delete(player); watching?.abort(); watching = null });
   const updateNet = () => {
     const netBadge = session.chrome?.netBadge;
     if (!netBadge || player.isDisposed()) return;
@@ -270,9 +274,9 @@ export async function mountDetailPlayer(
     if (player.isDisposed()) return;
     void fallBack(player.error(), mounted).then((switched) => {
       // 播到一半掉盘时 video 元素只报通用错误；来源状态才分得清脱盘和文件损坏。
-      if (switched || options.checkSourceStatus === false || player.isDisposed()) return;
+      if (switched || options.checkSourceStatus === false || !live()) return;
       return host.loadSourceStatus().then((status) => {
-        if (status[String(item.root_id || item.location)] !== false || player.isDisposed()) return;
+        if (status[String(item.root_id || item.location)] !== false || !live()) return;
         player.error({ code: 2, message: t('catalog:playerControls.directoryOffline', { reason: host.offlineReason(String(item.root_id || item.location)) }) });
       });
     });
@@ -293,11 +297,11 @@ export async function mountDetailPlayer(
     session.ready = true;
     if (session.chrome?.statsButton) session.chrome.statsButton.hidden = false;
   });
-  if (sourcePromise) sourcePromise.then((next) => {
+  if (sourcePromise) sourcePromise.then(([next, time]) => {
     if (!live()) return;
     const segmented = String(next.type || '').includes('mpegurl');
-    const resumeTarget = resume && resume.time > 0
-      ? Math.min(resume.time, realDuration(item.duration) || resume.time)
+    const resumeTarget = time > 0
+      ? Math.min(time, realDuration(item.duration) || time)
       : 0;
     const first = {
       ...next,
@@ -309,11 +313,11 @@ export async function mountDetailPlayer(
       fallback: next.fallback ?? (segmented ? directDetailSource(item) : undefined),
     };
     takeFallback = streamFallbackChain(first, options.source ? undefined : () => detailFallbackSource(item));
-    if (resume && resume.time > 0) player.one('loadedmetadata', () => {
+    if (time > 0) player.one('loadedmetadata', () => {
       if (player.isDisposed()) return;
       const el = player.el().querySelector('video');
       const duration = realDuration(el?.duration) || realDuration(player.duration());
-      const target = Math.min(resume.time, duration || resume.time);
+      const target = Math.min(time, duration || time);
       // hls.js 已按 startPosition 直接从断点分片起播时，不再重复触发二次 seek。
       if (el && Math.abs(el.currentTime - target) <= 2) return;
       player.currentTime(target);
@@ -393,6 +397,8 @@ export function attachPlayerChrome(player: VjsPlayer, frame: HTMLElement): () =>
 export interface PlayerMedia { index: number; media_type?: string; size?: number | null }
 
 export interface MountPlayerOptions {
+  reuse?: VjsPlayer | undefined;
+  retain?(player: VjsPlayer): boolean;
   kind: 'item' | 'follow';
   item: PlayerItem;
   media?: PlayerMedia | null;
@@ -424,11 +430,12 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
   const { kind, item, media = null, handedOff, onPlayer } = options;
   const guidePreview = isPlayerGuidePreview();
   const host = playerHost();
-  const frame = options.chrome === false ? null : video.parentElement;
-  if (frame) preparePlayerFrame(frame, video);
+  const surface = options.reuse?.el() ?? video;
+  const frame = options.chrome === false ? null : surface.parentElement;
+  if (frame) preparePlayerFrame(frame, surface);
   const key = playbackKey(kind, item, media?.index ?? null);
   const nativeVolume = new AbortController();
-  let detail: DetailPlayerOptions = { guidePreview, playbackEndControl: kind === 'item', playbackKey: key, nativeVolumeSignal: nativeVolume.signal };
+  let detail: DetailPlayerOptions = { reuse: options.reuse, guidePreview, playbackEndControl: kind === 'item', playbackKey: key, nativeVolumeSignal: nativeVolume.signal };
   if (kind === 'follow') {
     detail = {
       ...detail,
@@ -451,6 +458,7 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
     nativeVolume.abort();
     stopPlaybackPosition(trackedVideo);
     if (!player) {
+      options.reuse?.dispose();
       stopTelemetry(trackedVideo);
       if (trackedVideo.hasAttribute('src')) {
         trackedVideo.pause();
@@ -460,19 +468,18 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
       return;
     }
     if (detailPlayer() === player) { setDetailPlayer(null); stopPlayerPanels() }
-    disposePlayer(player);
+    if (player.resetItem && options.retain?.(player)) {
+      player.pause();
+      stopTelemetry(trackedVideo);
+      player.resetItem();
+    } else disposePlayer(player);
   };
-  const mount = async () => {
-    // 并行预取片源协商与 Video.js bundle，不等待播放进度查询返回后再开始。
-    if (!guidePreview) {
-      if (!detail.source) prefetchDetailStreamSource(item);
-      void ensureVideojs().catch(() => {});
+  const mount = () => {
+    if (!guidePreview && !options.resume) {
+      detail.resumeTime = resolvePlaybackPosition(key, item, host.settings().resumeRestartPercent, resumeRequest.signal);
     }
-    const resume = guidePreview ? null : options.resume ?? {
-      time: await resolvePlaybackPosition(key, item, host.settings().resumeRestartPercent, resumeRequest.signal), autoplay: false,
-    };
-    return released ? null : mountDetailPlayer(item, video, guidePreview ? false : options.autoplay ?? host.settings().detailAutoplay,
-      { ...detail, resume, released: () => released });
+    return mountDetailPlayer(item, video, guidePreview ? false : options.autoplay ?? host.settings().detailAutoplay,
+      { ...detail, resume: guidePreview ? null : options.resume ?? null, released: () => released });
   };
   void mount().then((mounted) => {
     player = mounted;
@@ -488,7 +495,7 @@ export function mountPlayer(video: HTMLVideoElement, options: MountPlayerOptions
     else {
       trackedVideo.addEventListener('play', () => {
         void (api('/api/play', { method: 'POST', body: JSON.stringify({ id: item.id }) }) as Promise<unknown>).catch(() => {});
-      }, { once: true });
+      }, { once: true, signal: nativeVolume.signal });
       wireTelemetry(item, trackedVideo, { watched: '#watched', mark: '#mark', ratio: '#ratioTxt' });
     }
     if (!mounted) { onPlayer?.(null); return }

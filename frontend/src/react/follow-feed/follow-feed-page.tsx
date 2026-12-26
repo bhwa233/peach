@@ -1,3 +1,4 @@
+import { ReleaseCalendar } from './release-calendar';
 /* 关注页 `/follow`：页头、创作者与题材两排、两排的筛选玻璃、交集条、卡片列表与底栏（ADR-0031 第 10g 步）。
  *
  * 数据形状、取数键与这一页的判定在 `./follow-feed.ts`，卡片在 `./follow-card.tsx`。换筛选或排序时
@@ -188,6 +189,7 @@ export function FollowFeedPage(props: FollowFeedProps) {
         : <Note tone={job.view.tone}>{job.view.message}</Note>}</div> : null}
       {credentialsResult.isError ? <RetryNote message={t('follow:followFeed.credentialStatusFailed')} onRetry={() => { void credentialsResult.refetch() }} /> : null}
       {!job.busy && job.report ? <Note tone="neutral" title={t('follow:followFeed.checkResults')}>{job.report}</Note> : null}
+      <ReleaseCalendar />
       <div data-follow-feed="" data-select-mode={props.selectMode ? '' : undefined}>
         <Head>
           {facets.sources.length ? (

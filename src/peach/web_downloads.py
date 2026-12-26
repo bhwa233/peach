@@ -40,6 +40,7 @@ def build_download_service(*, database: LedgerDatabase, state_root: Path,
     from .downloads_pikpak_browser import BrowserLogin, profile_dir
     from .downloads_qbittorrent import QbittorrentProvider
     from .downloads_rpc_settings import RPC_PROVIDERS, read_client
+    from .downloads_xunlei import XunleiClient, XunleiProvider, load_xunlei_config, load_xunlei_token
 
     holder: dict[str, DownloadService] = {}
 
@@ -63,6 +64,15 @@ def build_download_service(*, database: LedgerDatabase, state_root: Path,
             return QbittorrentProvider(config.qbittorrent_address,
                                        str(values.get("username", "")),
                                        str(values.get("password", "")))
+        if key == "xunlei":
+            xunlei_cfg = load_xunlei_config(holder["service"].state_root)
+            xunlei_token = load_xunlei_token(holder["service"].credentials)
+            return XunleiProvider(
+                XunleiClient(xunlei_cfg.address, xunlei_token, device_space=xunlei_cfg.device_space),
+                mappings=xunlei_cfg.path_mappings,
+                filter_small_files=xunlei_cfg.filter_small_files,
+                min_file_size_mb=xunlei_cfg.min_file_size_mb,
+            )
         raise DownloadError("config", "errors.webDownloads.unknownChannel", {"key": key})
 
     service = DownloadService(database=database, state_root=state_root, credentials=credentials,

@@ -44,9 +44,11 @@ def _local_names(service, code):
 
 
 def status(code: str, record: bool = False, service=Depends(browser_client)):
+    from . import web_xunlei
     try:
         result = service.status(code)
-        response = JSONResponse({**result, **service.want_state(code)}, headers={"Cache-Control": "no-store"})
+        extra = web_xunlei.lookup_code_editions(service.contract, result["code"])
+        response = JSONResponse({**result, **service.want_state(code), **extra}, headers={"Cache-Control": "no-store"})
     except ValueError as error:
         raise HTTPException(400, error_detail(error)) from None
     # 作品浮卡与列表面板都用这条查状态；用户脚本只在作品页本身、且开了「记录浏览」时带 `record=1`。
@@ -149,6 +151,14 @@ def dismiss(body: dict = Body(...), service=Depends(browser_client)):
         raise HTTPException(400, error_detail(error)) from None
 
 
+def xunlei_send(body: dict = Body(...), service=Depends(browser_client)):
+    from . import web_xunlei
+    try:
+        return JSONResponse(web_xunlei.w_jav_browser_xunlei(service.contract, body), headers={"Cache-Control": "no-store"})
+    except ValueError as error:
+        raise HTTPException(400, error_detail(error)) from None
+
+
 def add(body: dict = Body(...), service=Depends(browser_client)):
     try:
         return JSONResponse(service.add(body), headers={"Cache-Control": "no-store"})
@@ -191,6 +201,7 @@ def create_router(local_only) -> APIRouter:
     router.add_api_route("/api/jav-browser/updates", updates, methods=["GET"])
     router.add_api_route("/api/jav-browser/people", people, methods=["GET"])
     router.add_api_route("/api/jav-browser", add, methods=["POST"])
+    router.add_api_route("/api/jav-browser/xunlei", xunlei_send, methods=["POST"])
     router.add_api_route("/api/jav-browser/postprocess", retry_postprocess, methods=["POST"])
     router.add_api_route("/api/jav-browser/prioritize", prioritize, methods=["POST"])
     router.add_api_route("/api/jav-browser/performer", performer, methods=["GET"])

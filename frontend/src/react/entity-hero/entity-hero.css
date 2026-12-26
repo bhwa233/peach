@@ -49,7 +49,7 @@
 }
 /* 女优有资料时多出第三栏：右边那张资料表（ADR-0069），隔一道竖线。三栏的判据是内容区的宽度，
  * 不是视口：宽度由 `#index` 上的 `data-hero-wide` 带进来（壳的 `syncHeroWide`），骨架读同一个开关。 */
-#index[data-hero-wide] .peach-react [data-entity-profile]:has(> [data-entity-facts]) {
+#index[data-hero-wide] .peach-react [data-entity-profile]:has(> [data-entity-facts]):not(:has([data-cast-heading])) {
   grid-template-columns: auto minmax(0, 1fr) minmax(280px, 360px);
 }
 
@@ -596,4 +596,65 @@
 }
 @media (width >= 40rem) {
   .peach-react [data-profile-source-field] { flex-basis: calc((100% - var(--spacing) * 3) / 2); }
+}
+
+/* 人物资料卡把同台艺人放进顶栏。窄栏下资料与头像带共享右侧空间。 */
+.peach-react [data-entity-card]:has([data-cast-heading]) { container-type: inline-size; }
+.peach-react [data-entity-profile] > [data-entity-foot] {
+  grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-self: stretch;
+  gap: 8px;
+  padding: 12px 0 0;
+  background: transparent;
+}
+.peach-react [data-cast-heading] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-2-regular);
+}
+.peach-react [data-cast-heading] span { margin-right: auto; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.peach-react [data-cast-heading] + [data-related-people] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  flex: none;
+  width: 100%;
+  overflow: visible;
+  gap: 4px;
+}
+.peach-react [data-cast-heading] + [data-related-people] > button { width: 100%; min-width: 0; }
+@container (min-width: 56rem) {
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) {
+    grid-template-columns: auto minmax(280px, 1fr) minmax(0, 2.4fr);
+    row-gap: 0;
+  }
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) > :is([data-entity-portrait-wrap], [data-entity-identity]) {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) > :is([data-entity-foot], [data-entity-facts]) {
+    grid-column: 3;
+    padding: 0 0 0 20px;
+    border-top: 0;
+    border-left: 1px solid var(--color-separator-border);
+  }
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) > [data-entity-facts] {
+    padding-top: 10px;
+    gap: 6px 12px;
+  }
+}
+@container (min-width: 56rem) and (max-width: 64rem) {
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) { --portrait-size: 120px; }
+}
+@container (min-width: 64rem) {
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) > [data-entity-facts] {
+    grid-template-columns: repeat(2, auto minmax(0, 1fr));
+  }
+}
+@container (min-width: 80rem) {
+  #index .peach-react [data-entity-profile]:has([data-cast-heading]) > [data-entity-facts] {
+    grid-template-columns: repeat(3, auto minmax(0, 1fr));
+  }
 }

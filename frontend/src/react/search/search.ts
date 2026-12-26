@@ -82,7 +82,7 @@ export interface SuggestResponse {
 export interface SearchActions {
   /** 按这个词搜：壳关掉详情、写 `?q=` 并重取目录。 */
   search(query: string): void;
-  openItem(id: number): void;
+  openItem(id: number, source?: import('../item-detail/playback-source').PlaybackSource): void;
   openEntity(kind: string, name: string): void;
   openPath?(path: string): void;
   openFollow?(id: number, media: 'videos' | 'images', mediaIndex: number | null): void;

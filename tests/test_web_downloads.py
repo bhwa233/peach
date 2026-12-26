@@ -746,6 +746,23 @@ class ResourceIndexerRoutes(_App):
             direct.assert_not_called()
             self.assertEqual(self.client.get(endpoint + "indexer:missing").status_code, 400)
 
+    def test_javdb_catalog_uses_only_work_page_and_filters_blocked_review_links(self):
+        from peach.web_resource_search import q_resource_search
+        blocked = "a" * 40
+        with mock.patch("peach.magnet_chain.Fetcher.javdb_page") as page, \
+             mock.patch("peach.magnet_chain.Fetcher.manko") as manko, \
+             mock.patch("peach.web_resource_search._SEARCH.run") as indexers:
+            page.return_value = []
+            result = q_resource_search(self.app.state.web_contract, {"code": "ABC-123", "source": "javdb"})
+            page.assert_called_once_with("ABC-123")
+            manko.assert_not_called()
+            indexers.assert_not_called()
+            self.assertEqual(result["trace"], ["JavDB: no results"])
+        with mock.patch("peach.web_resource_search.direct_search", return_value={
+                "items": [], "reviews": [{"links": [{"info_hash": blocked}, {"info_hash": ""}]}]}):
+            result = q_resource_search(self.app.state.web_contract, {"code": "ABC-123", "source": "javdb", "skip": [blocked]})
+            self.assertEqual(result["reviews"][0]["links"], [{"info_hash": ""}])
+
     def test_switching_magnets_searches_every_source_and_drops_skipped_hashes(self):
         from peach.web_resource_search import q_resource_search
         failed, other = "a" * 40, "b" * 40
@@ -762,6 +779,10 @@ class ResourceIndexerRoutes(_App):
             self.assertEqual([row["info_hash"] for row in result["items"]], [other])
             q_resource_search(self.app.state.web_contract, {"code": "ABC-123", "skip": "not-a-list"})
             self.assertTrue(direct.call_args.kwargs["stop_on_preferred"])
+            result = q_resource_search(self.app.state.web_contract, {"code": "ABC-123", "all_sources": "1"})
+            self.assertFalse(direct.call_args.kwargs["stop_on_preferred"])
+            self.assertEqual(search.call_count, 2)
+            self.assertEqual([row["info_hash"] for row in result["items"]], [failed, other])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ from .catalog_vocabulary import (CENSORED, EDITION_ORDER, FC2_BONUS_PREFIX, FC2_
                                  PORTRAIT, current_length_band, current_orientation, current_tag, is_performer_marker)
 from .coded_text import Said, coded
 from .catalog_rules import (
-    LENGTH_TAGS,
+    LENGTH_TAGS, EDITION_RE_LTX, EDITION_RE_UC_EXACT, EDITION_RE_CN,
     canonical_tag_name,
     current_tags,
     fc2_collection_label,
@@ -40,7 +40,7 @@ from .catalog_rules import (
     tag_cat,
 )
 from .entities import normalize_entity_name, resolve_entity, upsert_asset_entity
-from .catalog_versions import foldable_versions, label_text, partition_versions, version_label_parts
+from .catalog_versions import resolution_label, foldable_versions, label_text, partition_versions, version_label_parts
 from .field_owners import parse_owners
 from .metadata_policy import SOURCE_SPECS
 from .media_sources import cost_for
@@ -512,6 +512,132 @@ def _catalog_tag_filter(contract, args):
     return where, par
 
 
+SPEC_FILTERS = {
+    'quality': ('8K', '4K', '1440p', '1080p', '720p', '480p', 'unknown'),
+    'edition': ('ltx', 'cracked', 'uncensored', 'leak', 'ordinary', 'unclassified'),
+    'subtitles': ('cn', 'no_cn', 'unchecked'),
+    'upgrade': ('only_ordinary', 'no_ltx', 'no_crack', 'no_4k', 'missing_cn', 'multiple', 'duplicate'),
+}
+
+
+def _asset_spec(row, tags, subtitles, sources):
+    aid, name, code = row['id'], row['name'] or '', row['code']
+    evidence = (name, *sources.get(aid, ()))
+    badges = jav_edition_badges(name, code, tags.get(aid, ()), sources.get(aid, ()))
+    versions = set()
+    if any(EDITION_RE_LTX.search(value) for value in evidence):
+        versions.add('ltx')
+    if 'uncensored-leak' in badges:
+        versions.add('leak')
+    elif 'uncensored-crack' in badges or any(EDITION_RE_UC_EXACT.search(value) for value in evidence):
+        versions.add('cracked')
+    elif 'uncensored' in badges:
+        versions.add('uncensored')
+    if not versions:
+        versions.add('ordinary' if code else 'unclassified')
+    chinese = ('chinese-subtitles' in badges or any(EDITION_RE_CN.search(value) for value in evidence)
+               or bool(subtitles.get(aid, set()) & {'zh', 'chi', 'zho', 'chs', 'cht'}))
+    sub = 'cn' if chinese else 'no_cn' if code or aid in subtitles else 'unchecked'
+    quality = resolution_label(dict(row)) or 'unknown'
+    return quality, versions, sub, set()
+
+
+def _work_upgrade_flags(ids, specs, parts):
+    versions = set().union(*(specs[i][1] for i in ids))
+    flags = set()
+    if versions == {'ordinary'}:
+        flags.add('only_ordinary')
+    if 'ltx' not in versions:
+        flags.add('no_ltx')
+    if 'cracked' not in versions:
+        flags.add('no_crack')
+    if all(specs[i][0] not in ('4K', '8K', 'unknown') for i in ids):
+        flags.add('no_4k')
+    if all(specs[i][2] == 'no_cn' for i in ids):
+        flags.add('missing_cn')
+    signatures = {}
+    for i in ids:
+        quality, kinds, sub, _ = specs[i]
+        signatures.setdefault(parts.get(i, i), set()).add((quality, frozenset(kinds), sub))
+    if len(signatures) > 1:
+        flags.add('multiple')
+        if len(set(map(frozenset, signatures.values()))) < len(signatures):
+            flags.add('duplicate')
+    return flags
+
+
+def catalog_specs(contract):
+    def derive():
+        sources = dict(_download_source_names(contract))
+        parts = {r['id']: group for group, members in multipart_groups(contract).items() for r in members}
+        tags, subtitles = {}, {}
+        with contract.read_connection() as c:
+            for aid, tag in c.execute("SELECT ae.asset_id,e.canonical_name FROM asset_entity ae "
+                                      "JOIN entity e ON ae.entity_id=e.id WHERE e.kind='tag'"):
+                tags.setdefault(aid, []).append(tag)
+            for aid, language in c.execute("SELECT asset_id,language FROM asset_subtitle"):
+                subtitles.setdefault(aid, set()).add((language or '').lower().split('-')[0])
+            rows = c.execute("SELECT id,name,code,width,height,disposal,location FROM asset "
+                             "WHERE medium='video' AND COALESCE(disposal,'')<>'vanished'").fetchall()
+        specs, works = {}, {}
+        for row in rows:
+            aid, code = row['id'], row['code']
+            specs[aid] = _asset_spec(row, tags, subtitles, sources)
+            if code and not row['disposal'] and row['location'] != 'online':
+                works.setdefault(normalise_code_key(code), []).append(aid)
+        for ids in works.values():
+            flags = _work_upgrade_flags(ids, specs, parts)
+            for i in ids:
+                specs[i][3].update(flags)
+        return specs
+    return contract.cached_until_changed('catalog-specs', derive, *group_inputs(contract),
+                                         tables=GROUP_TABLES + ('asset_subtitle',), allow_stale=False)
+
+
+def _catalog_spec_filter(contract, args, *, trash=False):
+    choices = None if trash else _spec_choices(args)
+    if not choices:
+        return [], []
+    match_all = args.get('edition_match') == 'all'
+    ids = [aid for aid, spec in catalog_specs(contract).items() if not _spec_misses(spec, choices, match_all)]
+    return ["a.id IN (SELECT value FROM json_each(?))"], [json.dumps(ids)]
+
+
+def _spec_choices(args):
+    return {key: selected for key in SPEC_FILTERS
+            if (selected := {value.strip() for value in str(args.get(key) or '').split(',') if value.strip()})}
+
+
+def _spec_misses(spec, choices, match_all):
+    quality, versions, sub, upgrades = spec
+    values = {'quality': {quality}, 'edition': versions, 'subtitles': {sub}, 'upgrade': upgrades}
+    return {key for key, selected in choices.items()
+            if not (selected <= values[key] if key == 'edition' and match_all else selected & values[key])}
+
+
+def _spec_facets(contract, c, scope, params, filters):
+    choices = _spec_choices(filters)
+    match_all = filters.get('edition_match') == 'all'
+    base = {k: v for k, v in filters.items() if k not in SPEC_FILTERS}
+    where, values = catalog_filter(contract, base)
+    specs = catalog_specs(contract)
+    work = video_work_key(contract, c) if filters.get('grouped') != '0' else 'a.id'
+    buckets = {key: {v: set() for v in options} for key, options in SPEC_FILTERS.items()}
+    for aid, group in c.execute(f"SELECT a.id,{work} FROM asset a WHERE a.medium='video' " + scope
+                                + " AND " + " AND ".join(where), [*params, *values]):
+        spec = specs.get(aid)
+        if not spec:
+            continue
+        quality, versions, sub, upgrades = spec
+        misses = _spec_misses(spec, choices, match_all)
+        for key, members in zip(SPEC_FILTERS, ((quality,), versions, (sub,), upgrades)):
+            if not misses or (misses == {key} and not (key == 'edition' and match_all)):
+                for value in members:
+                    buckets[key][value].add(group)
+    return {key: [{'k': value, 'n': len(groups)} for value, groups in rows.items()]
+            for key, rows in buckets.items()}
+
+
 def catalog_filter(contract: WebContract, args):
     """视频列表与侧栏使用同一组筛选条件。"""
     trash = args.get("state") == "trash"
@@ -540,6 +666,9 @@ def catalog_filter(contract: WebContract, args):
     par.extend(tag_par)
     # 回收站是跨类型恢复入口。首页遗留的「只看有缩略图」、时长、画幅和 JAV
     # 条件只对视频成立，带进这里会再次把图片、网址快捷方式等资源藏起来。
+    spec_where, spec_par = _catalog_spec_filter(contract, args, trash=trash)
+    where.extend(spec_where)
+    par.extend(spec_par)
     if not trash and args.get("len"):
         where.append("a.ctx_length = ?"); par.append(current_length_band(args["len"]))
     if not trash and args.get("dur_min"):
@@ -678,6 +807,12 @@ def q_items(contract: WebContract, args, *, playback_queue=False, assignment=Fal
         cnt, total_bytes, work_total = (
             _catalog_totals(contract, where, par, args) if include_total else (None, None, None))
     attach_catalog_list_fields(contract, rows, assignment=assignment)
+    if rows and args.get('state') != 'trash':
+        specs = catalog_specs(contract)
+        for row in rows:
+            if row['id'] in specs:
+                quality, versions, sub, _ = specs[row['id']]
+                row.update(quality_grade=quality, video_editions=sorted(versions), subtitle_state=sub)
     shown = orientation_member(args)
     attach_multipart_groups(contract, rows, shown)
     attach_edition_groups(contract, rows, shown)
@@ -1946,8 +2081,8 @@ def q_tops(contract: WebContract, n=28, jav=False, seed="", state="", page=0, fi
 #: 筛选项读到的账本表（不含实体范围与搜索词那几条分支，它们不走按版本的缓存）：
 #: 作品与实体、标签隐藏偏好与标签实体的别名（`tag_not_hidden`）、「已标记」「稍后看」两种
 #: 状态，以及在线卡片的关注标签。
-FACETS_TABLES = GROUP_TABLES + ("asset", "entity_alias", "asset_tag_preference", "asset_preference",
-                                "watch_queue", "follow_item", "follow_source")
+FACETS_TABLES = GROUP_TABLES + ("asset_subtitle", "download_task", "asset", "entity_alias", "asset_tag_preference",
+                                "asset_preference", "watch_queue", "follow_item", "follow_source")
 
 
 def _release_year_facets(contract, connection, scope, values, state, filters, asset_id):
@@ -2062,6 +2197,8 @@ def q_facets(
                 "FROM asset a WHERE a.medium='video' " + scope +
                 "GROUP BY a.location ORDER BY n DESC", scope_params)]
             out['years'] = _release_year_facets(contract, c, scope, scope_params, state, filters, asset_id)
+            if state != 'trash' and asset_id is None:
+                out.update(_spec_facets(contract, c, scope, scope_params, {**(filters or {}), 'state': state}))
         if filters is not None and asset_id is None:
             conditions, parameters = catalog_filter(contract, {**filters, "state": state})
             scope += "AND " + " AND ".join(conditions) + " "

@@ -1,7 +1,7 @@
 /* chrome 域控制器：本域状态与动作，启动由 Application 的生命周期统一安装。 */
 import { applicationEffects } from './effects';
-import { closeAnchoredMenu, wireAnchoredMenu } from '../ui-kit';
-import { narrowShell, openDrawer, openSettings } from './layout.js';
+import { wireAnchoredMenu } from '../ui-kit';
+import { narrowShell, openDrawer } from './layout.js';
 import { openConfigurationSection } from './playlists.js';
 import { preferencesState } from './preferences.js';
 import { applyTheme } from './../appearance/theme';

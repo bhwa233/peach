@@ -23,6 +23,7 @@ from peach import release_version
 from peach.interface_text import dev as t
 
 from . import changelog, github_release_candidate, version_bump
+from .release_download_text import BETA_TITLE, README_SUBJECT, RELEASE_SUBJECT
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +37,6 @@ MASTER_WRITER = "peach.masterWriter"
 #: 定版只该改这两份：版本号一行，变更日志一节。`--ship` 拒绝夹带别的文件。
 #: README 下载直链不在其中：制品上传完之前换过去就是 404，它们等 Release 齐了单独提交。
 RELEASE_FILES = (version_bump.VERSION_FILE, changelog.CHANGELOG)
-README_SUBJECT = "docs(readme): 下载直链指向 {tag}"
 ANNOUNCEMENT_SCRIPT = "peach.releaseAnnouncementScript"
 
 #: `--ship` 等 Test 工作流的默认秒数上限，以及两次查询之间的间隔。版本提交的流水线里还有发布
@@ -379,14 +379,14 @@ def ship(repo: str, *, apply: bool, timeout: float = TEST_TIMEOUT) -> dict:
     if pending:
         command("git", "add", *RELEASE_FILES)
         command("git", "-c", f"{MASTER_WRITER}=release", "commit",
-                "-m", f"chore(release): 版本 {version}")
+                "-m", RELEASE_SUBJECT.format(version=version))
     sha = command("git", "rev-parse", "HEAD")
     if master_sha(repo) != sha:
         command("git", "push", remote_url(repo), "refs/heads/master")
     checked = await_test(repo, sha, timeout=timeout)
     require_rehearsal(repo, sha, timeout=timeout)
     require_clean_dependencies()
-    command("git", "tag", "-a", tag, sha, "-m", f"Peach {tag} Windows 测试版")
+    command("git", "tag", "-a", tag, sha, "-m", BETA_TITLE.format(tag=tag))
     command("git", "push", remote_url(repo), f"refs/tags/{tag}")
     readme = point_readme(repo, apply=True, timeout=timeout)
     return {**result, "sha": sha, "test": checked["html_url"],
@@ -539,7 +539,7 @@ def calendar_release(repo: str, *, apply: bool) -> dict:
     current = version_bump.read_version(ROOT)
     today = datetime.now(timezone(timedelta(hours=8))).date()
     subject = command("git", "log", "-1", "--format=%s")
-    resume = subject == f"chore(release): 版本 {current}" and f"v{current}" not in tags
+    resume = subject == RELEASE_SUBJECT.format(version=current) and f"v{current}" not in tags
     version = current if resume else version_bump.next_calendar(today, list(tags))
     tag = "v" + version
     key = release_version.calendar_tag(tag)
@@ -547,15 +547,15 @@ def calendar_release(repo: str, *, apply: bool) -> dict:
         raise ValueError(t("release_tag.tagExists", tag=tag))
     # Windows VS_FIXEDFILEINFO 的每段只有 16 位，PyInstaller 会静默截掉更高位。
     if key[-1] > 0xffff:
-        raise ValueError(f"{tag} 超出 Windows 文件版本序号范围")
+        raise ValueError(t("release_tag.serialRange", tag=tag))
     path = ROOT / changelog.CHANGELOG
     document = path.read_text(encoding="utf-8")
     if not resume:
         previous = "v" + current
         if previous not in tags or command("git", "rev-parse", "refs/tags/" + previous) != tags[previous]:
-            raise ValueError(f"本地与远端上一版标签不一致 {previous}")
+            raise ValueError(t("release_tag.previousMismatch", previous=previous))
         if command("git", "rev-parse", previous + "^{commit}") == command("git", "rev-parse", "HEAD"):
-            raise ValueError(f"请核对上一版标签 {previous} 和待发布提交")
+            raise ValueError(t("release_tag.sameHead", previous=previous))
         command("git", "merge-base", "--is-ancestor", previous, "HEAD")
         spec = previous + "..HEAD"
         document = changelog.promote(document, version, date=today.isoformat(), repo=repo,
@@ -571,7 +571,7 @@ def calendar_release(repo: str, *, apply: bool) -> dict:
         version_bump.write_version(ROOT, version)
         path.write_bytes(document.encode("utf-8"))
         command("git", "add", *RELEASE_FILES)
-        command("git", "-c", f"{MASTER_WRITER}=release", "commit", "-m", f"chore(release): 版本 {version}")
+        command("git", "-c", f"{MASTER_WRITER}=release", "commit", "-m", RELEASE_SUBJECT.format(version=version))
     sha = command("git", "rev-parse", "HEAD")
     command("git", "push", "--atomic", remote, f"{sha}:refs/heads/master", f"{sha}:refs/tags/{tag}")
     command("git", "fetch", remote, f"refs/tags/{tag}:refs/tags/{tag}")
@@ -589,7 +589,7 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=float, default=TEST_TIMEOUT,
                         help=t("release_tag.helpTimeout", seconds=f"{TEST_TIMEOUT:.0f}"))
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--calver", action="store_true", help="按北京时间定版并推送 Windows 发行标签")
+    mode.add_argument("--calver", action="store_true", help=t("release_tag.calverHelp"))
     mode.add_argument("--bump", choices=("auto", "patch", "minor", "major"),
                       help=t("release_tag.helpBump"))
     mode.add_argument("--ship", action="store_true",
@@ -644,7 +644,7 @@ def main(argv=None) -> int:
             document = command("git", "show", f"{result['sha']}:{changelog.CHANGELOG}")
             changelog.require_review(ROOT, document, result["tag"][1:], revision=result["sha"])
             command("git", "tag", "-a", result["tag"], result["sha"],
-                    "-m", f"Peach {result['tag']} Windows 测试版")
+                    "-m", BETA_TITLE.format(tag=result["tag"]))
             command("git", "push", remote_url(args.repo),
                     f"refs/tags/{result['tag']}")
             result["next"] = t("release_tag.nextPointReadme")

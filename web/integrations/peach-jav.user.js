@@ -3821,7 +3821,15 @@
     view.queryOnly = view.tracking;
     if (!view.queryOnly) attempts.delete(comparisonKey(view.identity.code));
     renderFlow(view, body);
-    const label = statusLabel(body);
+    const EDITION_LABELS = { ltx: 'LTX', '4k': '4K', uc: 'UC', cracked: '破解', cn: '中字', ordinary: '普通' };
+    const extraParts = [];
+    if (Array.isArray(body.library_editions) && body.library_editions.length) {
+      extraParts.push(`规格：${body.library_editions.map(k => EDITION_LABELS[k] || k).join(' / ')}`);
+    }
+    if (typeof body.first_seen === 'string' && body.first_seen) {
+      extraParts.push(`入库 ${body.first_seen}`);
+    }
+    const label = extraParts.length ? `${statusLabel(body)} · ${extraParts.join(' · ')}` : statusLabel(body);
     view.statusText = label;
     view.note.textContent = label;
     // 可以加入时按钮自己说明；不能加入时按钮会变成不可用并给出原因，这行只在其他状态显示。
@@ -4075,6 +4083,96 @@
     render(view);
     present(view, panelMode);
     if (!item.conflict && configuration()) void query(view);
+    wireJavdbXunleiButtons();
+  }
+
+  function sendLinkToXunlei(url, btn) {
+    const config = configuration();
+    if (!config) { configure(); return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const prev = btn.textContent;
+    btn.textContent = '提交中…';
+    GM_xmlhttpRequest({
+      method: 'POST',
+      url: `${config.base}/api/jav-browser/xunlei`,
+      headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
+      data: JSON.stringify({ url }),
+      anonymous: true,
+      timeout: 30_000,
+      onload: res => {
+        try {
+          const data = JSON.parse(res.responseText || '{}');
+          if (res.status >= 200 && res.status < 300 && data.ok) {
+            const filtered = Number(data.filtered_file_count || 0);
+            btn.textContent = filtered > 0 ? `✓ 已发迅雷 (滤除 ${filtered} 小文件)` : '✓ 已发迅雷';
+            btn.style.background = '#059669';
+            btn.style.borderColor = '#10b981';
+            return;
+          }
+          btn.textContent = data.error || `失败 (${res.status})`;
+          btn.style.background = '#dc2626';
+          btn.disabled = false;
+        } catch {
+          btn.textContent = prev;
+          btn.disabled = false;
+        }
+      },
+      onerror: () => { btn.textContent = '连接 Peach 失败'; btn.disabled = false; },
+      ontimeout: () => { btn.textContent = '请求超时'; btn.disabled = false; },
+    });
+  }
+
+  function makeXunleiBtn(url, tag) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.peachXunleiBtn = '1';
+    btn.textContent = tag ? `发给迅雷 NAS (${tag})` : '发给迅雷 NAS';
+    Object.assign(btn.style, {
+      marginLeft: '8px',
+      padding: '2px 8px',
+      fontSize: '12px',
+      lineHeight: '18px',
+      fontWeight: '500',
+      color: '#ffffff',
+      background: '#2563eb',
+      border: '1px solid #3b82f6',
+      borderRadius: '5px',
+      cursor: 'pointer',
+      verticalAlign: 'middle',
+      whiteSpace: 'nowrap',
+    });
+    btn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); sendLinkToXunlei(url, btn); });
+    return btn;
+  }
+
+  function wireJavdbXunleiButtons() {
+    if (!/javdb/i.test(location.hostname) || !/^\/v\/[A-Za-z0-9]+/i.test(location.pathname)) return;
+    // 1) JavDB 磁链列表
+    for (const anchor of document.querySelectorAll('#magnets-content a[href^="magnet:"]')) {
+      if (anchor.dataset.peachXunleiWired === '1') continue;
+      anchor.dataset.peachXunleiWired = '1';
+      const row = anchor.closest('.item, .magnet-name') || anchor.parentElement;
+      if (row) row.appendChild(makeXunleiBtn(anchor.href, ''));
+    }
+    // 2) JavDB 评论区 ED2K 与磁力链
+    const linkRe = /(?:ed2k:\/\/\|file\|[^\r\n]+?\|\/|magnet:\?xt=urn:btih:[a-zA-Z0-9]{32,40}[^\s"'<>]*)/gi;
+    for (const box of document.querySelectorAll('.review-item, .comment-item, #reviews article, .message-body')) {
+      if (box.dataset.peachXunleiWired === '1') continue;
+      const matches = Array.from(new Set((box.textContent || '').match(linkRe) || []));
+      if (!matches.length) continue;
+      box.dataset.peachXunleiWired = '1';
+      const bar = document.createElement('div');
+      bar.style.marginTop = '6px';
+      bar.style.display = 'flex';
+      bar.style.flexWrap = 'wrap';
+      bar.style.gap = '6px';
+      for (const link of matches.slice(0, 6)) {
+        const proto = link.toLowerCase().startsWith('ed2k://') ? 'ED2K' : '磁力';
+        bar.appendChild(makeXunleiBtn(link, proto));
+      }
+      box.appendChild(bar);
+    }
   }
 
   const schedule = () => {

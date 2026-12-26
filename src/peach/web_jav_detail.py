@@ -106,7 +106,20 @@ def q_jav_detail(contract, args) -> dict:
     if part == "preview":
         stored, _ = discovery_metadata(contract).peek(code)
         source = PUBLIC_API.peek_movie(code) or stored or {}
-        return _preview_fields(contract, code, source, refresh=True)
+        selection = args.get("preview_source", "auto")
+        if selection == "javdb" and not source.get("id"):
+            try:
+                source = PUBLIC_API.movie(code)
+            except PublicIdentityAmbiguous as error:
+                return {"preview_state": "unavailable", "preview_message": str(error)}
+            except PublicSourceUnavailable as error:
+                # 接口可能暂不可用，网页仍可按番号独立核对作品。两处都失败时保留各自的原因。
+                result = _preview_fields(contract, code, source, refresh=True, selection=selection)
+                if not result.get("preview_video_url"):
+                    result.update(preview_state="unavailable", preview_message="；".join(
+                        filter(None, (str(error), result.get("preview_message")))))
+                return result
+        return _preview_fields(contract, code, source, refresh=True, selection=selection)
     with contract.database.read_connection() as connection:
         row = connection.execute("SELECT * FROM feed_discovery WHERE code=? COLLATE NOCASE LIMIT 1", (code,)).fetchone()
         item = dict(row) if row else {}
@@ -392,15 +405,22 @@ def _fetch_image(contract, code, index, *, movie=None):
     return image
 
 
-def _preview_fields(contract, code, source, *, refresh=False):
+def _preview_fields(contract, code, source, *, refresh=False, selection="auto"):
     from .jav_official_preview import dmm_preview, javdb_preview, prestige_preview
+    from .metadata_routes import maker_sites
 
-    prestige = ('prestige' in str(source.get('maker_name') or '').casefold()
-                or 'プレステージ' in str(source.get('maker_name') or ''))
+    # 作品卡片可以先于详情页打开，尚无厂牌资料时沿用封面获取的番号路由。
+    maker = str(source.get('maker_name') or '').strip()
+    prestige = ('prestige' in maker.casefold() or 'プレステージ' in maker
+                or (not maker and 'prestige' in maker_sites(code)))
     provider = 'prestige' if prestige else 'dmm'
     fetch = (lambda: prestige_preview(code, contract.follow_secrets_root)) if prestige else (
         lambda: dmm_preview(code, contract.follow_secrets_root))
-    sources = [(provider, fetch), ('javdb', lambda: javdb_preview(code, source.get('id'), contract.follow_secrets_root))]
+    sources = []
+    if selection in ('auto', 'official'):
+        sources.append((provider, fetch))
+    if selection == 'auto' or (selection == 'javdb' and not preview_video_url(source)):
+        sources.append(('javdb', lambda: javdb_preview(code, source.get('id'), contract.follow_secrets_root)))
     url, errors = '', []
     for provider, fetch in sources:
         try:
@@ -415,7 +435,8 @@ def _preview_fields(contract, code, source, *, refresh=False):
             errors.append(str(error))
         if url:
             break
-    if not url:
+    if not url and selection in ('auto', 'javdb'):
+        provider = 'javdb'
         url = preview_video_url(source)
         if url and '?' in url:
             try:
@@ -428,7 +449,8 @@ def _preview_fields(contract, code, source, *, refresh=False):
     playlist = url.endswith('.m3u8') or '.m3u8?' in url
     ref = PreviewCache(cache_for(contract)).register(code, url, playlist=playlist,
                                                      media_type='' if playlist else 'video/mp4')
-    return {'preview_video_url': f"/jav-preview/{code}/{ref}{'.m3u8' if playlist else ''}", 'preview_state': 'ready'}
+    return {'preview_video_url': f"/jav-preview/{code}/{ref}{'.m3u8' if playlist else ''}", 'preview_state': 'ready',
+            'preview_provider': provider}
 
 
 

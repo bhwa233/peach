@@ -92,7 +92,8 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
   const params = new URLSearchParams(search);
   if (pathname === '/trash') {
     return { ...previous, ...catalogConditionAddress(new URLSearchParams()), loc: catalogLocationFromAddress(params, 'trash'),
-      creator: '', studio: '', tag: '', orient: '', state: 'trash', q: '' };
+      creator: '', studio: '', tag: '', quality: '', edition: '', subtitles: '', upgrade: '', edition_match: '',
+      orient: '', state: 'trash', q: '' };
   }
   const { defaultSort, defaultSortDirection } = appSettingsStore().value;
   const nextState = ROUTE_STATES[pathname] || params.get('state') || '';
@@ -103,6 +104,9 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
     creator: params.get('creator') || '', studio: params.get('studio') || '',
     owner: params.get('owner') === 'none' ? 'none' : '',
     tag: cleanTagFilter(params.get('tag')), tag_match: params.get('tag_match') === 'any' ? 'any' : 'all',
+    quality: params.get('quality') || '', edition: params.get('edition') || '',
+    subtitles: params.get('subtitles') || '', upgrade: params.get('upgrade') || '',
+    edition_match: params.get('edition_match') === 'all' ? 'all' : '',
     len: lengthParam(params.get('len')), dur_min: params.get('dur_min') || '', dur_max: params.get('dur_max') || '',
     orient: orientParam(params.get('orient')),
     state: nextState,

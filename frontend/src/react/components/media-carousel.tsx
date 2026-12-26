@@ -7,9 +7,9 @@ import { t } from '../../i18n';
 export interface CarouselMedia { index: number; label?: string; video?: boolean }
 
 /** 关注与作品预览共用环形切换、缩略图和位置指示。 */
-export function MediaCarousel({ items, position, onSelect, below = false, renderThumbnail }: {
+export function MediaCarousel({ items, position, onSelect, below = false, filmstrip = false, renderThumbnail }: {
   items: readonly CarouselMedia[]; position: number; onSelect(index: number): void;
-  below?: boolean; renderThumbnail?(item: CarouselMedia): ReactNode;
+  below?: boolean; filmstrip?: boolean; renderThumbnail?(item: CarouselMedia): ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const mixed = items.some(item => item.video);
@@ -61,24 +61,24 @@ export function MediaCarousel({ items, position, onSelect, below = false, render
     measure();
     return () => { observer.disconnect(); scroller?.destroy() };
   }, [items.length, position, below]);
-  if (items.length < 2) return null;
+  if (!items.length || (!filmstrip && items.length < 2)) return null;
   const step = (delta: number) => onSelect(items[(position + delta + items.length) % items.length]!.index);
   const dotsLabel = t(mixed ? 'shell:mediaCarousel.mediaCount' : 'shell:mediaCarousel.imageCount', { count: items.length });
   const indicator = (item: CarouselMedia, index: number) => <button key={item.index} type="button" data-follow-image-item={item.index}
     data-carousel-video={item.video ? '' : undefined} aria-current={index === position ? 'true' : 'false'}
     aria-label={item.label || t('shell:mediaCarousel.positionOfTotal', { index: index + 1, total: items.length })} title={item.label || t('shell:mediaCarousel.position', { index: index + 1 })}
     onClick={() => onSelect(item.index)}>{item.video ? <span dangerouslySetInnerHTML={{ __html: icon('play') }} /> : null}</button>;
-  return <div ref={root} data-media-carousel="" data-carousel-below={below ? '' : undefined}
+  return <div ref={root} data-media-carousel="" data-filmstrip={filmstrip ? '' : undefined} data-carousel-below={below ? '' : undefined}
     data-carousel-video-active={items[position]?.video ? '' : undefined}>
-    {!items[position]?.video ? <><button type="button" data-follow-image-step="-1" data-follow-image-arrow="prev" aria-label={mixed ? t('shell:mediaCarousel.previousItem') : t('shell:mediaCarousel.previousImage')} title={t('shell:mediaCarousel.previous')}
+    {(filmstrip ? items.length > 1 : !items[position]?.video) ? <><button type="button" data-follow-image-step="-1" data-follow-image-arrow="prev" aria-label={mixed ? t('shell:mediaCarousel.previousItem') : t('shell:mediaCarousel.previousImage')} title={t('shell:mediaCarousel.previous')}
       onClick={() => step(-1)} dangerouslySetInnerHTML={{ __html: icon('chevron-left') }} />
     <button type="button" data-follow-image-step="1" data-follow-image-arrow="next" aria-label={mixed ? t('shell:mediaCarousel.nextItem') : t('shell:mediaCarousel.nextImage')} title={t('shell:mediaCarousel.next')}
       onClick={() => step(1)} dangerouslySetInnerHTML={{ __html: icon('chevron-right') }} /></> : null}
     {renderThumbnail ? <div data-media-thumbnails="" role="group" aria-label={t('shell:mediaCarousel.thumbnails')}>{items.map((item, index) =>
       <MediaThumbnail key={item.index} item={item} selected={index === position} onSelect={onSelect} render={renderThumbnail} />)}</div> : null}
-    <div data-media-indicator=""><div data-follow-image-dots="" role="group" aria-label={dotsLabel}>
+    {!filmstrip ? <div data-media-indicator=""><div data-follow-image-dots="" role="group" aria-label={dotsLabel}>
       {items.map((item, index) => indicator(item, index))}
-    </div></div>
+    </div></div> : null}
   </div>;
 }
 

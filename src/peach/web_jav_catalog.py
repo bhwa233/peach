@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from httpx import TransportError
 from itsdangerous import BadData, URLSafeTimedSerializer
@@ -129,6 +129,80 @@ def _reviewed_names(state_root) -> dict[tuple[str, str], str]:
                 if (ref.provider, ref.kind) == ("dmm", "performer"):
                     names[ref.id, claim.original] = claim.value
     return names
+
+
+def _actor_refs(contract, name):
+    with contract.read_connection() as connection:
+        actor = entities.resolve_entity(connection, "performer", name)
+        refs = [dict(row) for row in connection.execute(
+            "SELECT provider,external_kind,external_id,metadata_json FROM entity_external_ref WHERE entity_id=?",
+            (actor["id"],))] if actor else []
+    return refs
+
+
+def javdb_actor_catalog(contract, name: str, page: int, filters: str = "") -> dict:
+    """从演员页直接取一页作品，不逐部查询详情。"""
+    from bs4 import BeautifulSoup
+    from . import entry_links, javdb
+    from .content_words import JAVDB_WORK_COUNT
+    from .source_page_words import JAVDB_MAGNET_TAGS
+    from .scraping_access import with_account
+    from .sources.javdb import _cdn, page_reader
+
+    refs = _actor_refs(contract, name)
+    # JavDB 演员页的 t 参数依次表示单体、含磁链、LTX 磁链和字幕。
+    tags = filters.split(",") if filters else []
+    if not set(tags) <= {"s", "d", "l", "c"}:
+        raise UserValueError("api.feeds.catalogFacetInvalid")
+    link = entry_links.javdb_performer_link({}, name, refs)
+    target = urlsplit(link["url"])
+
+    def fetch():
+        with with_account(), page_reader(contract.follow_secrets_root) as read:
+            if link["fallback"]:
+                hits = javdb.search_hits(read(target.path + "?" + target.query), {javdb.name_key(name)})
+                if len(hits) != 1:
+                    raise UserValueError("api.feeds.javdbActorMatch")
+                path = hits[0]
+            else:
+                path = target.path
+            query = {"page": page} if page > 1 else {}
+            if tags:
+                query.update(t=filters, sort_type=0)
+            html = read(path + ("?" + urlencode(query, safe=",") if query else ""))
+        identity = javdb.actor_id(html)
+        if identity and path != "/actors/" + identity:
+            raise UserValueError("errors.javdbPublic.identityMismatch")
+        parsed = feeds.parse_javdb_actor(html, "https://javdb.com" + path)
+        soup = BeautifulSoup(html, "html.parser")
+        if parsed is None:
+            if tags and soup.select_one(".actor-section-name") and soup.select_one(".empty-message"):
+                return {"items": [], "page": page, "pages": page, "total": 0}
+            raise UserValueError("errors.javdbPublic.unrecognizedFormat")
+        boxes = {box["href"]: box for box in soup.select('a.box[href^="/v/"]')}
+        items = []
+        for entry in parsed.entries:
+            box = boxes[entry.item_key]
+            code = box.select_one(".video-title strong").get_text(strip=True)
+            if not code:
+                continue
+            image = box.select_one(".cover img")
+            cover = _cdn(image.get("data-src") or image.get("src")) if image else ""
+            labels = {tag.get_text(strip=True) for tag in box.select(".tag")}
+            items.append({"has_magnet": bool(labels & JAVDB_MAGNET_TAGS),
+                          "code": code, "title": entry.title.removeprefix(code).strip() or code,
+                          "date": entry.published_at, "javdb_url": entry.link,
+                          "cover_url": "/cover-image?" + urlencode({"catalog": _COVER.dumps(cover)}) if cover else ""})
+        more = bool(soup.select_one('a[rel="next"][href], a.pagination-next[href]:not([disabled])'))
+        count = None if tags else re.search(JAVDB_WORK_COUNT, html)
+        return {"items": items, "page": page, "pages": None if more else page,
+                "total": int(count[1]) if count else None}
+
+    try:
+        # 和 DMM 目录共用五分钟有效期，避免切换发行状态重新拉同一演员页。
+        return contract.cached_lru(("javdb-actor-catalog", link["url"], page, filters), fetch, ttl=5 * 60)
+    except (OSError, TransportError) as error:
+        raise UserValueError("api.feeds.javdbSearchFailed", {"error": str(error)}) from error
 
 
 def q_jav_catalog(contract, args):

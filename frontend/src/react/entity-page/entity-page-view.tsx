@@ -41,6 +41,13 @@ import {
 import { MergeDialog } from './merge-dialog';
 import { NameContributionDialog } from './name-contribution-dialog';
 import { useEntityOnline } from './use-entity-online';
+import {
+  ActressCatalogGrid,
+  ActressCatalogToolbar,
+  useActressCatalogQuery,
+  type CatalogScope,
+  type EditionFilter,
+} from './actress-catalog-workspace';
 import { PENDING_REFETCH_MS, usePendingWorkRefetch } from '../components/pending-work';
 import { t } from '../../i18n';
 import { codedText } from '../../core/server-text';
@@ -69,7 +76,7 @@ export function EntityPage(props: EntityPageProps) {
   }, [actions, redirect?.kind, redirect?.name]);
   if (entity.isError) return <RetryNote message={errorMessage(entity.error)} onRetry={() => { void entity.refetch() }} />;
   if (!entity.data || missing || redirect) return null;
-  return <EntityLoaded {...props} entity={entity.data} />;
+  return <EntityLoaded key={entity.data.canonical_name || name} {...props} entity={entity.data} />;
 }
 
 /** 键一变就加一的代次：作品网格与照片墙按它换键，骨架与续页都从头开始。 */
@@ -409,6 +416,29 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
     ? { kind: kind === 'studio' ? 'studios' : 'performers', people: roster, layout: props.peopleLayout } : null),
   [kind, props.peopleLayout, roster]);
 
+  /* ── 女优全集视图（默认只看已有，零额外请求；切换未下载/全部或规格快筛时加载全集） ── */
+  const isJavPerformer = kind === 'performer' && javPage;
+  const [libraryView, setLibraryView] = useState(filtered);
+  const viewKey = 'peach.works.' + (entity.canonical_name || name);
+  const [savedView] = useState(() => JSON.parse(sessionStorage.getItem(viewKey) ?? '{}'));
+  const [catalogScope, setCatalogScope] = useState<CatalogScope>(savedView.scope ?? 'owned');
+  const [editionFilter, setEditionFilter] = useState<EditionFilter>(savedView.edition ?? 'all');
+  const [catalogSearch, setCatalogSearch] = useState<string>(savedView.query ?? '');
+  const [catalogSort, setCatalogSort] = useState<'ingested' | 'release'>(savedView.sort ?? 'ingested');
+  const useCustomCatalog = isJavPerformer && view === 'videos' && !libraryView;
+  const actressCatalogMeta = useActressCatalogQuery(
+    entity.canonical_name || name,
+    useCustomCatalog,
+    catalogScope !== 'owned',
+  );
+
+  useEffect(() => {
+    if (useCustomCatalog) sessionStorage.setItem(viewKey, JSON.stringify({
+      scope: catalogScope, edition: editionFilter, query: catalogSearch, sort: catalogSort,
+      source: actressCatalogMeta.source, filters: actressCatalogMeta.filters,
+    }));
+  }, [viewKey, useCustomCatalog, catalogScope, editionFilter, catalogSearch, catalogSort, actressCatalogMeta.source, actressCatalogMeta.filters]);
+
   return (
     <>
       <EntityHeroPage key={avatarEpoch} kind={kind} name={name} entity={entity}
@@ -417,45 +447,91 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
       {contributingName && entityId ? <NameContributionDialog entityId={Number(entityId)} close={() => setContributingName(false)}
         saved={() => helpers.receipt(t('catalog:seedName.saved'))} /> : null}
       {createPortal(
-        <EntityFilterPage kind={kind} name={name} view={view} views={views} state={filters.state || ''}
-          states={props.states} query={filters.q || ''} tags={tags} combo={combo} readout={readout} busy={busy}
-          video={worksEmpty ? null : video} photo={photo} online={view === 'online' ? online.head : null} actions={filterActions}
-          helpers={filterHelpers} />,
+        <>
+          {isJavPerformer && view === 'videos' && libraryView ? <Button size="small" variant="secondary"
+            onClick={() => setLibraryView(false)}>{t('catalog:actressCatalog.catalogView')}</Button> : null}
+          {useCustomCatalog ? (
+            <ActressCatalogToolbar
+              openLibrary={() => setLibraryView(true)}
+              ownedCount={entity.asset_count || 0}
+              scope={catalogScope}
+              edition={editionFilter}
+              query={catalogSearch}
+              sort={catalogSort}
+              onlineLoaded={Boolean(actressCatalogMeta.data?.pages[0]?.online_loaded)}
+              catalog={actressCatalogMeta}
+              isFetchingOnline={actressCatalogMeta.isFetching && catalogScope !== 'owned'}
+              onScopeChange={(next) => {
+                setCatalogScope(next);
+                if (next === 'unowned' || next === 'upcoming') setEditionFilter('all');
+                setCatalogSort(next === 'owned' ? 'ingested' : 'release');
+              }}
+              onEditionChange={setEditionFilter}
+              onQueryChange={setCatalogSearch}
+              onSortChange={setCatalogSort}
+            />
+          ) : null}
+          {!useCustomCatalog ? (
+            <EntityFilterPage kind={kind} name={name} view={view} views={views} state={filters.state || ''}
+              states={props.states} query={filters.q || ''} tags={tags} combo={combo} readout={readout} busy={busy}
+              video={worksEmpty ? null : video} photo={photo} online={view === 'online' ? online.head : null} actions={filterActions}
+              helpers={filterHelpers} />
+          ) : null}
+        </>,
         hosts.filter)}
       {createPortal(
-        <EntityFolderWorkspace enabled={view === 'videos'}>
-          {view === 'photos' && shuffleFailure?.set === wallSet
-            ? <Note tone="error" title={<span data-copy-key="catalog.entityPage.shufflePhotosFailure">{t('catalog:entityPage.shufflePhotosFailure')}</span>}
-              action={<Button size="small" variant="secondary" onClick={() => { void filterActions.reshuffle() }}>{t('catalog:shared.retryNow')}</Button>}>
-              {shuffleFailure.message}
-            </Note> : null}
-          {view === 'online'
-          ? <EntityOnline view={online.view} media={online.media} result={online.result}
-            data={online.data} visible={online.visible} context={online.context} photoSize={props.photoSize}
-            photoLayout={props.photoLayout} imagesOnly={props.followImagesOnly} helpers={props.follow.helpers}
-            actions={props.follow.actions} canLoadMore={props.canLoadMore} clearFilters={online.clearFilters}
-            selectMode={props.selectMode} selected={props.followSelected} />
-          : view === 'videos' && items.isError
-          ? <RetryNote message={errorMessage(items.error)} onRetry={() => { void items.refetch() }} />
-          : view === 'photos' && (wall.isError || wallPage?.error)
-          ? <RetryNote message={wallPage?.error || errorMessage(wall.error)} onRetry={() => { void wall.refetch() }} />
-          : view === 'photos' && !photos
-          ? <div data-photo-wall="" data-size={props.photoSize} data-layout={props.photoLayout} role="status" aria-busy="true" aria-label={t('catalog:entityPage.loadingPhotos')}>
-              {Array.from({ length: 8 }, (_, index) => <button key={index} data-photo-cell="" disabled aria-hidden className="skeleton-sheen" />)}
-            </div>
-          : worksEmpty ? <WorksEmpty filtered={filtered} onShowAll={showAll}
-            onOnline={followKey ? () => filterActions.setView('online') : undefined} />
-          : (
-            <EntityBodyPage kind={kind} name={name} view={view} roster={rosterProps} items={items.data ?? null}
-              revision={itemsRevision} fetchPage={fetchPage}
-              listScope={entityWorksListKey(kind, name, filters, props.jav, props.seed)}
-              filters={filters} facetScope={{ scope_kind: kind, scope_name: name, jav: props.jav ? '1' : '' }}
-              restoreNavigation={props.restoreNavigation}
-              photos={photos} photoSize={props.photoSize}
-              photoLayout={props.photoLayout} helpers={props.card.helpers} actions={bodyActions} layout={layout}
+        <EntityFolderWorkspace enabled={view === 'videos' && !useCustomCatalog}>
+          {useCustomCatalog ? (
+            <ActressCatalogGrid
+              key={entity.canonical_name || name}
+              catalog={actressCatalogMeta}
+              performer={entity.canonical_name || name}
+              layout={{ ...layout, size: 'small' }}
+              scope={catalogScope}
+              edition={editionFilter}
+              query={catalogSearch}
+              sort={catalogSort}
+              firstPage={items.data} fetchPage={fetchPage} revision={itemsRevision}
+              performerRef={entity} helpers={props.card.helpers} actions={bodyActions}
               selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
-              wireDrag={props.wireDrag} skeletonHtml={props.skeletonHtml} groupCollapse={props.groupCollapse}
-              canLoadMore={props.canLoadMore} />
+              receipt={helpers.receipt}
+            />
+          ) : (
+            <>
+              {view === 'photos' && shuffleFailure?.set === wallSet
+                ? <Note tone="error" title={<span data-copy-key="catalog.entityPage.shufflePhotosFailure">{t('catalog:entityPage.shufflePhotosFailure')}</span>}
+                  action={<Button size="small" variant="secondary" onClick={() => { void filterActions.reshuffle() }}>{t('catalog:shared.retryNow')}</Button>}>
+                  {shuffleFailure.message}
+                </Note> : null}
+              {view === 'online'
+              ? <EntityOnline view={online.view} media={online.media} result={online.result}
+                data={online.data} visible={online.visible} context={online.context} photoSize={props.photoSize}
+                photoLayout={props.photoLayout} imagesOnly={props.followImagesOnly} helpers={props.follow.helpers}
+                actions={props.follow.actions} canLoadMore={props.canLoadMore} clearFilters={online.clearFilters}
+                selectMode={props.selectMode} selected={props.followSelected} />
+              : view === 'videos' && items.isError
+              ? <RetryNote message={errorMessage(items.error)} onRetry={() => { void items.refetch() }} />
+              : view === 'photos' && (wall.isError || wallPage?.error)
+              ? <RetryNote message={wallPage?.error || errorMessage(wall.error)} onRetry={() => { void wall.refetch() }} />
+              : view === 'photos' && !photos
+              ? <div data-photo-wall="" data-size={props.photoSize} data-layout={props.photoLayout} role="status" aria-busy="true" aria-label={t('catalog:entityPage.loadingPhotos')}>
+                  {Array.from({ length: 8 }, (_, index) => <button key={index} data-photo-cell="" disabled aria-hidden className="skeleton-sheen" />)}
+                </div>
+              : worksEmpty ? <WorksEmpty filtered={filtered} onShowAll={showAll}
+                onOnline={followKey ? () => filterActions.setView('online') : undefined} />
+              : (
+                <EntityBodyPage kind={kind} name={name} view={view} roster={rosterProps} items={items.data ?? null}
+                  revision={itemsRevision} fetchPage={fetchPage}
+                  listScope={entityWorksListKey(kind, name, filters, props.jav, props.seed)}
+                  filters={filters} facetScope={{ scope_kind: kind, scope_name: name, jav: props.jav ? '1' : '' }}
+                  restoreNavigation={props.restoreNavigation}
+                  photos={photos} photoSize={props.photoSize}
+                  photoLayout={props.photoLayout} helpers={props.card.helpers} actions={bodyActions} layout={layout}
+                  selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
+                  wireDrag={props.wireDrag} skeletonHtml={props.skeletonHtml} groupCollapse={props.groupCollapse}
+                  canLoadMore={props.canLoadMore} />
+              )}
+            </>
           )}</EntityFolderWorkspace>,
         hosts.body)}
     </>

@@ -10,6 +10,7 @@ export interface JavDetail {
   tags: string[]; has_cover: boolean; cover_version?: string; cover_url?: string;
   tag_refs?: { name: string; category: string; source_name: string }[];
   preview_video_url?: string;
+  preview_provider?: 'javdb' | 'dmm' | 'prestige';
   preview_state?: 'ready' | 'missing' | 'unavailable';
   identity_ambiguous?: boolean;
   /** 预告没取到时的原因；取到了（哪怕走的是备用来源或旧结果）就没有这一句。 */
@@ -31,8 +32,8 @@ export interface JavDetailProps {
 export const javDetailKey = (code: string) => ['jav-detail', code] as const;
 export const fetchJavDetail = (code: string, signal?: AbortSignal, refresh = false) =>
   apiGet<JavDetail>(`/api/jav/detail?code=${encodeURIComponent(code)}${refresh ? '&refresh=1' : ''}`, signal);
-export const fetchJavPart = (code: string, part: 'metadata' | 'preview', signal: AbortSignal) =>
-  apiGet<Partial<JavDetail>>(`/api/jav/detail?code=${encodeURIComponent(code)}&part=${part}&refresh=1`, signal);
+export const fetchJavPart = (code: string, part: 'metadata' | 'preview', signal: AbortSignal, provider = 'auto', refresh = true) =>
+  apiGet<Partial<JavDetail>>(`/api/jav/detail?code=${encodeURIComponent(code)}&part=${part}${refresh ? '&refresh=1' : ''}${provider === 'auto' ? '' : '&preview_source=' + provider}`, signal);
 export const fetchJavReviews = (code: string, page: number, signal?: AbortSignal, refresh = false) =>
   apiGet<JavReviews>(`/api/jav/reviews?code=${encodeURIComponent(code)}&page=${page}${refresh ? '&refresh=1' : ''}`, signal);
 export const prefetchJavDetail = (props: JavDetailProps, signal: AbortSignal) =>

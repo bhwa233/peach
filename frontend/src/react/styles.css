@@ -922,3 +922,6 @@ html:has([data-selection-dock]) {
 }
 .peach-react [data-snapshot-stat]:has(> [data-snapshot-status]) { display: flex; flex-direction: column; border-radius: 1rem; background: var(--color-background-secondary-default); }
 .peach-react [data-snapshot-status] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 1rem .75rem; }
+
+[data-xunlei-body="settings"] { max-height: 72vh; }
+[data-xunlei-body="batch"] { max-height: 74vh; }

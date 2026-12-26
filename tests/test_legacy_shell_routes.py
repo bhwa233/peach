@@ -21,6 +21,7 @@ SETTINGS = FRONTEND_SRC / "history" / "settings-route.ts"
 #: 以字面量写出的页面路径；`STATE_ROUTES` 那一组筛选态（三个筛选态与垃圾文件）不在此列。资料页由路由树按模式
 #: （`TREE_PATTERNS`）登记，同样不在此列。
 FROZEN_ROUTES = frozenset({
+    "/xunlei",
     "/", "/ai", "/trash", "/playlists", "/assets/:id", "/posts/:id",
     "/performers", "/creators", "/studios", "/agencies", "/series", "/tags", "/stats", "/taste",
     "/review", "/data-cleanup", "/duplicates", "/resource-sync", "/quality-goals",

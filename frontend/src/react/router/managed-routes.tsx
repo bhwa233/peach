@@ -39,6 +39,7 @@ import { prefetchReview } from '../review/review';
 import { prefetchScraping } from '../scraping/scraping';
 import { prefetchConfiguration } from '../settings/configuration';
 import { prefetchStats } from '../stats/stats';
+import { prefetchXunleiTasks } from '../xunlei/xunlei-api';
 import { DEFAULT_WINDOW, prefetchTaste } from '../taste/taste';
 import { CatalogMatch } from './pages/catalog';
 import { FollowMatch, PlaylistsMatch } from './pages/follow';
@@ -83,6 +84,7 @@ async function withPage(chunk: RouteChunk<unknown>, data: Promise<void>): Promis
 
 const javPage = routeChunk(() => import('../jav/jav-page'));
 const aiSearchPage = routeChunk(() => import('../search/library-assistant'));
+const xunleiPage = routeChunk(() => import('../xunlei/xunlei-page'));
 const statsPage = routeChunk(() => import('../stats/stats-page'));
 const tastePage = routeChunk(() => import('../taste/taste-page'));
 const reviewPage = routeChunk(() => import('../review/review-page'));
@@ -166,6 +168,20 @@ export const MANAGED_ROUTES: ManagedRouteTable = {
     page: () => {
       const { LibraryAssistant } = aiSearchPage.get();
       return <LibraryAssistant />;
+    },
+  },
+  '/xunlei': {
+    element: <ManagedMatch path="/xunlei" />,
+    prefetch: (_open, signal) => withPage(xunleiPage, prefetchXunleiTasks(signal)),
+    page: (_open, actions) => {
+      const { XunleiPage } = xunleiPage.get();
+      return (
+        <XunleiPage
+          openItem={actions.openItem}
+          receipt={(message) => actions.receipt(message)}
+          failure={actions.failure}
+        />
+      );
     },
   },
   '/jav': {

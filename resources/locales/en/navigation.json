@@ -92,18 +92,26 @@
     "performers": "Performers",
     "playlists": "Playlists",
     "studios": "Studios",
-    "tags": "Tags"
+    "tags": "Tags",
+    "xunlei": "Xunlei"
   },
   "sidebarFilters": {
     "collapseGroup": "Show fewer in {{title}}",
     "contentTags": "Content tags",
     "duration": "Duration",
+    "edition": "Edition",
+    "editionMatchAll": "Match all",
+    "editionMatchAny": "Match any",
+    "editionMatchLabel": "Edition match mode",
     "expandGroup": "Show all in {{title}}",
     "followingTags": "Tags in Following",
     "orientation": "Orientation",
+    "quality": "Quality",
     "region": "Region",
     "releaseYear": "Release year",
     "storage": "Storage",
+    "subtitles": "Subtitles",
+    "upgrade": "Upgrades",
     "videoProperties": "Video properties"
   },
   "sidebarWidth": {

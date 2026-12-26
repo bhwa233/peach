@@ -175,7 +175,7 @@
         },
         "startup-sync": {
           "title": "Sync new files on startup with push discovery",
-          "body": "After the service starts and the ledger is ready, Peach runs one incremental sync for new files and skips it if a task is running"
+          "body": "After the service starts and the database is ready, Peach runs one incremental sync for new files and skips it if a task is running"
         }
       }
     },
@@ -1351,6 +1351,7 @@
       "noSourceIds": "This person has no ID on JavDB or DMM.",
       "performerMissing": "This actress can't be found.",
       "nameRequired": "Enter an actress name first.",
+      "javdbActorMatch": "Could not match a single JavDB performer. Check the performer profile or switch to DMM.",
       "javdbSearchFailed": "JavDB search failed: {{error}}",
       "javdbHttpStatus": "JavDB returned HTTP {{status}}.",
       "javdbSearchLogin": "JavDB returned its sign-in page, so this search can't run. Try again later.",
@@ -1474,6 +1475,13 @@
     "ledger": {
       "migrating": "Updating the local database. Refresh the page when it's done.",
       "migrationFailed": "The local database couldn't be updated, so background tasks didn't start: {{error}}"
+    },
+    "xunlei": {
+      "invalidBody": "Request body must be a JSON object.",
+      "emptyUrls": "Provide at least one download URL.",
+      "emptyItems": "Select at least one download item to submit.",
+      "invalidAction": "Unsupported bulk operation.",
+      "emptyTaskIds": "Select at least one task."
     }
   },
   "errors": {
@@ -3250,7 +3258,60 @@
       "credentials": "Cannot read local connection settings for {{client}}.",
       "directory": "Choose or enter the save directory used by the downloader.",
       "address": "Enter the {{client}} address."
+    },
+    "xunlei": {
+      "provider": "Xunlei NAS",
+      "emptyLink": "Empty link",
+      "noMetadata": "No resource metadata found",
+      "noFileName": "No resource filename found",
+      "previous": "Previous version",
+      "missingMapping": "No matching local mount mapping configured",
+      "noVideos": "No videos found in {{path}}",
+      "taskMissing": "Task not found",
+      "incomplete": "Wait for the download to finish before importing",
+      "parseLink": "Unable to parse download link",
+      "parse": "Parsing failed",
+      "invalidAddress": "Xunlei proxy address must be a valid http:// or https:// URL.",
+      "notConfigured": "Xunlei NAS proxy address is not configured.",
+      "unreachable": "Cannot reach Xunlei NAS proxy: {{error}}",
+      "unauthorized": "Xunlei NAS proxy rejected the token. Check your Proxy Token.",
+      "upstreamDown": "The Xunlei service on the NAS is currently unreachable.",
+      "saltUnavailable": "Failed to extract pan-auth salt from Xunlei bundle.",
+      "http": "Xunlei API returned HTTP {{status}}.",
+      "invalidReply": "Xunlei API returned an invalid JSON response.",
+      "deviceSpaceMissing": "Could not detect NAS Xunlei device space.",
+      "folderMissing": "Xunlei could not find {{path}}. Check the NAS directory and path mapping.",
+      "resolveFailed": "Failed to resolve download link: {{reason}}",
+      "revealOutsideMapping": "Path is outside configured Xunlei mount mappings.",
+      "revealMissing": "File not found at the mapped local path.",
+      "revealFailed": "Failed to reveal file in Explorer."
     }
+  },
+  "mcp": {
+    "status": "Check Xunlei NAS connectivity, device, rates, free space and queue.",
+    "tasks": "List NAS tasks with Peach import status.",
+    "state": "Task state, defaults to all.",
+    "keyword": "Match name, code or path.",
+    "pending": "Only show tasks outside the library.",
+    "taskLimit": "Return 1–200 tasks, default 50.",
+    "resolve": "Parse magnet, ED2K and HTTP links separated by spaces or lines, filter small files and check for duplicates and upgrades.",
+    "links": "One or more links separated by spaces or lines.",
+    "filter": "Filter files below the size threshold, including torrent entries. Defaults to true.",
+    "minSize": "Minimum size in MB, default 500.",
+    "submit": "Parse links, filter files including torrent entries (default 500 MB minimum), check duplicates and submit to Xunlei NAS.",
+    "submitLinks": "One or more magnet, ED2K or HTTP links separated by spaces or lines.",
+    "filterSubfiles": "Filter small files and torrent entries by default.",
+    "submitSize": "Minimum size in MB, default 500.",
+    "skipExisting": "Skip matching library and queue entries by default, retaining upgrades.",
+    "allowUpgrade": "Allow higher quality versions such as 4K or LTX by default.",
+    "directory": "NAS destination directory. Leave blank for the configured default.",
+    "actions": "Pause, resume, delete records, import completed tasks or clear imported records. Deleting keeps files by default.",
+    "taskIds": "Task IDs, optional for clear_ingested.",
+    "deleteFiles": "Also remove NAS files when deleting. Defaults to false.",
+    "search": "Find library videos by code, title, performer, studio or path with resolution and watch history.",
+    "query": "Search term. Leave blank for recent imports.",
+    "searchLimit": "Return 1–100 results, default 20.",
+    "instructions": "Peach library and QNAP Xunlei NAS download management."
   },
   "jobMessage": {
     "tasteHistory": {

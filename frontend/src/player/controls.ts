@@ -175,8 +175,8 @@ export function mountPlayerQualityControl(
   const button = (panel: HTMLElement, selector: string) => panel.querySelector<HTMLElement>(selector)!;
   /** 菜单此刻摆的是哪一面；轨道与尺寸变化只就地改这一面（`refreshPanel`）。 */
   let view: 'main' | 'speed' | 'quality' | 'subtitles' | 'rotation' | 'playback-end' = 'main';
-  const host = playerHost();
-  let afterPlayback = host.settings().afterPlayback ?? 'next';
+  // 独立预告片没有详情舞台，也不提供播完后的队列操作。
+  let afterPlayback: AfterPlayback = playbackEndControl ? playerHost().settings().afterPlayback ?? 'next' : 'next';
   const applyPlaybackEnd = (mode: AfterPlayback) => {
     afterPlayback = mode;
     video.loop = mode === 'repeat-one';
@@ -223,6 +223,7 @@ export function mountPlayerQualityControl(
     panel.querySelectorAll<HTMLElement>('[data-player-playback-end-option]').forEach((option, index) => {
       option.onclick = () => {
         const mode = AFTER_PLAYBACK_CHOICES[index]!;
+        const host = playerHost();
         host.settings().afterPlayback = mode;
         applyPlaybackEnd(mode);
         host.saveSettings();
@@ -230,8 +231,8 @@ export function mountPlayerQualityControl(
       };
     });
   };
-  const unsubscribeSettings = playbackEndControl ? host.subscribeSettings?.(() => {
-    const mode = host.settings().afterPlayback ?? 'next';
+  const unsubscribeSettings = playbackEndControl ? playerHost().subscribeSettings?.(() => {
+    const mode = playerHost().settings().afterPlayback ?? 'next';
     if (mode === afterPlayback) return;
     applyPlaybackEnd(mode);
     if (isOpen() && view === 'playback-end') showPlaybackEnd(0);
@@ -426,8 +427,12 @@ export function mountPlayerQualityControl(
     back: () => { subtitleControls?.hide(); showMain(-1) },
   });
   qualityRows();
-  mountPlayerTheaterControl(player, root);
-  mountPlayerChromeLayout(player);
+  if (video.closest('[data-catalog-trailer]')) {
+    mountPlayerChromeLayout(player, true);
+  } else if (!video.closest('[data-jav-video]')) {
+    mountPlayerTheaterControl(player, root);
+    mountPlayerChromeLayout(player);
+  }
   return (next) => { sourceQualities = next?.length ? next : null; refreshPanel() };
 }
 
@@ -444,7 +449,7 @@ function mountPlayerTheaterControl(player: VjsPlayer, settingsRoot: Element): vo
   theaterButton.onclick = (event) => { event.stopPropagation(); applyTheaterMode(!playerHost().settings().theaterMode) };
 }
 
-function mountPlayerChromeLayout(player: VjsPlayer): void {
+function mountPlayerChromeLayout(player: VjsPlayer, standalone = false): void {
   const controlBar = player.el().querySelector<HTMLElement>('.vjs-control-bar');
   if (!controlBar || controlBar.querySelector('.vjs-peach-right-controls')) return;
   const play = controlBar.querySelector<HTMLElement>(':scope>.vjs-play-control');
@@ -517,7 +522,7 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
     bezelTimer = setTimeout(() => { bezel.hidden = true; bezel.classList.remove('vjs-peach-bezel-run') }, 1000);
   };
   controlBar.parentElement!.insertBefore(bezel, controlBar);
-  player.el().addEventListener('click', (event) => {
+  const showBezel = (event: MouseEvent) => {
     const target = event.target as Element;
     if (target.closest('.vjs-mute-control')) {
       const silent = player.muted() || player.volume() === 0;
@@ -526,8 +531,12 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
       const paused = player.paused() || player.ended();
       flashBezel(paused ? 'player-play' : 'player-pause', paused ? t('catalog:shared.play') : t('catalog:shared.pause'));
     }
-  }, true);
-  player.on('dispose', () => { if (bezelTimer) clearTimeout(bezelTimer) });
+  };
+  player.el().addEventListener('click', showBezel, true);
+  player.on('dispose', () => {
+    player.el().removeEventListener('click', showBezel, true);
+    if (bezelTimer) clearTimeout(bezelTimer);
+  });
   const time = document.createElement('button'); let remaining = false;
   time.type = 'button'; time.className = 'vjs-peach-time vjs-control'; time.dataset.playerTime = '';
   time.innerHTML = '<span class="vjs-peach-time-text"></span>';
@@ -547,8 +556,8 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
   if (volume) volume.insertAdjacentElement('afterend', time); else controlBar.append(time);
   let pip = controlBar.querySelector<HTMLElement>(':scope>.vjs-picture-in-picture-control');
   playerControlTooltip(controlBar.querySelector('.vjs-subtitles-control>button'), t('catalog:playerControls.subtitles'));
-  const host = playerHost();
-  const togglePip = host.stage()?.contains(player.el()) ? host.togglePictureInPicture : undefined;
+  const host = standalone ? null : playerHost();
+  const togglePip = host?.stage()?.contains(player.el()) ? host.togglePictureInPicture : undefined;
   if (pip && togglePip) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -569,11 +578,39 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
     sync();
   } else {
     const pipLabel = playerControlTooltip(pip, t('catalog:playerControls.pictureInPicture'));
-    mountPlayerPipControl(player, pip, pipLabel, message => host.toast(message, { warn: true }));
+    if (host) mountPlayerPipControl(player, pip, pipLabel, message => host.toast(message, { warn: true }));
   }
   explicitIcon(pip, 'player-pip');
   const fullscreen = controlBar.querySelector<HTMLElement>(':scope>.vjs-fullscreen-control');
   const fullscreenUse = explicitIcon(fullscreen, 'player-fullscreen-enter');
+  const stage = controlBar.closest<HTMLDialogElement>('dialog[data-stage-kind="item"]');
+  if (stage && play && controlBar.closest('[data-rail-layout] [data-item-media]')) {
+    for (const [key, label] of [['P', 'prev'], ['N', 'next']] as const) {
+      const step = document.createElement('button');
+      step.type = 'button';
+      step.dataset.railStep = key;
+      step.title = t('catalog:organizer.' + label) + ' (' + key + ')';
+      step.setAttribute('aria-label', step.title);
+      step.innerHTML = icon('skip-forward');
+      step.onclick = event => {
+        event.stopPropagation();
+        stage.querySelector<HTMLButtonElement>(`[data-item-side] [aria-keyshortcuts="${key}"]`)?.click();
+      };
+      play.insertAdjacentElement(key === 'P' ? 'beforebegin' : 'afterend', step);
+    }
+    // 让整个舞台进入全屏，保留右侧列表和确认框的挂载位置。
+    // 浏览器不允许 dialog 自身进入全屏，使用容纳浮窗和弹层的舞台宿主。
+    const screen = stage.parentElement;
+    if (screen && fullscreen && document.fullscreenEnabled) {
+      fullscreen.addEventListener('click', event => {
+        if (!stage.contains(controlBar)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (document.fullscreenElement === screen) void document.exitFullscreen();
+        else void screen.requestFullscreen();
+      }, true);
+    }
+  }
   const syncFullscreenTooltip = playerControlTooltip(fullscreen, t('catalog:playerControls.fullScreen'), 'F');
   /* CSS 的 `.vjs-fullscreen` 只能覆盖 Video.js 已经同步状态类的路径。实际浏览器还可能
      走 full-window 回退，或者先触发 fullscreenchange、下一帧才完成 class 更新。把播放器
@@ -581,8 +618,9 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
   const syncFullscreenState = () => {
     const active = !!player.isFullscreen();
     player.el().toggleAttribute('data-peach-fullscreen', active);
-    fullscreenUse?.setAttribute('href', active ? '#i-player-fullscreen-exit' : '#i-player-fullscreen-enter');
-    syncFullscreenTooltip(active ? t('catalog:playerControls.exitFullScreen') : t('catalog:playerControls.fullScreen'));
+    const expanded = active || (!!stage && document.fullscreenElement === stage.parentElement);
+    fullscreenUse?.setAttribute('href', expanded ? '#i-player-fullscreen-exit' : '#i-player-fullscreen-enter');
+    syncFullscreenTooltip(expanded ? t('catalog:playerControls.exitFullScreen') : t('catalog:playerControls.fullScreen'));
     resizeSoon(player);
   };
   player.on(['fullscreenchange', 'enterFullWindow', 'exitFullWindow'], syncFullscreenState);
@@ -720,9 +758,11 @@ export function mountPlayerSpinner(player: VjsPlayer): void {
  *  一律不设 default：自动打开某一条等于替用户选了语言，而同一部片常有简体、繁体、日语三条。
  *  Peach 字幕菜单只在有轨的时候出现；轨道挂在原生 video 上，随同一枚元素保留。 */
 export function mountPlayerSubtitles(player: VjsPlayer, assetId: number): void {
-  (api(`/api/assets/${assetId}/subtitles`) as Promise<{ subtitles?: { id: string; legacy_id?: string | null; playable?: boolean; src: string; language?: string; label: string }[] } | null>)
+  const request = new AbortController();
+  player.on('dispose', () => request.abort());
+  (api(`/api/assets/${assetId}/subtitles`, { signal: request.signal }) as Promise<{ subtitles?: { id: string; legacy_id?: string | null; playable?: boolean; src: string; language?: string; label: string }[] } | null>)
     .then((payload) => {
-      if (!player || player.isDisposed()) return;
+      if (request.signal.aborted || player.isDisposed()) return;
       (payload?.subtitles || []).filter((track) => track.playable).forEach((track) => {
         player.addRemoteTextTrack({ id: track.id, kind: 'subtitles', src: track.src, srclang: track.language || '',
           label: track.language ? languageName(track.language) : track.label, default: false,

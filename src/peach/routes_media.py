@@ -492,12 +492,25 @@ def stream(request: Request, id: int, session: str = "", decode: str = "", origi
     return response
 
 
+def _pointer_plan(state, id, source_path, session, asset, started, located):
+    from . import strm, strm_stream
+    try:
+        target = strm.read_target(source_path)
+    except ValueError as error:
+        return JSONResponse(error_fields(error), status_code=400)
+    mime = strm_stream.mime_type(target)
+    return _record_stream_plan(state, id, source_path, {'id': id, 'protocol': 'hls' if mime in strm_stream.PLAYLIST_TYPES else 'range',
+            'mime_type': mime, 'duration': asset.duration,
+            'src': f'/stream?id={id}&session={quote(session, safe="")}', 'reason': 'strm-pointer'},
+            started, located)
+
+
 @router.get("/api/stream-plan")
 def stream_plan(request: Request, id: int, session: str = "", mode: str = "", decode: str = "",
                 args: dict[str, str] = Depends(require_auth)):
     started = time.monotonic()
     state = request.app.state
-    if session and len(session) > 128:
+    if len(session) > 128:
         return JSONResponse({"error": "invalid session"}, status_code=400)
     if session and state.stream_sessions.is_cancelled(session):
         return JSONResponse({"error": "stream cancelled"}, status_code=410)
@@ -508,31 +521,28 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     # 只有真的能读出关键帧才宣告 HLS，否则客户端会拿到一个必然 404 的播放列表。
     source_path, source_stat = state.media_engine.filesystem.located(asset)
     located = time.monotonic()
-    from . import strm, strm_stream
+    from . import strm
     if strm.is_pointer(source_path):
-        try:
-            target = strm.read_target(source_path)
-        except ValueError as error:
-            return JSONResponse(error_fields(error), status_code=400)
-        mime = strm_stream.mime_type(target)
-        return _record_stream_plan(state, id, source_path, {'id': id, 'protocol': 'hls' if mime in strm_stream.PLAYLIST_TYPES else 'range',
-                'mime_type': mime, 'duration': asset.duration,
-                'src': f'/stream?id={id}&session={quote(session, safe="")}', 'reason': 'strm-pointer'},
-                started, located)
+        return _pointer_plan(state, id, source_path, session, asset, started, located)
     if source_path.suffix.lower() in strm.DISC_SUFFIXES:
         return JSONResponse(message_fields('api.media.discNeedsExternalPlayer', key='error'), status_code=415)
     capabilities = parse_decode(decode)
-    conversion = _needs_conversion(state, id, source_path, session, capabilities, stat=source_stat)
-    reason = plan.reason
-    if (conversion and state.transcode_service.has_cached_remux(id, source_stat)
-            and state.transcode_service.remuxes(source_path, session=session, registry=state.stream_sessions,
-                                                decode=capabilities, stat=source_stat)):
-        conversion, reason = False, "remux"
-    original_trial = conversion and state.transcode_service.original_playable(
-        source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat)
-    original_mime = "video/x-matroska" if source_path.suffix.lower() == ".mkv" else "video/mp4"
-    resolved = (_hls_plan(state, id, session, conversion, located=(asset, source_path, source_stat))
-                if reason != "remux" and (conversion or plan.protocol == "hls") else None)
+    try:
+        conversion = _needs_conversion(state, id, source_path, session, capabilities, stat=source_stat)
+        reason = plan.reason
+        if (conversion and state.transcode_service.has_cached_remux(id, source_stat)
+                and state.transcode_service.remuxes(source_path, session=session, registry=state.stream_sessions,
+                                                    decode=capabilities, stat=source_stat)):
+            conversion, reason = False, "remux"
+        original_trial = conversion and state.transcode_service.original_playable(
+            source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat)
+        original_mime = "video/x-matroska" if source_path.suffix.lower() == ".mkv" else "video/mp4"
+        resolved = (_hls_plan(state, id, session, conversion, located=(asset, source_path, source_stat))
+                    if reason != "remux" and (conversion or plan.protocol == "hls") else None)
+    except TranscodeCancelled:
+        return JSONResponse({"error": "stream cancelled"}, status_code=410)
+    if session and state.stream_sessions.is_cancelled(session):
+        return JSONResponse({"error": "stream cancelled"}, status_code=410)
     if resolved and session:
         state.hls_session_plans.put(session, id, resolved)
         result = {
@@ -1452,6 +1462,13 @@ def cover_image(request: Request, code: str = "", catalog: str = "", args: dict[
         if not url:
             raise UserValueError("api.media.coverNotFound")
         cache = cache_for(state.web_contract)
+        if catalog and url.startswith("https://tp.spfcas.com/"):
+            import base64
+            from .javdb_public import PUBLIC_API, public_cache_scope
+            with public_cache_scope(state.web_contract.cover_root.parent / "jav-public"):
+                image = PUBLIC_API.image_from_url(url)
+            return Response(b"" if request.method == "HEAD" else base64.b64decode(image.partition(",")[2]),
+                            media_type="image/jpeg")
         key = f"cover:{url}"
         hit = cache.response(key, request)
         if hit is not None:
@@ -1505,7 +1522,7 @@ def jav_image(request: Request, code: str, image: str = "cover", args: dict[str,
 def _jav_preview_target(url: str) -> ResolvedFollowMedia:
     """已验证的预览来源使用固定主机范围，其他 CDN 逐跳核对公网解析。"""
     return ResolvedFollowMedia(url, allowed_hosts=("www.prestige-av.com", "jdforrepam.com", "dmm.co.jp",
-                                                  "ygp.blxr5es.com"), public_hosts=True)
+                                                  "ygp.blxr5es.com", "h1.hnhr01.com"), public_hosts=True)
 
 
 @router.api_route("/jav-preview/{code}/{ref}", methods=["GET", "HEAD"])
@@ -1525,17 +1542,29 @@ def jav_preview(request: Request, code: str, ref: str, args: dict[str, str] = De
                 secrets_root=request.app.state.web_contract.follow_secrets_root)
         if source["playlist"]:
             def fetch(url):
+                from .jav_official_preview import javdb_playlist
+                if javdb_playlist(url):
+                    # 登录会话只用于 JavDB 自身的预告清单，分片仍走无凭据的媒体客户端。
+                    from .scraping_access import client_for
+                    with client_for(request.app.state.web_contract.follow_secrets_root, 'javdb',
+                                    session=True, follow_redirects=False) as account:
+                        with account.stream('GET', url) as response:
+                            if response.status_code != 200:
+                                raise FollowProxyError('JavDB preview unavailable', status_code=response.status_code)
+                            return read_playlist(response)
                 response = upstream("GET", _jav_preview_target(url), {})
                 try:
-                    chunks, size = [], 0
-                    for chunk in response.iter_bytes():
-                        size += len(chunk)
-                        if size > 1024 * 1024:
-                            raise UserValueError("api.media.previewPlaylistTooLarge")
-                        chunks.append(chunk)
-                    return b"".join(chunks)
+                    return read_playlist(response)
                 finally:
                     response.close()
+            def read_playlist(response):
+                chunks, size = [], 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > 1024 * 1024:
+                        raise UserValueError("api.media.previewPlaylistTooLarge")
+                    chunks.append(chunk)
+                return b"".join(chunks)
             body = previews.playlist(code, ref, fetch)
             return Response(b"" if request.method == "HEAD" else body, media_type="application/vnd.apple.mpegurl",
                             headers={"cache-control": "private, no-cache", "content-length": str(len(body))})
@@ -1549,7 +1578,9 @@ def jav_preview(request: Request, code: str, ref: str, args: dict[str, str] = De
                 response.headers['content-type'] = 'video/mp4'
             return response
         return cache.stream(f"preview:{code}:{ref}", request, media)
-    except (ValueError, OSError, FollowProxyError, httpx.HTTPError):
+    except FollowProxyError as exc:
+        return Response(status_code=403 if exc.status_code == 403 else 404, headers={"cache-control": "no-store"})
+    except (ValueError, OSError, httpx.HTTPError):
         return Response(status_code=404, headers={"cache-control": "no-store"})
 
 

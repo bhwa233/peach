@@ -32,7 +32,7 @@ function overlayContainer(): HTMLElement {
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="always">
+      <MotionConfig reducedMotion="user">
         <UNSAFE_PortalProvider getContainer={overlayContainer}>{children}</UNSAFE_PortalProvider>
       </MotionConfig>
     </QueryClientProvider>

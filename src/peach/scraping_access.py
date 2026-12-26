@@ -153,12 +153,12 @@ _JAVDB_ACCOUNT_LIMITER = HostLimiter({"javdb.com": 12.0})
 
 
 @contextmanager
-def with_account():
+def with_account(enabled=True):
     """这一段里的请求带上 `account` 来源的登录 Cookie。
 
     默认匿名。用户主动查询和后台确认登录墙后的单次后备进入这一段。
     """
-    token = _WITH_ACCOUNT.set(True)
+    token = _WITH_ACCOUNT.set(enabled)
     try:
         yield
     finally:

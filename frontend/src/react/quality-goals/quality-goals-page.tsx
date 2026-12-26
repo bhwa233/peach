@@ -257,7 +257,7 @@ export function QualityGoalsPage({ toast, ...props }: QualityGoalsProps) {
             {t('manage:hdUpgrades.showingFirst', { shown: items.length.toLocaleString(), count: Number(data.total) })}
           </p>
         : null}
-      <CloudDownloadDialog prefill={download} close={() => setDownload(null)} receipt={toast} />
+      <CloudDownloadDialog provider="xunlei" prefill={download} close={() => setDownload(null)} receipt={toast} />
     </div>
   );
 }

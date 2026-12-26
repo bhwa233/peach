@@ -327,18 +327,21 @@ class PublicAPI:
             self.page_context.reset(token)
 
     def _login_walled(self, ask, path, parse):
-        """搜索与作品资料：接口答就用接口；要求登录时改读网页，评论与磁链不经这里、照常问接口。
+        """搜索与作品资料：接口答就用接口；要求登录或匿名接口暂不可用时改读网页，评论与磁链不经这里、照常问接口。
 
         网页那一站在冷却或本趟预算用完时（`SourcePaused`）交 `PublicSourcePaused`，沿用旧快照、不往外冒。
         """
         from .scraping_access import SourcePaused
         from .sources.base import SourceFailure
+        reader = self.page_context.get()
         if self.clock() >= self.login_until:
             try:
                 return ask()
             except PublicLoginRequired:
                 pass
-        reader = self.page_context.get()
+            except PublicSourceUnavailable as error:
+                if reader is None or isinstance(error, PublicBudgetExceeded):
+                    raise
         if reader is None:
             raise PublicLoginRequired(_UNAVAILABLE)
         try:
@@ -781,7 +784,7 @@ class PublicAPI:
         try:
             rows = self.magnets(code, refresh=refresh, movie=movie)
         except PublicSourceUnavailable as error:
-            if isinstance(error, PublicLoginRequired) and self.page_context.get() is not None:
+            if not isinstance(error, PublicBudgetExceeded) and self.page_context.get() is not None:
                 from .sources.base import SourceFailure
                 from .sources.javdb import page_resources
                 from .metadata import relay_args

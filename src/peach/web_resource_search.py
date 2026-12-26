@@ -29,16 +29,35 @@ def _retry_indexer(credentials, source: str, code: str, filters: Filters, exclud
     return _SEARCH.run(indexers, code, filters, sorted(excluded), retry=True)
 
 
-def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = ()) -> dict:
-    service = getattr(contract, "downloads", None)
-    if service is None:
-        raise UserValueError("api.resourceSearch.downloadsDisabled")
+def _direct_options(args, retry_source, javdb_only):
+    options = {"retry_source": retry_source} if retry_source else {}
+    if javdb_only:
+        options["javdb_only"] = True
+        if args.get("part") == "magnets":
+            options["defer_reviews"] = True
+        elif args.get("part") == "reviews":
+            identity = str(args.get("movie_id") or "")
+            if not identity.isascii() or not identity.isalnum():
+                raise UserValueError("errors.javdbPublic.identityMismatch")
+            options["movie_id"] = identity
+    return options
+
+
+def _resource_filters(args):
     try:
         filters = Filters(min_size=int(args.get("min_size") or 0),
                           max_size=int(args.get("max_size") or 1024 ** 4),
                           goal=str(args.get("goal") or "quality"))
     except (TypeError, OverflowError):
         raise UserValueError("api.resourceSearch.invalidSizeRange") from None
+    return filters
+
+
+def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = ()) -> dict:
+    service = getattr(contract, "downloads", None)
+    if service is None:
+        raise UserValueError("api.resourceSearch.downloadsDisabled")
+    filters = _resource_filters(args)
     with contract.database.read_connection() as connection:
         blocked = [row[0] for row in connection.execute(
             "SELECT info_hash FROM download_task WHERE blocked_at IS NOT NULL")]
@@ -47,23 +66,29 @@ def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = 
     raw_skip = args.get("skip")
     skip = list(map(str, raw_skip)) if isinstance(raw_skip, (list, tuple)) else []
     excluded = set(blocked) | set(skip)
+    # 作品页要比较不同版本，不能在首个来源找到高清资源时结束。
+    stop_on_preferred = not skip and args.get("all_sources") != "1"
     code = str(args.get("code") or "")
-    retry_source = str(args.get("retry_source") or "")
+    javdb_only = args.get("source") == "javdb"
+    retry_source = "" if javdb_only else str(args.get("retry_source") or "")
     if retry_source.startswith("indexer:"):
         return _retry_indexer(service.credentials, retry_source, code, filters, excluded)
     if retry_source and retry_source not in {source.key for source in CHAIN[:4]}:
         raise UserValueError("errors.resourceSearch.invalidRetrySource")
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
-        options = {"retry_source": retry_source} if retry_source else {}
+        options = _direct_options(args, retry_source, javdb_only)
         direct = direct_search(
             contract.follow_secrets_root, code, min_size=filters.min_size,
-            max_size=filters.max_size, goal=filters.goal, stop_on_preferred=not skip,
+            max_size=filters.max_size, goal=filters.goal, stop_on_preferred=stop_on_preferred,
             edition_preferences=edition_preferences, **options)
-    direct["items"] = [row for row in direct["items"] if row["info_hash"] not in excluded]
-    if retry_source:
+    direct = {**direct, "items": [row for row in direct["items"] if row["info_hash"] not in excluded]}
+    if javdb_only:
+        for review in direct["reviews"]:
+            review["links"] = [link for link in review["links"] if link["info_hash"] not in excluded]
+    if javdb_only or retry_source:
         return direct
     # manko.fun 给出高清候选时按用户指定的优先级短路，不再消耗后备索引器请求。
-    if not skip and not edition_preferences and direct["items"] and direct["items"][0]["source"] == "manko.fun" \
+    if stop_on_preferred and not edition_preferences and direct["items"] and direct["items"][0]["source"] == "manko.fun" \
             and direct["items"][0]["resolution"] >= HIGH_QUALITY:
         return {"ok": True, "state": "ready", **direct}
     options = {}

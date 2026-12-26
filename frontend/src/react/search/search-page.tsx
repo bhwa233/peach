@@ -61,7 +61,7 @@ interface Store {
   suggestFor: string;
   groups: SuggestGroup[];
   tabs: SuggestTab[];
-  suggestRequest: number;
+  suggestRequest?: AbortController;
   /** 最近一次不分类补全问的词：聚焦时的数据晚到，框里还是这个词就不再问一遍。 */
   asked: string;
   timer: number;
@@ -75,7 +75,7 @@ interface Store {
 
 const emptyStore = (): Store => ({
   dismissed: false, history: [], pool: [], poolRequest: 0, words: [], recommendations: [], nextRecommendations: null, recommendationsFilling: false, recommendationLoading: false, recommendationRequest: 0, cancelIdle: () => {}, shuffled: {}, cancelRoll: () => {}, query: '', picks: [], suggestFor: '', groups: [], tabs: [],
-  suggestRequest: 0, asked: '', timer: 0, kind: '', active: -1, reveal: false, rewind: false, historyRemovalError: '',
+  asked: '', timer: 0, kind: '', active: -1, reveal: false, rewind: false, historyRemovalError: '',
 });
 
 const modelOf = (s: Store): MenuModel => menuModel({
@@ -146,6 +146,7 @@ export function SearchPage(props: SearchProps) {
       input.removeEventListener('focus', onFocus);
       input.removeEventListener('click', onClick);
       clearTimeout(s.timer);
+      s.suggestRequest?.abort();
       s.cancelIdle();
       window.clearInterval(rotation);
       s.cancelRoll();
@@ -397,12 +398,13 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
   /* 分组顺序和每组的名字都由 `/api/suggest` 给出，这里照抄。慢的旧响应不许盖掉新的：连敲两个字时
      先发的那次完全可能后回来。 */
   const loadSuggestions = async (query: string, kind = '') => {
-    const request = ++s.suggestRequest;
+    s.suggestRequest?.abort();
+    const request = s.suggestRequest = new AbortController();
     if (!kind) s.asked = query;
     try {
       const data = await apiGet<SuggestResponse>(`/api/suggest?q=${encodeURIComponent(query)}`
-        + (kind ? `&kind=${kind}` : '') + `&limit=${SUGGEST_ONE_KIND}`);
-      if (request !== s.suggestRequest) return;
+        + (kind ? `&kind=${kind}` : '') + `&limit=${SUGGEST_ONE_KIND}`, request.signal);
+      if (request.signal.aborted) return;
       s.suggestFor = data.q || '';
       s.groups = data.groups || [];
       if (!kind && s.groups.length > 1) {
@@ -410,12 +412,15 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
       }
       if (!kind) s.tabs = s.groups.map(({ kind: k, label, total }) => ({ kind: k, label, total }));
     } catch {
-      if (request === s.suggestRequest) { s.suggestFor = query; s.groups = [] }
+      if (!request.signal.aborted) { s.suggestFor = query; s.groups = [] }
     }
   };
 
   const isOpen = () => { const el = menu(); return !!el && !el.hidden };
   const close = () => {
+    clearTimeout(s.timer);
+    s.suggestRequest?.abort();
+    s.asked = s.suggestFor;
     s.dismissed = true;
     const el = menu();
     if (el) props().helpers.dismiss(el);
@@ -443,6 +448,7 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
     // 换了词就回到「全部」：上一个词选中的那一类，这个词下可能一条都没有。
     s.kind = '';
     clearTimeout(s.timer);
+    s.suggestRequest?.abort();
     const query = input().value.trim();
     if (!query) { s.suggestFor = ''; s.groups = [] }
     if (isOpen()) paint();
@@ -493,7 +499,10 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
     if (entry.type === 'more') { runSearch(false, true); input().blur(); return }
     if (entry.type === 'suggest' && entry.kind === 'asset' && entry.item.id != null) {
       input().blur();
-      props().actions.openItem(entry.item.id);
+      const items = modelOf(s).options.flatMap(option => option.type === 'suggest' && option.kind === 'asset' && option.item.id != null
+        ? [{ ...option.item.card, id: option.item.id, name: option.item.title || option.item.value, code: option.item.code || undefined }]
+        : []);
+      props().actions.openItem(entry.item.id, { items, title: s.query });
       return;
     }
     if (entry.type === 'suggest' && SUGGEST_PROFILE_KINDS.has(entry.kind)) { openEntity(entry.kind, entry.value); return }

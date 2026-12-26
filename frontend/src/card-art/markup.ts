@@ -271,7 +271,7 @@ export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = fal
   const manual = pb?.method === 'manual' ? ' data-poster-manual' : '';
   // 小图看整张（含剧照拼贴），大图只取右侧正封。
   const priority = options.fetchPriority ? ` fetchpriority="${options.fetchPriority}"` : '';
-  return `<img class="poster cover ${layout === 'small' ? 'whole' : 'front'}" src="${src}"
+  return `<img class="${catalogCoverClass(layout)}" src="${src}"
     width="640" height="360" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${priority} data-cover-code="${esc(item.code || '')}"${wide ? ' data-wide-sleeve="1"' : ''}${still ? ' data-cover-layout="still"' : ''}${face}${box}${manual}${pair}${options.fill ? ' data-cover-fill' : ''} ${imageFallbackAttrs({ fallbacks: options.fallbacks || [] })}>`;
 }
 
@@ -416,4 +416,8 @@ export function mixLabel(item: IdentityItem, tagLabel: (tag: string) => string):
   if (item.creator) return entityDisplayName('creator', item.creator);
   return (performer ? entityDisplayName('performer', performer) : '') || item.studio || item.code
     || tagLabel((item.tags || [])[0] || '') || t('catalog:shared.recommendedForYou');
+}
+
+export function catalogCoverClass(size: string) {
+  return size === 'small' ? 'poster cover whole' : 'poster cover front';
 }

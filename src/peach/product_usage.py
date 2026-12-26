@@ -17,7 +17,8 @@ SCHEMA = 2
 FEATURES = frozenset({'catalog_search', 'catalog_filter', 'library_scan', 'library_collection',
                       'web_playback', 'external_playback', 'subscription_add'})
 CATALOG_FILTERS = frozenset({'column_filters', 'tag', 'len', 'dur_min', 'dur_max', 'orient', 'region',
-                             'year', 'translation_missing'})
+                             'year', 'translation_missing', 'quality', 'edition', 'subtitles', 'upgrade',
+                             'edition_match'})
 
 
 def _path(config):

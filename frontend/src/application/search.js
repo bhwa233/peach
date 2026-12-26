@@ -85,7 +85,7 @@ searchState.searchActions = {
     catalogState.rememberSearchValue();disposeStage(false);
     state.q=query;state.q_any='';notifyShell();navigationState.route(state.jav==='1'?homePath():state.q?'/?q='+encodeURIComponent(state.q):'/',true);
   },
-  openItem:id=>openItem(id),
+  openItem:(id,source)=>openItem(id,true,null,null,false,null,null,null,source),
   openEntity:(kind,name)=>openEntity(kind,name),
   openPath:path=>navigationState.route(path,false),
   openFollow:(id,media,index)=>{followState.followMediaView=media;void openFollowDetail(id,true,index)},

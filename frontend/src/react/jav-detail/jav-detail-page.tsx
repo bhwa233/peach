@@ -166,7 +166,7 @@ function JavIdentity({ item, navigate }: { item: JavDetail; navigate(path: strin
     <IdentitySeries people={item.series_refs.map(person => ({ ...person, id: person.id ?? null }))} onOpen={onOpen} /></div>;
 }
 
-function PreviewVideo({ src }: { src: string }) {
+export function PreviewVideo({ src }: { src: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState('');
   useLayoutEffect(() => {

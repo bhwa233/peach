@@ -154,28 +154,39 @@ export const PREFERENCE_URL = '/api/preference';
 /** 条目已不在数据库里：服务端回 `{error}`，不是一次失败的请求。 */
 export class ItemGone extends Error {}
 
-const ITEM_FRESH_MS = 30_000;
-const itemFetchedAt = new Map<number, { at: number; data: DetailItem }>();
+export const ITEM_FRESH_MS = 30_000;
+const itemFetchedAt = new WeakMap<DetailItem, number>();
 
 export async function fetchItem(id: number, signal?: AbortSignal): Promise<DetailItem> {
   const item = await apiGet<DetailItem>(ITEM_URL(id), signal);
   if (item.error) throw new ItemGone(item.error);
-  itemFetchedAt.set(id, { at: Date.now(), data: item });
+  itemFetchedAt.set(item, Date.now());
   return item;
 }
 
-interface GroupPayload { error?: string; title?: string; items?: QueueItem[]; count?: number }
+// 作品详情带标签对象，目录卡片和队列行使用标签名称。
+export function asQueueItem(item: DetailItem | QueueItem): QueueItem {
+  return { ...item, tags: item.tags?.map(tag => typeof tag === 'string' ? tag : tag.k) };
+}
+
+interface GroupPayload { error?: string; title?: string; items?: (DetailItem | QueueItem)[]; count?: number }
 
 /** 一个队列的全部条目。Mix 是种子加上它的相关作品（相关那一份每个种子只取一次，和目录里
  *  Mix 卡的悬停翻页共用）；分卷与版本是同一个番号下的几个可播条目；播放列表按它自己的顺序。 */
 export async function fetchQueue(ref: QueueRef, helpers: Pick<ItemDetailHelpers, 'mixRelated' | 'tagLabel'>, signal?: AbortSignal): Promise<DetailQueue> {
   if (ref.kind === 'mix') {
     const seedId = ref.seedId!;
-    const [seed, related] = await Promise.all([fetchItem(seedId, signal), helpers.mixRelated(seedId)]);
-    queryClient.setQueryData(itemKey(seed.id), seed);
+    const [seed, related] = await Promise.all([
+      queryClient.fetchQuery({
+        queryKey: itemKey(seedId), queryFn: () => fetchItem(seedId, signal),
+        staleTime: warmedItem?.id === seedId ? WARM_ITEM_WINDOW_MS : 0,
+      }),
+      helpers.mixRelated(seedId),
+    ]);
+    const first = asQueueItem(seed);
     return {
-      kind: 'mix', seedId, title: `Mix · ${mixLabel(seed as unknown as QueueItem, helpers.tagLabel)}`,
-      items: [seed as unknown as QueueItem, ...related.filter((item) => item.id !== seed.id)],
+      kind: 'mix', seedId, title: `Mix · ${mixLabel(first, helpers.tagLabel)}`,
+      items: [first, ...related.filter((item) => item.id !== seed.id)],
     };
   }
   if (ref.kind === 'playlist') {
@@ -191,7 +202,7 @@ export async function fetchQueue(ref: QueueRef, helpers: Pick<ItemDetailHelpers,
   if (group.error || !group.items?.length) throw new Error(group.error || t('catalog:detailQueue.groupGone'));
   return {
     kind: ref.kind, seedId: ref.seedId!, title: `${ref.kind === 'parts' ? t('catalog:detailQueue.parts') : t('catalog:detailQueue.editions')} · ${group.title || ''}`,
-    items: group.items,
+    items: group.items.map(asQueueItem),
     versionCount: ref.kind === 'editions' ? group.count : undefined,
   };
 }
@@ -253,15 +264,15 @@ export function queueNext(queue: DetailQueue | null, id: number, mode: AfterPlay
 }
 
 let warmedItem: { id: number; at: number } | null = null;
-const WARM_ITEM_WINDOW_MS = 1500;
+export const WARM_ITEM_WINDOW_MS = 1500;
 
 /** 按下或点开卡片瞬间提前发起单条详情请求，随后 `prefetchItemDetail` 直接认领同一趟请求，不重复发包。
  *  30 秒内已经真实取过且未失效的条目已有缓存可供 0ms 直出，按下瞬间不再提前发重复请求。 */
 export function warmItemDetail(id: number | null | undefined): void {
   if (id == null || !Number.isFinite(id) || id <= 0) return;
-  const state = queryClient.getQueryState(itemKey(id));
-  const lastFetched = itemFetchedAt.get(id);
-  if (!state?.isInvalidated && lastFetched && state?.data === lastFetched.data && Date.now() - lastFetched.at < ITEM_FRESH_MS) {
+  const state = queryClient.getQueryState<DetailItem>(itemKey(id));
+  const lastFetched = state?.data && itemFetchedAt.get(state.data);
+  if (!state?.isInvalidated && lastFetched && Date.now() - lastFetched < ITEM_FRESH_MS) {
     return;
   }
   warmedItem = { id, at: Date.now() };
@@ -305,14 +316,16 @@ export async function prefetchItemDetail(props: ItemDetailProps, signal: AbortSi
   /* 重开同一条：舞台已用缓存 0ms 立即展示，这里后台静默刷新以跟进后台任务或其他标签页的改动；
      Mix 种子与刚刚在按下/点开瞬间预热过且未超过 1.5 秒的同一条直接复用那趟请求，不重复发包。 */
   const cachedItem = seeded && id === queue?.seedId ? queryClient.getQueryData<DetailItem>(itemKey(id)) : undefined;
-  const justWarmed = warmedItem?.id === id && Date.now() - warmedItem.at < WARM_ITEM_WINDOW_MS;
-  if (justWarmed) warmedItem = null;
+  // 连播从片尾开始准备，队列刷新完成时可能已越过预热窗口，按现有详情新鲜期认领。
+  const reuseWindow = ref?.autoplay ? ITEM_FRESH_MS : WARM_ITEM_WINDOW_MS;
+  const justWarmed = warmedItem?.id === id && Date.now() - warmedItem.at < reuseWindow;
+  if (warmedItem?.id === id) warmedItem = null;
   try {
     item = cachedItem
       || await queryClient.fetchQuery({
         queryKey: itemKey(id),
         queryFn: () => fetchItem(id, signal),
-        staleTime: justWarmed ? WARM_ITEM_WINDOW_MS : 0,
+        staleTime: justWarmed ? reuseWindow : 0,
       });
   } catch (error) {
     if (signal.aborted) throw error;
@@ -398,15 +411,16 @@ export interface ItemDetailActions {
   reveal(id: number): Promise<string>;
   /** 核对这一条所在的目录；回状态一行，外加被移入回收站的那几条。 */
   sync(id: number): Promise<{ text: string; removed: number[] }>;
-  /** 目录的「垃圾文件」那一档按回收站状态列：移入回收站之后（`undo` 为假）、撤销任何一次反馈之后
-   *  （`undo` 为真）由壳判要不要重读列表。 */
-  trashChanged(disposal: string | null, undo: boolean): Promise<void>;
+  switchItem?(id: number, autoplay: boolean, time?: number): void;
+  readOnly?(signal: AbortSignal): Promise<{ ledger_read_only?: boolean }>;
+  trashChanged(disposal: string | null, undo: boolean, id: number): Promise<void>;
   /** 操作回执；给了 `undo` 就带一颗撤销键。失败走 `failure`。 */
   toast(message: string, options?: { undo?: () => Promise<void> }): void;
   failure(action: string, error: unknown): void;
 }
 
 export interface ItemDetailProps {
+  source?: import('./playback-source').PlaybackSource;
   /** 点的那一条；播放列表从列表页进来时可以没有，退到续播位置。 */
   id: number | null;
   queue: QueueRef | null;

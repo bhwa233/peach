@@ -1,5 +1,5 @@
 /* 数据管理首页保留日常入库、待处理摘要与维护入口，具体表单和清单在二级页展开。 */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fmtSize } from '@peach/legacy/core';
 import { peachHistory } from '@peach/history';
@@ -11,6 +11,7 @@ import { spriteGlyph, type Glyph } from '../components/sprite-glyph';
 import { SnapshotStat } from '../components/snapshot-stat';
 import { STAT_STRIP_FIVE, StatButton } from '../components/stat-card';
 import { DUPLICATES_KEY, fetchDuplicates } from '../duplicates/duplicates';
+import { useXunleiTasks, formatBytes } from '../xunlei/xunlei-api';
 import { LibraryProcessingCard } from '../library-processing/library-processing-card';
 import { fetchQualityGoals, QUALITY_GOALS_KEY } from '../quality-goals/quality-goals';
 import { queryClient } from '../query';
@@ -68,7 +69,23 @@ export function DataCleanupPage({ toast, open, navigate }: DataCleanupProps) {
     if (target) peachHistory.replace(target + location.search);
   }, []);
 
+  const transfers = useXunleiTasks();
+  const summary = transfers.data?.summary;
+  const [preference, setPreference] = useState(() => localStorage.getItem('peach.edition') || 'recommend');
   return <Page>
+    <section className="flex flex-wrap items-center gap-4 rounded-xl border border-separator-border p-4 text-sm">
+      <strong>{t('catalog:organizer.upgrade')}</strong>
+      <label>{t('catalog:organizer.preference')} <select className="rounded-lg bg-background-secondary-default p-2" value={preference}
+        onChange={e => { setPreference(e.target.value); localStorage.setItem('peach.edition', e.target.value) }}>
+        {Object.entries({ recommend: t('catalog:organizer.recommend'), ltx: 'LTX', k4: '4K', uc: 'UC', cn: t('catalog:organizer.subs'), small: t('catalog:organizer.size') + ' ↑' }).map(([key, label]) =>
+          <option key={key} value={key}>{label}</option>)}
+      </select></label>
+      <a href="/xunlei?view=pending">{t('catalog:organizer.pending')} · {summary?.ready_to_ingest ?? '—'}</a>
+      <a href="/xunlei?view=upgrade">{t('catalog:organizer.compare')} ↗</a>
+      <a href="/xunlei?view=check">{t('catalog:organizer.check')} ↗</a>
+      {summary && summary.disk_total > 0 ? <span className="ml-auto">{t('catalog:organizer.space')} · {formatBytes(summary.disk_total - summary.disk_used)}</span> : null}
+      {transfers.error || transfers.data?.error ? <p role="status">{transfers.error?.message || transfers.data?.error}</p> : null}
+    </section>
     <section aria-labelledby="cleanup-pending" className="flex flex-col gap-4">
       <SectionHeading id="cleanup-pending">{t('cleanup:overview.needsAttention')}</SectionHeading>
       <div className={STAT_STRIP_FIVE}>

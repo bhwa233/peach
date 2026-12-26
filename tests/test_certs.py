@@ -199,7 +199,7 @@ class CertificateTests(unittest.TestCase):
         tls = (Path(self._tmp.name) / "powershell").resolve()
         script = Path(__file__).resolve().parents[1] / "scripts" / "setup_local_tls.ps1"
         result = subprocess.run(
-            [shutil.which("pwsh"), "-NoProfile", "-File", str(script), "-Address", "127.0.0.1",
+            [shutil.which("powershell.exe"), "-NoProfile", "-File", str(script), "-Address", "127.0.0.1",
              "-DnsName", "peach.local", "-OutDir", str(tls)],
             capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -31,7 +31,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 
 from . import (access, auth, certs, data_storage, distribution, entry_links, error_reporting, folder_picker,
                ledger_backups, media_libraries, onboarding, push_discovery, settings_file, media_configuration, tunnel,
-               web_downloads)
+               web_downloads, web_xunlei)
 from .config import REPLICATION_ENABLED
 from .jobs import JobAlreadyRunning
 from .routes_auth import (FIRST_ACCESS_DENIED_CODE, login_mode, origin_allowed, require_auth, require_authenticated_client, safe_next, same_origin,
@@ -804,6 +804,28 @@ def create_download_folder(request: Request, body: dict = Body(...), _args=Depen
     service, _roots = _downloads(request)
     try:
         return web_downloads.create_clouddrive_folder(service, body)
+    except ValueError as exc:
+        raise HTTPException(400, error_detail(exc)) from exc
+
+
+@router.post("/api/configuration/xunlei/save")
+def save_xunlei_config_route(request: Request, body: dict = Body(...), _args=Depends(require_auth)):
+    """保存威联通迅雷代理地址、Token（存本机 CredentialStore）与路径映射。"""
+    local_only(request)
+    same_origin(request)
+    try:
+        return web_xunlei.save_xunlei_settings(request.app.state.web_contract, body)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(400, error_detail(exc)) from exc
+
+
+@router.post("/api/configuration/xunlei/check")
+def check_xunlei_config_route(request: Request, body: dict = Body(default={}), _args=Depends(require_auth)):
+    """检测威联通迅雷代理连通性、设备空间与默认下载目录。"""
+    local_only(request)
+    same_origin(request)
+    try:
+        return web_xunlei.check_xunlei_connection(request.app.state.web_contract, body)
     except ValueError as exc:
         raise HTTPException(400, error_detail(exc)) from exc
 

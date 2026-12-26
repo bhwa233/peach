@@ -297,6 +297,58 @@ body[data-density="dense"] .peach-react [data-media-card][data-variant="short"] 
 .peach-react [data-media-stack]::after { inset: 0 6px 4px; transform: translateY(-4px); opacity: .78; }
 .peach-react [data-media-stack] [data-media-pic] { z-index: 1; }
 
+/* 作品目录只在首页卡片上叠加状态和入口，不改变图片比例和信息栏高度。 */
+.peach-react [data-work-state], .peach-react [data-work-actions] {
+  position: absolute;
+  z-index: 5;
+  top: var(--pic-badge-inset);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.peach-react [data-work-state] {
+  left: var(--pic-badge-inset);
+  padding: 4px 8px;
+  border-radius: var(--pic-inner-radius);
+  background: var(--glass-media-fill);
+  color: var(--glass-text);
+  font-size: var(--text-caption-1-regular);
+  font-weight: 600;
+  pointer-events: none;
+}
+.peach-react [data-media-badge]:not(:empty) ~ [data-work-state] { left: calc(var(--pic-badge-inset) + 32px); }
+.peach-react [data-work-actions] { right: var(--pic-badge-inset); }
+.peach-react [data-work-actions][data-cover-preview] { inset: auto auto var(--pic-badge-inset) var(--pic-badge-inset); }
+.peach-react [data-work-actions][data-local] { left: var(--pic-badge-inset); right: auto; }
+.peach-react [data-work-actions] > :is(button,a) {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--glass-text);
+  background: var(--glass-media-fill);
+  cursor: pointer;
+}
+.peach-react [data-work-actions] > :is(button,a):is(:hover,:focus-visible) { background: var(--color-border-focus-ring); color: white; }
+.peach-react [data-magnet] {
+  font-size: var(--text-caption-2-medium);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  color: var(--color-text-secondary);
+  background: var(--color-background-tertiary-default);
+}
+.peach-react [data-magnet="true"], .peach-react [data-work-state][data-state="owned"] { color: var(--color-status-lime-text); background: var(--color-status-lime-background); }
+.peach-react [data-work-state][data-state="upcoming"] { color: var(--color-status-purple-text); background: var(--color-status-purple-background); }
+.peach-react [data-work-state][data-state="running"] { color: var(--color-status-blue-text); background: var(--color-status-blue-background); }
+@media (hover: hover) {
+  .peach-react [data-media-card]:not(:hover,:focus-within) [data-work-actions][data-local] { opacity: 0; pointer-events: none; }
+  .peach-react [data-media-card]:is(:hover,:focus-within) [data-media-pic]:has([data-work-actions][data-local]) :is([data-work-state],[data-media-badge]) { visibility: hidden; }
+}
+@media (hover: none) {
+  .peach-react [data-work-actions][data-local] { top: calc(var(--pic-badge-inset) + 32px); }
+}
+
 /* ── 封面上的角标 ── */
 .peach-react [data-media-badge],
 .peach-react [data-follow-sources] [data-follow-seealso] {

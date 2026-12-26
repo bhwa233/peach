@@ -31,6 +31,43 @@ export const orientLabel = (value: string | null | undefined): string => {
   return id;
 };
 
+export type SpecFilterKind = 'quality' | 'edition' | 'subtitles' | 'upgrade';
+
+const SPEC_FILTER_LABEL_KEYS: Record<SpecFilterKind, Record<string, string>> = {
+  quality: {
+    unknown: 'shell:specFilter.qualityUnknown',
+  },
+  edition: {
+    ltx: 'shell:specFilter.editionLtx',
+    cracked: 'shell:specFilter.editionCracked',
+    uncensored: 'shell:specFilter.editionUncensored',
+    leak: 'shell:specFilter.editionLeak',
+    ordinary: 'shell:specFilter.editionOrdinary',
+    unclassified: 'shell:specFilter.editionUnclassified',
+  },
+  subtitles: {
+    cn: 'shell:specFilter.subtitlesCn',
+    no_cn: 'shell:specFilter.subtitlesNoCn',
+    unchecked: 'shell:specFilter.subtitlesUnchecked',
+  },
+  upgrade: {
+    only_ordinary: 'shell:specFilter.upgradeOnlyOrdinary',
+    no_ltx: 'shell:specFilter.upgradeNoLtx',
+    no_crack: 'shell:specFilter.upgradeNoCrack',
+    no_4k: 'shell:specFilter.upgradeNo4k',
+    missing_cn: 'shell:specFilter.upgradeMissingCn',
+    multiple: 'shell:specFilter.upgradeMultiple',
+    duplicate: 'shell:specFilter.upgradeDuplicate',
+  },
+};
+
+/** 规格筛选项的显示名；清晰度档位（8K/4K/1080p 等）原样显示。 */
+export const specFilterLabel = (kind: SpecFilterKind, value: string | null | undefined): string => {
+  const id = String(value ?? '');
+  const key = SPEC_FILTER_LABEL_KEYS[kind]?.[id];
+  return key ? t(key) : id;
+};
+
 /** 不带专名的通用链接名 id 与文案 key。 */
 const LINK_LABELS: Record<string, string> = {
   'official-site': 'shell:sourceLink.officialSite',

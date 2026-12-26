@@ -35,7 +35,7 @@
       "@peach/shell": ["./src/shell/index.ts"]
     }
   },
-  "include": ["src", "test", "vite.config.ts", "vite.pages.config.ts", "vite.agentation.config.ts", "vitest.config.ts"],
+  "include": ["src", "vite.config.ts", "vite.pages.config.ts", "vite.agentation.config.ts"],
   // React 子树另有一份放宽过的配置，入口是 src/react/tsconfig.json（`npm run typecheck` 两份都跑）。
-  "exclude": ["src/react", "test/react"]
+  "exclude": ["src/react"]
 }

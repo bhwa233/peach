@@ -1,12 +1,13 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { AddLaterIcon, AddedLaterIcon, DeleteIcon, OpenDetailsIcon, RestoreIcon, SelectItemsIcon } from './action-icons';
 import { IconButton } from '@/components/base/buttons/icon-button';
-import { useWorkContextMenu } from './work-context-menu';
+import { useWorkContextMenu, type WorkContextOperation } from './work-context-menu';
 import type { MediaCardActions, MediaItem } from '../catalog-grid/types';
 import { t } from '../../i18n';
 import { Note } from './note';
 
 interface MediaActionProps {
+  extraOperations?: WorkContextOperation[] | undefined;
   item: MediaItem;
   actions: MediaCardActions;
   selected: boolean;
@@ -61,12 +62,15 @@ export function MediaRowActions(props: MediaActionProps & { disabled?: boolean }
 /** 只在作品上接管右键；页面其他区域保留浏览器菜单。 */
 export function useMediaContextMenu() {
   const menu = useWorkContextMenu();
-  const context = ({ item, actions, selected, onOpen, onLaterChange }: MediaActionProps) => {
+  const context = ({ item, actions, selected, onOpen, onLaterChange, extraOperations }: MediaActionProps) => {
     const trash = item.disposal === 'trash';
     return { key: item.id, operations: [
       { id: 'open', label: t('catalog:mediaActions.open'), icon: OpenDetailsIcon, run: (anchor: HTMLElement) => onOpen(item, anchor) },
       ...(!trash ? [{ id: 'later', label: t(item.watch_later ? 'catalog:mediaActions.removeLater' : 'catalog:shared.watchLater'),
         icon: item.watch_later ? AddedLaterIcon : AddLaterIcon, run: () => actions.watchLater(item, on => onLaterChange?.(on)) }] : []),
+      ...(extraOperations ?? []),
+      ...(item.code ? [{ id: 'copy-code', label: t('catalog:organizer.copy'), icon: OpenDetailsIcon,
+        run: () => navigator.clipboard.writeText(item.code!) }] : []),
       { id: 'select', label: t(selected ? 'catalog:mediaActions.deselect' : 'catalog:mediaActions.select'), icon: SelectItemsIcon,
         run: () => actions.toggleSelection(item.id, false) },
       { id: 'trash', label: t(trash ? 'catalog:mediaActions.restore' : 'catalog:mediaActions.delete'), icon: trash ? RestoreIcon : DeleteIcon,

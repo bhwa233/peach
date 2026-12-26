@@ -94,6 +94,7 @@ export interface AppSettings extends BrowsePreferences {
   homePreviewOnly: boolean;
   /** 网格每行固定列数；0 表示按卡片宽度自动计算。 */
   gridColumns: number;
+  gridDefaultsVersion: number;
   containHomeScroll: boolean;
   /** 网格、列表与详情里的缺图补全提示条；条上的关闭钮把它写成 false。 */
   completionPrompt: boolean;
@@ -132,7 +133,7 @@ export const DEFAULT_SETTINGS = {
   sortControls: {},
   libraryOrder: [],
   catalogView: 'cards', recentTags: [] as string[], queueSort: {}, pageSizes: {}, localAppearance: false,
-  homeTiers: true, homePreviewOnly: false, gridColumns: 0, autoChineseSubtitles: false,
+  homeTiers: true, homePreviewOnly: false, gridColumns: 4, gridDefaultsVersion: 1, autoChineseSubtitles: false,
 } as const;
 
 /** 白名单里的值原样给回，否则给 `fallback`。 */
@@ -182,6 +183,11 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.uiSounds = settings.uiSounds !== false;
   settings.homeTiers = settings.homeTiers !== false;
   settings.homePreviewOnly = settings.homePreviewOnly === true;
+  // 旧版会把默认的自动列数一起保存。只迁移一次，之后仍可手动选回自动。
+  if (saved.gridColumns === 0 && saved.gridDefaultsVersion == null) {
+    settings.gridColumns = DEFAULT_SETTINGS.gridColumns;
+    migrated = true;
+  }
   const rawCols = +(settings.gridColumns as number);
   settings.gridColumns = Number.isInteger(rawCols) && rawCols >= 2 && rawCols <= 8 ? rawCols : 0;
   settings.containHomeScroll = settings.containHomeScroll === true;

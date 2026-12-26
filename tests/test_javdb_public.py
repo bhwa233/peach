@@ -529,6 +529,8 @@ class PublicProtocolTests(unittest.TestCase):
                 self.assertEqual([call.args[0] for call in read.call_args_list],
                                  ['/v/Exact?locale=zh', '/v/Exact/reviews/1', '/v/Exact/reviews/2'])
                 self.assertEqual(result['comments_failed'], failed)
+                self.assertEqual(result['reviews'][0]['content'], 'magnet:?xt=urn:btih:' + 'b' * 40)
+                self.assertEqual(result['reviews'][0]['links'][0]['protocol'], 'magnet')
                 self.assertEqual(result['items'][0]['origins'],
                                  ['https://javdb.com/v/Exact/reviews/1#review-item-1'])
                 self.assertEqual(len(result['items']), 1 if failed else 2)

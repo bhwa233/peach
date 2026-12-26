@@ -230,6 +230,82 @@ class WebDataTests(unittest.TestCase):
             self.assertIn(1, [r['id'] for r in q_items(self.contract, {'year':'none'})['items']])
             self.assertEqual(q_items(self.contract, {'year':'2026'})['total'], 0)
 
+    def test_resolution_label_uses_long_edge_and_8k_markers(self):
+        from peach.catalog_versions import resolution_label
+        self.assertEqual(resolution_label({'width': 7680, 'height': 3200}), '8K')
+        self.assertEqual(resolution_label({'width': 3840, 'height': 1600}), '4K')
+        self.assertEqual(resolution_label({'width': 2560, 'height': 1080}), '1440p')
+        self.assertEqual(resolution_label({'width': 1920, 'height': 800}), '1080p')
+        self.assertEqual(resolution_label({'width': 1280, 'height': 540}), '720p')
+        self.assertEqual(resolution_label({'width': 854, 'height': 480}), '480p')
+        self.assertEqual(resolution_label({'name': 'SSIS-001 8K.mp4'}), '8K')
+        self.assertEqual(resolution_label({'name': 'SSIS-001 2160p.mp4'}), '4K')
+        self.assertEqual(resolution_label({'name': 'SSIS-001 1440p.mp4'}), '1440p')
+        self.assertEqual(resolution_label({'name': 'plain.mp4'}), '')
+
+    def test_spec_filters_and_facets_cover_quality_edition_subtitles_and_upgrades(self):
+        from peach import web_library_shortcuts, web_settings
+        with self.contract.write_transaction() as connection:
+            connection.execute(
+                "UPDATE asset SET name='SSIS-001-LTX-UC.mp4', code='SSIS-001', width=3840, height=2160 WHERE id=1")
+            connection.execute(
+                "UPDATE asset SET name='SSIS-002.mp4', code='SSIS-002', width=1920, height=1080 WHERE id=2")
+            connection.execute(
+                "INSERT INTO asset(id,location,path,name,code,medium,size,width,height) "
+                "VALUES(301,'local','R:/Media/SSIS-002-copy.mp4','SSIS-002-copy.mp4','SSIS-002','video',1,1920,1080)")
+            connection.execute(
+                "INSERT INTO asset(id,location,path,name,code,medium,size,width,height) "
+                "VALUES(302,'local','R:/Media/clip.mp4','clip.mp4',NULL,'video',1,NULL,NULL)")
+
+        def ids(**filters):
+            return {row['id'] for row in q_items(self.contract, filters)['items']}
+
+        self.assertEqual(ids(quality='4K'), {1})
+        self.assertEqual(ids(quality='4K,unknown'), {1, 302})
+        self.assertEqual(ids(edition='ltx'), {1})
+        self.assertEqual(ids(edition='ltx,cracked', edition_match='all'), {1})
+        self.assertEqual(ids(edition='ltx,ordinary', edition_match='all'), set())
+        self.assertEqual(ids(edition='ltx,ordinary'), {1, 2, 301})
+        self.assertEqual(ids(edition='unclassified'), {302})
+        self.assertEqual(ids(subtitles='cn'), {1})
+        self.assertEqual(ids(subtitles='no_cn'), {2, 301})
+        self.assertEqual(ids(subtitles='unchecked'), {302})
+        self.assertEqual(ids(upgrade='only_ordinary'), {2, 301})
+        self.assertEqual(ids(upgrade='no_4k'), {2, 301})
+        self.assertEqual(ids(upgrade='multiple'), {2, 301})
+        self.assertEqual(ids(upgrade='duplicate'), {2, 301})
+
+        # 卡片行附带计算好的画质、版本与字幕字段；回收站不附加。
+        rows_by_id = {row['id']: row for row in q_items(self.contract, {})['items']}
+        self.assertEqual(rows_by_id[1]['quality_grade'], '4K')
+        self.assertEqual(rows_by_id[1]['video_editions'], ['cracked', 'ltx'])
+        self.assertEqual(rows_by_id[1]['subtitle_state'], 'cn')
+
+        # 同维度多选保持其它档位计数，跨维度按条件收窄；edition_match=all 按交集收窄同组计数。
+        # 两个同规格重复文件不折叠，各自计数为 2。
+        facets_4k = rm_web.q_facets(self.contract, filters={'quality': '4K'})
+        self.assertEqual({r['k']: r['n'] for r in facets_4k['quality']}['1080p'], 2)
+        self.assertEqual({r['k']: r['n'] for r in facets_4k['edition']}['ordinary'], 0)
+        self.assertEqual({r['k']: r['n'] for r in facets_4k['edition']}['ltx'], 1)
+
+        facets_and = rm_web.q_facets(self.contract, filters={'edition': 'ltx', 'edition_match': 'all'})
+        self.assertEqual({r['k']: r['n'] for r in facets_and['edition']}['cracked'], 1)
+        self.assertEqual({r['k']: r['n'] for r in facets_and['edition']}['ordinary'], 0)
+
+        # 插入中文字幕后缓存失效，字幕状态与洗版计数同步更新。
+        with self.contract.write_transaction() as connection:
+            connection.execute(
+                "INSERT INTO asset_subtitle(asset_id,location,path,name,language,format,size,mtime,pairing,first_seen,last_seen) "
+                "VALUES(2,'local','R:/Media/SSIS-002.zh.srt','SSIS-002.zh.srt','zh-CN','srt',1,0,'exact','now','now')")
+        self.assertEqual(ids(subtitles='cn'), {1, 2})
+        self.assertEqual(ids(upgrade='missing_cn'), set())
+
+        # 保存筛选与侧栏偏好配置接受新增规格参数与分组键。
+        href = web_library_shortcuts.clean_href('/?quality=4K&edition=ltx,cracked&edition_match=all&subtitles=cn&upgrade=no_4k')
+        self.assertIn('edition_match=all', href)
+        for key in ('quality', 'edition', 'subtitles', 'upgrade'):
+            self.assertIn(key, web_settings.SIDEBAR_FILTER_CHOICES['catalog'])
+
     def test_assistant_search_matches_any_value_per_group_and_intersects_groups(self):
         with self.contract.write_transaction() as connection:
             connection.execute("UPDATE asset SET name='QX.mp4',release_date='2024-03-05',play_count=1 WHERE id=1")
@@ -2025,7 +2101,8 @@ class WebDataTests(unittest.TestCase):
         self.assertTrue(item["liked"])
         self.assertEqual(item["like_reason"], "喜欢自然的节奏和镜头")
         self.assertEqual(item["entity_refs"]["performer"], [
-            {"id": 11, "name": "Canonical Alice", "has_image": False},
+            {"id": 11, "name": "Canonical Alice", "has_image": False,
+             "source_url": "https://javdb.com/search?f=actor&q=Canonical%20Alice"},
         ])
         self.assertIsNone(self.row()["feedback"])
 
@@ -2082,6 +2159,7 @@ class WebDataTests(unittest.TestCase):
 
     def test_contract_handler_registries_are_complete_and_unknown_routes_fail(self):
         self.assertEqual(set(rm_web.GET_HANDLERS), {
+            "/api/xunlei/config", "/api/xunlei/tasks",
             "/api/tag-management",
             "/api/tasks",
             "/api/library-processing",
@@ -2119,6 +2197,7 @@ class WebDataTests(unittest.TestCase):
             "/api/taste/signals",
         })
         self.assertEqual(set(rm_web.POST_HANDLERS), {
+            "/api/xunlei/resolve", "/api/xunlei/tasks", "/api/xunlei/tasks/batch",
             "/api/tag-management", "/api/tag-management/preview", "/api/follow/tag",
             "/api/downloads", "/api/downloads/cancel", "/api/downloads/postprocess",
             "/api/library-processing", "/api/thumbnail-jobs", "/api/media-repair",

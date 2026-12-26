@@ -884,6 +884,9 @@ def create_app(
         push_discovery=push_discovery, available=_writer(sync),
         after_ingest=lambda task: enqueue_download_postprocess(contract, task))
     contract.downloads = downloads
+    from .web_xunlei import XunleiAutoIngestWatcher
+    xunlei_watcher = XunleiAutoIngestWatcher(contract, available=_writer(sync))
+    contract.xunlei_watcher = xunlei_watcher
     from .jav_browser import JavBrowser
     from .web_resource_search import auto_resource_search
     from .jav_editions import EditionProbe
@@ -955,7 +958,7 @@ def create_app(
         # 握手要等 cloudflared 连上边缘，断网时会等满 `wait_timeout`；放在后台，本机访问
         # 不等公网入口。连接进度由 `tunnel_manager.snapshot()` 报告。
         tunnel_startup = asyncio.create_task(asyncio.to_thread(_start_tunnel, settings, tunnel_manager))
-        services = (seed_sharing, follow_scheduler, feed_scheduler, push_discovery, downloads, recovery_service, jav_browser, upgrade_repairs,
+        services = (seed_sharing, follow_scheduler, feed_scheduler, push_discovery, downloads, xunlei_watcher, recovery_service, jav_browser, upgrade_repairs,
                     follow_backfill, _app.state.cover_repair)
         activation = _LedgerActivation(_app, settings, contract, services, automatic_updates, sharing)
         _app.state.ledger_activation = activation
@@ -1009,6 +1012,7 @@ def create_app(
             push_discovery.stop()
             await asyncio.to_thread(jav_browser.stop)
             downloads.stop()
+            xunlei_watcher.stop()
             mount_reachability.stop()
             await asyncio.to_thread(network_reachability.stop)
             await _stop_warmup(aggregate_warmup)
@@ -1191,6 +1195,8 @@ def create_app(
 
     # 顺序即契约：catch-all 最后。`routes_media` 里有 `/api/stream-plan` 与
     # `/api/stream-cancel` 两条具名 API，所以它也要排在 `routes_api` 之前。
+    from . import routes_mcp
+    app.include_router(routes_mcp.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_pages.router)
     app.include_router(routes_configuration.router)

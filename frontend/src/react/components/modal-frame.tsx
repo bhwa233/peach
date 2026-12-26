@@ -20,6 +20,7 @@ const WIDTH = {
   'cover-crop': 'max-w-cover-crop',
   form: 'max-w-form-modal',
   collections: 'max-w-4xl',
+  resources: 'max-w-6xl',
   tutorial: 'max-w-2xl',
 } as const;
 

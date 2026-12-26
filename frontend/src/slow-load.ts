@@ -1,4 +1,4 @@
-type Phase = 'page-load' | 'page-data' | 'playback-plan' | 'playback-start' | 'playback-buffer';
+type Phase = 'page-load' | 'page-data' | 'playback-plan' | 'playback-resume' | 'playback-start' | 'playback-buffer';
 type Timing = { ttfb_ms?: number; headers_ms?: number; asset_id?: number; ready_state?: number };
 
 const SLOW_MS = 1000;

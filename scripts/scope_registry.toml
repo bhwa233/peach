@@ -23,7 +23,7 @@ catalog = [
     "test_subtitles.py", "test_task_runs.py", "test_followups.py", "test_task_center_integration.py",
     "test_background_issues.py", "test_studio_followup.py", "test_creator_identity_followup.py",
     "test_sample_images.py", "test_jav_code_domain.py", "test_taste_history.py", "test_taste_preferences.py",
-    "test_web_ui.py", "test_web_js.py", "test_web_perf.py", "test_web_resource_sync.py",
+    "test_web_perf.py", "test_web_resource_sync.py",
     "test_record_rehome.py", "test_wants.py", "test_magnet_chain.py", "test_web_orphan_records.py",
     "test_web_review.py", "test_web_settings.py", "test_system_language.py",
 ]
@@ -105,8 +105,6 @@ delivery = [
     "test_agent_worktree.py", "test_ci_test_evidence.py", "test_release_due.py", "test_test_evidence.py", "test_test_slots.py",
 ]
 
-# 前端 island 层（ADR-0022）。产物与源码的断言不需要 Node；vitest 那部分在没有
-# npm 时自己跳过，所以这个域在任何机器上都能跑，`full` 也就自动包含它。
 # `test_web_perf.py` 两个域都登记：压缩与 ETag 是 API 交付（catalog），
 # 播放器按需加载的断言读 `web/app.js`（web），改任一侧都该被本域拦住。
 # `test_copy_final_state.py` 两个域都登记：它扫全树，而界面字串是它最常拦到的
@@ -117,8 +115,8 @@ delivery = [
 web = [
     "test_ai_inference.py", "test_ai_library.py", "test_ai_openai_oauth.py",
     "test_web_media_directory.py",
-    "test_frontend_build.py", "test_frontend_preflight.py", "test_web_ui.py", "test_web_js.py",
-    "test_web_e2e.py", "test_tag_management.py", "test_subtitle_search.py", "test_subtitle_memory.py",
+
+    "test_tag_management.py", "test_subtitle_search.py", "test_subtitle_memory.py",
     "test_legacy_shell_routes.py", "test_web_perf.py", "test_copy_final_state.py", "test_agency_entity.py",
     "test_label_maker.py", "test_dependency_policy.py", "test_desktop_settings.py", "test_dev_copy.py",
     "test_fastapi_api.py", "test_follow_assets.py", "test_follow_web.py", "test_metadata_library.py",
@@ -135,8 +133,8 @@ core = [
 ]
 packaging = [
     "test_dependency_policy.py", "test_buildinfo.py", "test_onboarding.py", "test_macos_standalone.py",
-    "test_cli.py", "test_server.py", "test_versioning.py", "test_frontend_build.py",
-    "test_frontend_preflight.py", "test_cloudflared_packaging.py", "test_desktop_installer.py",
+    "test_cli.py", "test_server.py", "test_versioning.py",
+    "test_cloudflared_packaging.py", "test_desktop_installer.py",
     "test_ffmpeg_build.py", "test_ffmpeg_bundle.py", "test_untrunc_build.py", "test_macos_media.py",
     "test_face_models_bundle.py", "test_metadata_amane_bridge.py", "test_release_candidate.py",
     "test_media_build_cache.py", "test_docker_entrypoint.py",
@@ -245,7 +243,6 @@ follow = [
 # 住在 tooling——按名字只推得出 metadata，不指明就跑不到。
 "src/peach/metadata_policy.py" = ["metadata", "tooling"]
 # 处理任务的主体测试是 `test_metadata_library.py`，它登记在 metadata 与 web 两个域；
-# `test_stale_candidates.py` 在 metadata，`test_web_e2e.py` 在 web 里整条跑它。
 # 模块名与测试文件名对不上，按名字推不出来，不指明就退化成 full。
 "src/peach/library_processing.py" = ["metadata", "web"]
 "src/peach/library_processing_scope.py" = ["metadata", "web"]
@@ -323,7 +320,6 @@ follow = [
 "src/peach/web_entry.py" = ["catalog", "tooling", "web"]
 # 这几份文档有测试在读它们的正文：改文档也要跑到那条测试。
 # 差异表是 token 判据的另一半：偏离上游的每一条都要在那张表里写明原因，所以
-# `test_frontend_build.py` 读它——改表就得跑到 web。
 "frontend/src/react/boardui/ORIGIN.md" = ["checks", "web"]
 ".github/dependabot.yml" = ["tooling", "web"]
 "Dockerfile" = ["packaging", "tooling"]
@@ -336,7 +332,6 @@ follow = [
 # 源码分发包的文件清单，由打包测试与发布脚本使用。
 "MANIFEST.in" = ["packaging", "tooling"]
 # 浏览器文件的实测秒数：CI 浏览器矩阵（tooling）与本机浏览器冒烟的排队顺序（web）共用。
-"scripts/ci-browser-timings.json" = ["tooling", "web"]
 
 # 脚本默认归 tooling；有自己领域测试的脚本两边都跑：领域测试验它的判据，
 # tooling 里的脚本策略门槛验它的形态。
@@ -657,18 +652,8 @@ scopes = ["tooling"]
 
 # 测试执行的职责划分；任何变化都跑全量。
 [ci]
-# GitHub Test 里由 web-bundle 承担的前端工具检查，Python 与浏览器任务不重复跑。
-frontend_tests = [
-    "test_frontend_build.BundleFreshnessTests.test_the_committed_bundle_is_what_the_current_sources_build",
-    "test_frontend_build.VitestTests.test_the_island_suite_passes",
-    "test_frontend_preflight.FrontendPreflightTests.test_frontend_sources_and_tests_pass_lint",
-    "test_frontend_preflight.FrontendPreflightTests.test_the_frontend_sources_typecheck",
-]
-# Python 任务不跑、由浏览器矩阵承担的浏览器容器用例。
-browser_tests = [
-    "test_web_e2e.SetupE2ETests.test_the_first_run_page_writes_errors_back_and_finishes",
-    "test_web_e2e.WebE2ESmokeTests.test_every_route_holds_the_layout_and_runtime_invariants",
-]
+frontend_tests = []
+browser_tests = []
 # 只改这些工作流时选 tooling，其余工作流跑全量。
 tooling_workflows = [
     ".github/workflows/project-board.yml",

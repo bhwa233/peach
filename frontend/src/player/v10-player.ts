@@ -40,7 +40,11 @@ export const createV10Player: VideojsFactory = (video, options) => {
   video.controls = false; video.preload = options.preload === 'auto' ? 'auto' : options.preload === 'none' ? 'none' : 'metadata';
   if (options.poster) video.poster = String(options.poster);
   media.append(video); container.append(media); provider.append(container); root.append(provider);
-  if (options.controls !== false) {
+  // 过渡画面放在视频与控件之间，缓冲提示和播放操作仍可用。
+  const still = parent?.querySelector(':scope > [data-switch-frame]');
+  if (still) container.append(still);
+  const mountControls = () => {
+    if (options.controls === false) return;
     container.insertAdjacentHTML('beforeend', `<div class="vjs-loading-spinner" aria-label="${t('catalog:playerShell.buffering')}"></div>
       <div class="vjs-error-display"><div class="vjs-modal-dialog-content" role="alert"></div></div>
       <div class="vjs-control-bar">
@@ -62,7 +66,8 @@ export const createV10Player: VideojsFactory = (video, options) => {
         <media-fullscreen-button class="vjs-fullscreen-control vjs-control vjs-button" label="${t('catalog:playerControls.fullScreen')}"></media-fullscreen-button>
       </div>`);
   }
-  const events = new EventTarget();
+  mountControls();
+  let events = new EventTarget();
   const cleanup = new AbortController();
   const signal = cleanup.signal;
   let disposed = false, sourceGeneration = 0, playGeneration = 0, expectedDuration = 0, source: PlayerSource = { src: '', type: '' }, failure: unknown = null;
@@ -127,7 +132,7 @@ export const createV10Player: VideojsFactory = (video, options) => {
     levels.selectedIndex = engine.currentLevel;
     emit('qualitychange');
   };
-  levels.on = (_names, callback) => events.addEventListener('qualitychange', callback, { signal });
+  levels.on = (_names, callback) => events.addEventListener('qualitychange', callback);
   const attachEngine = () => {
     const engine = media.engine;
     if (engine && Array.isArray(engine.levels) && !boundEngines.has(engine)) {
@@ -138,15 +143,39 @@ export const createV10Player: VideojsFactory = (video, options) => {
   };
   video.addEventListener('loadedmetadata', attachEngine, { signal });
   const player = {
-    on: (names, handler) => tags(names).forEach(name => events.addEventListener(name, handler as EventListener, { signal })),
+    on: (names, handler) => tags(names).forEach(name => events.addEventListener(name, handler as EventListener)),
     off: (names, handler) => tags(names).forEach(name => events.removeEventListener(name, handler as EventListener)),
-    one: (names, handler) => tags(names).forEach(name => events.addEventListener(name, handler as EventListener, { once: true, signal })),
-    ready: (handler) => queueMicrotask(() => { if (!disposed) handler() }),
+    one: (names, handler) => tags(names).forEach(name => events.addEventListener(name, handler as EventListener, { once: true })),
+    ready: (handler) => {
+      const current = events;
+      queueMicrotask(() => { if (!disposed && current === events) handler() });
+    },
     el: () => root,
     isDisposed: () => disposed,
+    resetItem: () => {
+      // 先通知作品级订阅者清理，再隔离旧事件。核心的音量、手势和全屏监听随实例销毁。
+      emit('dispose');
+      events = new EventTarget();
+      sourceGeneration++; playGeneration++;
+      cancel(); resetPlaybackWait(); setLoudnessSource('');
+      source = { src: '', type: '' }; failure = null; expectedDuration = 0; waitingAt = -1;
+      levels.length = 0; enabledLevels = []; selectionQueued = false;
+      media.source = null;
+      video.replaceChildren();
+      video.removeAttribute('src'); video.removeAttribute('poster');
+      video.loop = false; video.defaultPlaybackRate = video.playbackRate = 1;
+      video.load();
+      root.className = 'video-js vjs-paused vjs-user-active';
+      root.style.removeProperty('--peach-video-ratio');
+      for (const child of [...root.children]) if (child !== provider) child.remove();
+      for (const child of [...container.children]) {
+        if (child !== media && !child.matches('.vjs-peach-gesture')) child.remove();
+      }
+      mountControls();
+    },
     dispose: () => {
       if (disposed) return;
-      emit('dispose'); disposed = true; cleanup.abort();
+      emit('dispose'); disposed = true; cleanup.abort(); events = new EventTarget();
       media.adapter.destroy(); video.pause(); video.removeAttribute('src'); video.load(); root.remove();
     },
     trigger: emit,

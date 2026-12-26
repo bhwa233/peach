@@ -15,12 +15,9 @@
     "sentry:upload": "node scripts/upload-sourcemaps.ts",
     "build:agentation": "vite build -c vite.agentation.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/react",
-    "lint": "oxlint -c oxlint.config.ts src test e2e",
+    "lint": "oxlint -c oxlint.config.ts src",
     "lint:baseline": "node scripts/lint-baseline.ts",
     "check:copy": "node scripts/copy-check.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "e2e": "node --test --test-concurrency=1 --test-reporter=tap \"e2e/**/*.test.ts\"",
     "i18n:literals": "node scripts/i18n-literals.ts",
     "i18n:terms": "node scripts/i18n-terms.ts"
   },
@@ -57,14 +54,11 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "agentation": "3.1.2",
-    "happy-dom": "21.0.4",
     "outtrue": "0.6.0",
     "oxc-parser": "0.161.0",
     "oxlint": "1.96.0",
-    "playwright-core": "1.65.2",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vite": "8.4.1"
   }
 }

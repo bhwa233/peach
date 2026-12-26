@@ -174,7 +174,7 @@ def edition_rank(item: dict, code: str, preferences: tuple[str, ...]) -> int:
 
 
 def rank_candidates(items: list[dict], goal: str = "quality", *, code: str = "",
-                    edition_preferences: tuple[str, ...] = ()) -> list[dict]:
+                    edition_preferences: tuple[str, ...] = (), limit=MAX_RESULTS) -> list[dict]:
     """先画质、再做种、最后正片体积；附属文件只轻微降序，不作硬门槛。"""
     unique: dict[str, dict] = {}
     for item in items:
@@ -199,7 +199,7 @@ def rank_candidates(items: list[dict], goal: str = "quality", *, code: str = "",
         return (trailer, priority, -int(preferred),
                 -row["resolution"], -row["seeders"], row["promo_files"],
                 -row["size"], row["info_hash"])
-    return sorted(unique.values(), key=rank)[:MAX_RESULTS]
+    return sorted(unique.values(), key=rank)[:limit]
 
 
 #: 磁链来源的主机间隔，整个进程共用：浏览器添加、想要定时查找与查找资源弹层一个接一个地查番号时，
@@ -263,6 +263,24 @@ class Fetcher:
                 if candidate:
                     found.append(candidate)
         return rank_candidates(found)
+
+    def javdb_page(self, code: str, *, defer_reviews=False, movie_id="") -> list[dict]:
+        from .scraping_access import with_account
+        from .sources.javdb import JavDBSource, page_reader, page_resources
+
+        source = JavDBSource()
+        # 失效的会话会把公开搜索重定向到登录页，短评单独使用账号会话。
+        with with_account(False), source.holding(self.session):
+            page = (source._detail_page(movie_id, session=self.session) if movie_id
+                    else source.fetch(code, session=self.session))
+        movie = {'id': page.url.rsplit('/', 1)[-1]}
+        with page_reader(self.root) as read:
+            # 沿用磁链查询的四页短评预算，超出时 page_resources 会返回提示。
+            self.resource_result = page_resources(code, movie, read, review_pages=0 if defer_reviews else 4, page=page)
+        if defer_reviews and self.resource_result['review_count']:
+            self.resource_result['review_id'] = movie['id']
+        return [candidate for item in self.resource_result['items'] if item['source'] == 'JavDB'
+                and (candidate := _normalise(item, CHAIN[1], code))]
 
     def javdb(self, code: str) -> list[dict]:
         """匿名 API 现取磁链区与前四页评论；快照兜底的失败也记成警告，预算跟随本轮期限。
@@ -435,10 +453,27 @@ def _source_pages(fetcher, found):
     return list(pages.values())
 
 
+def _record_source_failure(source, error, warnings, warning_sources, unfetched, retry_delays):
+    # 作品查无此番号由各解析器明确报告。通用请求收到 404 可能是搜索接口消失。
+    failure = http_failure(error) if isinstance(error, Unavailable) and not isinstance(error, NotFound) else error
+    if not isinstance(failure, SourceFailure) or failure.reason != FailureReason.NOT_FOUND:
+        warnings.append(_source_warning(source, failure))
+        warning_sources.append(source.key)
+        if not isinstance(failure, SourceFailure) or failure.reason not in PERMANENT_REASONS:
+            unfetched.append(source.label)
+        if (delay := transient_delay(failure)) is not None:
+            retry_delays.append(delay)
+
+
+def _has_hd(items):
+    return any(item["resolution"] >= HIGH_QUALITY for item in items)
+
+
 def search(root: Path, code: str, *, transport=None, min_size: int = 0,
            max_size: int = 1024 ** 4, goal: str = "quality", stop_on_preferred: bool = True,
            skip_javdb_after_preferred: bool = False, edition_preferences: tuple[str, ...] = (),
-           retry_source: str = "") -> dict:
+           retry_source: str = "", javdb_only: bool = False,
+           defer_reviews: bool = False, movie_id: str = "") -> dict:
     """有界查询四个可直连来源（manko.fun、JavDB、sukebei、JavBus），结果按 infohash 去重合并。
 
     直接添加允许在 manko 高清命中时结束；`skip_javdb_after_preferred`（想要定时查找）在 manko 已有高清时
@@ -446,6 +481,8 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
 
     `unfetched_sources` 列出这一轮没给出答复的来源：站上没有这个番号、身份对不上属于答复，不算在内。
     来源在冷却时，`retry_after` 至少等到冷却结束。"""
+    if javdb_only:
+        retry_source = "javdb"
     fetcher = Fetcher(root, transport=transport)
     trace, warnings, warning_sources, found, retry_delays, unfetched = [], [], [], [], [], []
     try:
@@ -454,26 +491,21 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
             if retry_source and source.key != retry_source:
                 continue
             if (skip_javdb_after_preferred and not edition_preferences and source.key == "javdb"
-                    and any(item["resolution"] >= HIGH_QUALITY for item in found)):
+                    and _has_hd(found)):
                 trace.append(f"{source.label}: skipped, manko.fun already had 1080p/2160p")
                 continue
             try:
-                items = collect(code)
+                if javdb_only and (defer_reviews or movie_id):
+                    items = fetcher.javdb_page(code, defer_reviews=defer_reviews, movie_id=movie_id)
+                else:
+                    items = fetcher.javdb_page(code) if javdb_only else collect(code)
             except Exception as error:
                 items = []
-                # 作品查无此番号由各解析器明确报告。通用请求收到 404 可能是搜索接口消失。
-                failure = http_failure(error) if isinstance(error, Unavailable) and not isinstance(error, NotFound) else error
-                if not isinstance(failure, SourceFailure) or failure.reason != FailureReason.NOT_FOUND:
-                    warnings.append(_source_warning(source, failure))
-                    warning_sources.append(source.key)
-                    if not isinstance(failure, SourceFailure) or failure.reason not in PERMANENT_REASONS:
-                        unfetched.append(source.label)
-                    if (delay := transient_delay(failure)) is not None:
-                        retry_delays.append(delay)
+                _record_source_failure(source, error, warnings, warning_sources, unfetched, retry_delays)
             items = [item for item in items if min_size <= item["size"] <= max_size]
             found.extend(items)
             if (stop_on_preferred and not edition_preferences and source.key == "manko"
-                    and any(item["resolution"] >= HIGH_QUALITY for item in items)):
+                    and _has_hd(items)):
                 trace.append(f"{source.label}: 1080p/2160p found, stopped early")
                 break
             trace.append(f"{source.label}: {len(items)} found" if items else f"{source.label}: no results")
@@ -483,12 +515,18 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
     status = _search_status(root, linked, warnings=warnings, warning_sources=warning_sources,
                             unfetched=unfetched, retry_delays=retry_delays,
                             available=found or (not stop_on_preferred and linked.get('items')))
-    result = {"items": rank_candidates(found, goal, code=code, edition_preferences=edition_preferences),
+    result = {"items": rank_candidates(found, goal, code=code, edition_preferences=edition_preferences,
+                                       limit=None if javdb_only else MAX_RESULTS),
               "trace": trace, **status,
               'source_pages': _source_pages(fetcher, found),
             "next_sources": [source.label for source in CHAIN[4:]],
             "reference_only": list(REFERENCE_ONLY)}
-    if not stop_on_preferred:
+    if javdb_only:
+        if 'review_id' in linked:
+            result['review_id'] = linked['review_id']
+        result.update(reviews=linked.get('reviews', []), review_count=linked.get('review_count'),
+                      login_required=linked.get('login_required'), comments_failed=linked.get('comments_failed'))
+    elif not stop_on_preferred:
         result.update(linked_resources=linked.get('items', []), source_url=linked.get('source_url', ''))
     result.update(parallel('warning', result['warnings']))
     return result

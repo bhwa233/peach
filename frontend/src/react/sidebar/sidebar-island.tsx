@@ -167,7 +167,10 @@ function countsOf(latest: SidebarFacets | null): Map<string, number> | null {
   if (!latest) return null;
   const counts = new Map<string, number>();
   const rows: [string, SidebarChip[]][] = [['loc', latest.locations], ['orient', latest.orientations],
-    ['region', latest.regions], ['year', latest.years || []], ['creator', latest.creators], ['tag', latest.tags], ['tag', latest.tech]];
+    ['region', latest.regions], ['year', latest.years || []],
+    ['quality', latest.quality || []], ['edition', latest.edition || []],
+    ['subtitles', latest.subtitles || []], ['upgrade', latest.upgrade || []],
+    ['creator', latest.creators], ['tag', latest.tags], ['tag', latest.tech]];
   for (const [key, chips] of rows) for (const chip of chips) counts.set(`${key}\n${chip.value}`, chip.n ?? 0);
   return counts;
 }
@@ -262,6 +265,26 @@ function catalogGroups(
         selected={selected} counts={counts} host={at} expandable={more !== 'tech'} />,
     };
   };
+  const editionRows = facets.edition || [];
+  const editionSelected = selectedValues(filters, 'edition');
+  const editionMatchAll = filters.edition_match === 'all';
+  const editionGroup: GroupSpec | null = editionRows.length ? {
+    kind: 'meta',
+    active: editionRows.some(row => editionSelected.includes(row.value)),
+    body: <>
+      {(editionSelected.length >= 2 || editionMatchAll) && at.setEditionMatch ? (
+        <div data-sidebar-match-mode="" role="group" aria-label={t('navigation:sidebarFilters.editionMatchLabel')}>
+          <button type="button" aria-pressed={!editionMatchAll} onClick={() => at.setEditionMatch?.('any')}>
+            {t('navigation:sidebarFilters.editionMatchAny')}
+          </button>
+          <button type="button" aria-pressed={editionMatchAll} onClick={() => at.setEditionMatch?.('all')}>
+            {t('navigation:sidebarFilters.editionMatchAll')}
+          </button>
+        </div>
+      ) : null}
+      <ChipList rows={editionRows} filterKey="edition" multi selected={editionSelected} counts={counts} host={at} />
+    </>,
+  } : null;
   return {
     storage: { kind: 'src',
       active: facets.locations.some(row => selectedValues(filters, 'loc').includes(row.value)),
@@ -274,6 +297,10 @@ function catalogGroups(
     /* 产地紧挨着来源：两者回答的都是「这批片打哪来」，一个说存储，一个说发行体系。可多选。 */
     region: spec(t(SIDEBAR_FILTER_LABELS.region), 'general', facets.regions, 'region', true),
     releaseYear: spec(t(SIDEBAR_FILTER_LABELS.releaseYear), 'meta', facets.years || [], 'year', true),
+    quality: spec(t(SIDEBAR_FILTER_LABELS.quality), 'meta', facets.quality || [], 'quality', true),
+    edition: editionGroup,
+    subtitles: spec(t(SIDEBAR_FILTER_LABELS.subtitles), 'meta', facets.subtitles || [], 'subtitles', true),
+    upgrade: spec(t(SIDEBAR_FILTER_LABELS.upgrade), 'meta', facets.upgrade || [], 'upgrade', true),
     orientation: spec(t(SIDEBAR_FILTER_LABELS.orientation), 'meta', facets.orientations, 'orient', false),
     creators: spec(t(SIDEBAR_FILTER_LABELS.creators), 'artist', facets.creators, 'creator', false, 'creator'),
     contentTags: spec(t(SIDEBAR_FILTER_LABELS.contentTags), 'general', facets.tags, 'tag', false, 'tag'),

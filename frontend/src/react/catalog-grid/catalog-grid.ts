@@ -5,14 +5,11 @@
  *
  * 一屏卡片的排法全由这里算，渲染只照着画：
  * - 分卷与版次各自折叠。同一组只留第一次出现的那一张，跨页也算（设置关掉就不折）。
- * - 目录每一页可见的卡够 8 张时，第 8 位插一张 Mix；种子从 Mix 位再往下隔一屏开始找，
- *   不会和同屏的卡撞图。
  * - 竖屏带每接一页出现一条，落点在这一页新增的那几行之间的行边界上随机取一个。 */
 import type { InfiniteData, QueryKey } from '@tanstack/react-query';
 
 import { apiGet } from '../../api';
 import { readColumnFilters } from '../../column-filters';
-import { javImageKind } from '../../jav-artwork';
 import type { CatalogGridProps, MediaItem, MediaPage } from './types';
 import { queryClient } from '../query';
 import { routeChunk } from '../router/route-chunk';
@@ -22,9 +19,6 @@ import { getCatalogListPosition } from './catalog-list-position';
 export const videoWallChunk = routeChunk(() => import('../video-wall/video-wall'));
 /** 列表视图按需装载：表格列、排序与行选择只在切到列表版式时取回。 */
 export const catalogListChunk = routeChunk(() => import('./catalog-list-page'));
-
-/** Mix 卡插在每一页的这一位，也就是第 8 张。 */
-export const MIX_SLOT = 7;
 
 const CATALOG_SNAPSHOT_KEY = 'peach.catalogSnapshot.v1';
 const CATALOG_SNAPSHOT_TTL_MS = 24 * 3600_000;
@@ -96,7 +90,7 @@ export function entityWorksListKey(kind: string, name: string, filters: Readonly
 export function catalogCardProps(props: CatalogGridProps, columnFilters: string | undefined): CatalogGridProps {
   if (!columnFilters || props.wall) return props;
   return { ...props, filters: { ...props.filters, column_filters: mergeCatalogColumns(props.filters?.column_filters, columnFilters) },
-    initial: null, excludeVertical: false, mix: false };
+    initial: null, excludeVertical: false };
 }
 
 export function mergeCatalogColumns(address: string | undefined, local: string): string {
@@ -253,49 +247,15 @@ export function collapseGroups(
   });
 }
 
-/** 这一条真能画出图吗：和卡片封面的分支一致，只看 `has_cover` 会把只有官方封套、却按
- *  预览图偏好画的条目当成有图。 */
-export const mixHasPicture = (item: MediaItem | undefined, javImage: string) =>
-  !!item && Boolean(javImageKind(item, javImage));
-
-/** 种子决定 Mix 的封面和署名。从 Mix 位再往下隔一屏开始找有图、有署名的，找不到逐级放宽。 */
-export function mixSeed(visible: readonly MediaItem[], javImage: string): MediaItem | undefined {
-  const named = (item: MediaItem) => mixHasPicture(item, javImage)
-    && Boolean(item.creator || (item.performers || []).length || item.studio);
-  return visible.slice(MIX_SLOT + 8).find(named)
-    || visible.slice(MIX_SLOT + 1).find(named)
-    || visible.slice(MIX_SLOT + 1).find((item) => mixHasPicture(item, javImage))
-    || visible[visible.length - 1];
-}
-
-/** 网格里的一格：一张作品卡，或一张 Mix。 */
-export type Tile = { kind: 'card'; item: MediaItem } | { kind: 'mix'; seed: MediaItem };
-
-/** 把已取回的各页排成一列格子。首枚 Mix 等累计够八张再插入，随后各页独立插入。
- *  `pageStarts[i]` 是第 i 页在这一列里的起点，竖屏带的落点要落在那一页新增的格子之间。 */
-export function arrangeTiles(
-  pages: readonly GridPage[], { collapse, mix, javImage }: { collapse: boolean; mix: boolean; javImage: string },
-): { tiles: Tile[]; pageStarts: number[] } {
+export function arrangeTiles(pages: readonly GridPage[], collapse: boolean): MediaItem[] {
   const seen = { parts: new Set<string>(), editions: new Set<string>() };
   /* 翻页期间库里新进了作品，偏移量整体后挪，上一页末尾那几条会在下一页再出现一次。
      同一条只画第一次：一屏里两张一样的卡什么也不说明。 */
   const ids = new Set<number>();
-  const tiles: Tile[] = [];
-  const pageStarts: number[] = [];
-  for (const page of pages) {
-    pageStarts.push(tiles.length);
-    const fresh = page.items.filter((item) => !ids.has(item.id) && Boolean(ids.add(item.id)));
-    const visible = collapseGroups(fresh, seen, collapse);
-    const cards: Tile[] = visible.map((item) => ({ kind: 'card', item }));
-    tiles.push(...cards);
-    if (mix) {
-      const firstMix = !tiles.some((tile) => tile.kind === 'mix');
-      const pool = firstMix ? tiles.flatMap((tile) => tile.kind === 'card' ? [tile.item] : []) : visible;
-      const seed = pool.length >= 8 ? mixSeed(pool, javImage) : undefined;
-      if (seed) tiles.splice(firstMix ? MIX_SLOT : pageStarts.at(-1)! + MIX_SLOT, 0, { kind: 'mix', seed });
-    }
-  }
-  return { tiles, pageStarts };
+  return pages.flatMap(page => {
+    const fresh = page.items.filter(item => !ids.has(item.id) && Boolean(ids.add(item.id)));
+    return collapseGroups(fresh, seen, collapse);
+  });
 }
 
 /** 每一版已缓存的目录与作品区里的同一张卡换上 `patch`（详情里评分、反馈、稍后看之后）。

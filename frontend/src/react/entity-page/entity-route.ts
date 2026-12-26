@@ -15,6 +15,7 @@ export function parseEntityFilters(search: string, preference: { sort: string; d
 export function entityFilterSearch(filters: EntityFilters): string {
   const params = new URLSearchParams();
   for (const key of ENTITY_FILTER_KEYS) if (filters[key] && !(key === 'sort' && filters[key] === 'new')
+    && !(key === 'edition_match' && (filters[key] !== 'all' || !filters.edition))
     && !(key === 'dir' && filters[key] === defaultSortDir(filters.sort || ''))) params.set(key, filters[key]);
   return params.toString();
 }

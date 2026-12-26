@@ -1,8 +1,7 @@
 /* 实体资料页顶上那块资料卡，连同资料卡下面、作品上面那一行未入库的新作。
  *
  * 资料卡按 Board 的 profile 卡排：一块 secondary 底、18px 圆角的卡，正文是头像加身份三行
- * （名字、别名与归属、外链），女优有资料时右边再加一栏资料表，同台艺人收进卡底那条色阶带——
- * 那是这个人的附注，不是这一页的正文。卡外面的交集条、筛选条与内容区仍归壳。
+ * （名字、别名与归属、外链），女优有资料时右边再加一栏资料表，同台艺人放在人物资料旁。卡外面的交集条、筛选条与内容区仍归壳。
  *
  * 头像、同台艺人的脸和新作卡是拼好的 HTML（大位与新作卡由壳给，同台艺人的脸取自 `@peach/card-art`）：
  * 取图失败时兜底链（`card-art/image-fallback.ts`）会把 `<img>`
@@ -57,7 +56,7 @@ function costarImg(person: HeroCostar): string {
   });
 }
 
-export function EntityHeroPage({ kind, name, entity, actions, helpers }: EntityHeroProps) {
+export function EntityHeroPage({ kind, name, entity, jav, actions, helpers }: EntityHeroProps) {
   useEntityNames();
   const displayName = entityDisplayName(kind, entity.canonical_name, Number(entity.id));
   const people = isPersonEntity(kind);
@@ -68,13 +67,37 @@ export function EntityHeroPage({ kind, name, entity, actions, helpers }: EntityH
   const links = heroLinks(entity, kind);
   const marks = entryMarks(entity);
   const findFeed = !entity.feed && entity.identity_categories?.includes('japanese_av');
+  const onlineWorksHref = kind === 'performer' && entity.canonical_name && (
+    jav || entity.identity_categories?.includes('japanese_av') || Boolean(entity.feed) || marks.length > 0
+  ) ? `/jav?tab=online&performer=${encodeURIComponent(entity.canonical_name)}` : '';
   const costars = kind === 'agency' ? [] : (entity.related_performers || []);
   const linkRow = useRef<HTMLDivElement>(null);
   const costarRow = useRef<HTMLDivElement>(null);
-  /* 同台艺人与窄屏那排外链都是 `overflow-x:auto` 加隐藏滚动条：能滚，但鼠标没有一个够得着的
+  /* 非人物页的同台艺人与窄屏外链都是 `overflow-x:auto` 加隐藏滚动条：能滚，但鼠标没有一个够得着的
      入口，所以登记全站横向行那套拖动加滚轮映射。外链那排宽屏下换行，组件量得出不溢出。 */
   useEffect(() => { helpers.wireScroller(linkRow.current) }, [helpers, links.length]);
-  useEffect(() => { helpers.wireScroller(costarRow.current) }, [helpers, costars.length]);
+  useEffect(() => {
+    if (kind !== 'performer') helpers.wireScroller(costarRow.current);
+  }, [helpers, kind, costars.length]);
+
+  const related = costars.length ? (
+    <div data-entity-foot="" aria-label={t('catalog:entityHero.costars')}>
+      {kind === 'performer' ? <div data-cast-heading="">
+        <strong>{t('catalog:entityHero.costars')}</strong>
+        <span>{costars.length}</span>
+      </div> : null}
+      <div ref={costarRow} data-related-people="">
+        {costars.map((person) => (
+          <button key={person.k} type="button" data-related-performer={person.k} title={entityDisplayName('performer', person.k, person.id)}
+            onClick={() => actions.openEntity('performer', person.k)}>
+            <span data-hero-ring="" dangerouslySetInnerHTML={{
+              __html: `<span>${esc(firstGrapheme(entityDisplayName('performer', person.k, person.id)))}</span>${costarImg(person)}` }} />
+            <span data-hero-costar-name="">{entityDisplayName('performer', person.k, person.id)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -120,9 +143,12 @@ export function EntityHeroPage({ kind, name, entity, actions, helpers }: EntityH
             {links.length ? (
               <div ref={linkRow} data-entity-links="">{links.map((link, at) => <HeroLinkView key={at} link={link} />)}</div>
             ) : null}
-            {marks.length || entity.feed || findFeed ? <EntryMarks entity={entity} actions={actions} helpers={helpers} findFeed={findFeed} /> : null}
+            {marks.length || entity.feed || findFeed || onlineWorksHref ? (
+              <EntryMarks entity={entity} actions={actions} helpers={helpers} findFeed={findFeed} onlineWorksHref={onlineWorksHref} />
+            ) : null}
             {entity.follow?.held.length ? <HeldAuthors follow={entity.follow} displayName={displayName} actions={actions} /> : null}
           </div>
+          {kind === 'performer' ? related : null}
           {facts.length ? (
             <dl data-entity-facts="">
               {facts.map((row) => (
@@ -138,20 +164,7 @@ export function EntityHeroPage({ kind, name, entity, actions, helpers }: EntityH
             </dl>
           ) : null}
         </div>
-        {costars.length ? (
-          <div data-entity-foot="" aria-label={t('catalog:entityHero.costars')}>
-            <div ref={costarRow} data-related-people="">
-              {costars.map((person) => (
-                <button key={person.k} type="button" data-related-performer={person.k}
-                  onClick={() => actions.openEntity('performer', person.k)}>
-                  <span data-hero-ring="" dangerouslySetInnerHTML={{
-                    __html: `<span>${esc(firstGrapheme(entityDisplayName('performer', person.k, person.id)))}</span>${costarImg(person)}` }} />
-                  <span data-hero-costar-name="">{entityDisplayName('performer', person.k, person.id)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
+        {kind !== 'performer' ? related : null}
       </section>
       {editingProfile ? <ProfileEditor kind={kind} entity={entity} portrait={helpers.portraitImg()} shownPortrait={editingProfile.portrait}
         actions={actions} receipt={helpers.receipt} close={() => setEditingProfile(null)} /> : null}
@@ -406,8 +419,8 @@ function HeroLinkView({ link }: { link: LinkView }) {
  *
  *  MISSAV 站上没有图形标识，它的标题就是排出来的字：Halant 500、`MISS` 跟页面墨色、`AV` 用
  *  它的粉。一位女优在 javdb 有两个演员页是常事，第二枚在标识后面缀服务端编好的序号。 */
-function EntryMarks({ entity, actions, helpers, findFeed }: {
-  entity: EntityHeroData; actions: EntityHeroActions; helpers: EntityHeroHelpers; findFeed?: boolean;
+function EntryMarks({ entity, actions, helpers, findFeed, onlineWorksHref }: {
+  entity: EntityHeroData; actions: EntityHeroActions; helpers: EntityHeroHelpers; findFeed?: boolean; onlineWorksHref?: string;
 }) {
   const [following, setFollowing] = useState(!!entity.feed?.following);
   const [busy, setBusy] = useState(false);
@@ -444,6 +457,9 @@ function EntryMarks({ entity, actions, helpers, findFeed }: {
         tip={entityFeedTip(following)} /> : null}
       {findFeed ? <ButtonLink variant="secondary" size="small" href={javSubscriptionPath(entity.canonical_name)}>
         {t('catalog:entityHero.subscribeNewReleases')}
+      </ButtonLink> : null}
+      {onlineWorksHref ? <ButtonLink variant="secondary" size="small" href={onlineWorksHref}>
+        {t('catalog:entityHero.browseOnlineWorks')}
       </ButtonLink> : null}
     </div>
   );

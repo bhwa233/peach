@@ -1,4 +1,5 @@
 "use client";
+import { playbackSources } from '../item-detail/playback-source';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -131,7 +132,10 @@ export function CatalogListPage(props: CatalogGridProps & {
         cell: ({ row }) => <ListIdentity item={row.original} helpers={props.helpers} javImage={props.layout.javImage}
           disabled={result.isPlaceholderData} watchArtwork={artworkWindow} onOpen={event => {
             if (props.selectMode) props.actions.toggleSelection(row.original.id, event.shiftKey);
-            else (props.filters?.state === 'trash' ? props.actions.openResource : props.actions.open)(row.original, event.currentTarget);
+            else {
+              if (result.data) playbackSources.set(event.currentTarget, { items: result.data.items });
+              (props.filters?.state === 'trash' ? props.actions.openResource : props.actions.open)(row.original, event.currentTarget);
+            }
           }} /> }),
       helper.display({ id: 'library', header: t('catalog:shared.library'), cell: ({ row }) => <ListLibrary item={row.original} /> }),
       helper.display({ id: 'actions', header: t('catalog:mediaActions.label'), cell: ({ row }) =>
