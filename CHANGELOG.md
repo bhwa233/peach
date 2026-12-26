@@ -18,6 +18,7 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Library**: Filter videos in the sidebar by quality, edition, subtitles, and upgrade gaps with live counts and edition match modes (#4). / **馆藏**：侧栏新增画质、版本、字幕和洗版筛选及实时计数，支持版本多选的任一与同时匹配（#4）。
 - **Library**: Browse released and upcoming titles by performer, filter by solo appearances, magnets or subtitles, and preview covers and trailers (#4). / **馆藏**：艺人页可查看已发售和即将发售的作品，按单体、磁链和字幕筛选，点击封面左下角可看大图（#4）。
 - **Playback**: Switch between the queue, similar titles, the same cast and other versions in the sidebar, or press Delete to move a title to Trash (#4). / **播放**：右侧可切换播放队列、相似作品、同艺人和其他版本，按 Delete 可将作品移入回收站（#4）。
 - **Sourcing**: Browse JavDB magnets and short reviews alongside download settings, then manage Xunlei NAS tasks, duplicates and automatic imports (#4). / **采集**：可对照 JavDB 磁链和短评选择资源，配置迅雷 NAS 下载、查重和自动入库（#4）。

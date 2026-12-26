@@ -19,11 +19,15 @@ def resolution_label(row: dict) -> str:
     width, height = int(row.get('width') or 0), int(row.get('height') or 0)
     short = min(width, height)
     if short > 0:
-        return next((label for floor, label in ((2000, '4K'), (1400, '1440p'),
-                    (1000, '1080p'), (700, '720p')) if short >= floor), '480p')
-    match = re.search(r'(?i)(?<![a-z0-9])(2160p|4k|1080p|720p|480p)(?!\d)',
+        # 裁掉电影黑边后短边不足标称高度，按标准长边和既有短边档位共同判断。
+        long = max(width, height)
+        return next((label for edge, floor, label in ((7680, 4320, '8K'), (3840, 2000, '4K'),
+                    (2560, 1400, '1440p'), (1920, 1000, '1080p'), (1280, 700, '720p'))
+                    if long >= edge or short >= floor), '480p')
+    match = re.search(r'(?i)(?<![a-z0-9])(4320p|8k|2160p|4k|1440p|1080p|720p|480p)(?!\d)',
                       str(row.get('name') or ''))
-    return ('4K' if match[1].lower() in ('2160p', '4k') else match[1].lower()) if match else ''
+    marker = match[1].lower() if match else ''
+    return {'4320p': '8K', '8k': '8K', '2160p': '4K', '4k': '4K'}.get(marker, marker)
 
 
 def version_signature(row: dict) -> tuple[str, str, str]:

@@ -60,9 +60,14 @@ export function createEntityController(ports: EntityControllerPorts, helpers: En
     const value: EntityPageActions = {
       ...delegated,
       route: (filters, media) => { route(kind, name, filters, media) },
-      clearFilter: key => ports.changeFilter(filters => { filters[key] = '' }),
+      clearFilter: key => ports.changeFilter(filters => {
+        filters[key] = '';
+        if (key === 'edition') filters.edition_match = '';
+      }),
       clearAll: () => ports.changeFilter(filters => {
         filters.tag = ''; filters.creator = ''; filters.studio = ''; filters.owner = '';
+        filters.quality = ''; filters.edition = ''; filters.subtitles = ''; filters.upgrade = '';
+        filters.edition_match = '';
       }),
       setSort: (sort, dir) => route(kind, name, { ...live(), sort, dir }),
       reshuffleVideos: () => {

@@ -22,15 +22,17 @@ export function catalogConditionAddress(params: URLSearchParams): CatalogFilters
 /** 目录请求的完整口径；随机种子留在内存，地址只表达可分享的筛选。 */
 export interface CatalogState extends CatalogFilters {
   loc: string; creator: string; performer: string; studio: string; owner: string;
-  tag: string; tag_match: string; len: string; dur_min: string; dur_max: string;
+  tag: string; tag_match: string; quality: string; edition: string; subtitles: string;
+  upgrade: string; edition_match: string; len: string; dur_min: string; dur_max: string;
   orient: string; region: string; state: string; sort: string; dir: string;
   seed: string; q: string; jav: string; thumb: string;
   browse: string; folder: string; folder_recursive: string; translation_missing: string;
 }
 
 const HOME_QUERY_KEYS = [
-  'loc', 'creator', 'performer', 'studio', 'owner', 'tag', 'tag_match', 'len', 'dur_min', 'dur_max',
-  'orient', 'region', 'year', 'sort', 'dir', 'q', 'jav',
+  'loc', 'creator', 'performer', 'studio', 'owner', 'tag', 'tag_match',
+  'quality', 'edition', 'subtitles', 'upgrade', 'edition_match',
+  'len', 'dur_min', 'dur_max', 'orient', 'region', 'year', 'sort', 'dir', 'q', 'jav',
   'browse', 'folder', 'folder_recursive', 'translation_missing', ...CATALOG_ANY_KEYS, 'column_filters', 'exclude_vertical',
 ] as const;
 
@@ -59,7 +61,10 @@ export function initialCatalogFilters(address: CatalogAddress, preferences: Cata
     ...catalogConditionAddress(catalog ? params : new URLSearchParams()),
     loc: catalogLocationFromAddress(params, state), creator: read('creator') || '', performer: read('performer') || '', studio: read('studio') || '',
     owner: read('owner') === 'none' ? 'none' : '', tag: cleanTagFilter(read('tag')),
-    tag_match: read('tag_match') === 'any' ? 'any' : 'all', len: lengthParam(read('len')),
+    tag_match: read('tag_match') === 'any' ? 'any' : 'all',
+    quality: read('quality') || '', edition: read('edition') || '', subtitles: read('subtitles') || '',
+    upgrade: read('upgrade') || '', edition_match: read('edition_match') === 'all' ? 'all' : '',
+    len: lengthParam(read('len')),
     dur_min: read('dur_min') || '', dur_max: read('dur_max') || '', orient: orientParam(read('orient')),
     region: read('region') || '', year: read('year') || '', state,
     ...resolveSort(read('sort'), read('dir'), preferences), seed: read('seed') || seed(),
@@ -87,6 +92,7 @@ export function homePath(filters: Readonly<CatalogFilters>): string {
   for (const key of HOME_QUERY_KEYS) {
     const value = filters[key];
     if (value && !(key === 'tag_match' && value === 'all')
+      && !(key === 'edition_match' && (value !== 'all' || !filters.edition))
       && !(key === 'dir' && value === defaultSortDir(filters.sort ?? ''))) params.set(key, value);
   }
   if (!STATE_ROUTES[filters.state ?? ''] && filters.state) params.set('state', filters.state);
@@ -99,6 +105,7 @@ export function resetCatalogFilters(previous: Readonly<CatalogFilters>, preferen
   return {
     ...catalogConditionAddress(new URLSearchParams()),
     loc: previous.loc ?? '', creator: '', performer: '', studio: '', owner: '', tag: '', tag_match: 'all',
+    quality: '', edition: '', subtitles: '', upgrade: '', edition_match: '',
     len: '', dur_min: '', dur_max: '', orient: '', region: '', year: '', state: '',
     sort: preferences.defaultSort,
     dir: preferredDirection(preferences.defaultSort, preferences.defaultSort, preferences.defaultSortDirection),

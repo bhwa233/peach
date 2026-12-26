@@ -187,9 +187,33 @@
   },
   "catalogFilter": {
     "credit": "Credit",
+    "editionAllChip": "Edition (all): {{values}}",
+    "editionChip": "Edition: {{values}}",
+    "qualityChip": "Quality: {{values}}",
+    "subtitlesChip": "Subtitles: {{values}}",
     "uncreditedChip": "{{label}}: Uncredited",
     "unknownYear": "Unknown year",
+    "upgradeChip": "Upgrades: {{values}}",
     "yearChip": "Release year: {{years}}"
+  },
+  "specFilter": {
+    "editionCracked": "Cracked",
+    "editionLeak": "Leak",
+    "editionLtx": "LTX",
+    "editionOrdinary": "Standard",
+    "editionUncensored": "Uncensored",
+    "editionUnclassified": "Unclassified",
+    "qualityUnknown": "Unknown",
+    "subtitlesCn": "Chinese",
+    "subtitlesNoCn": "No Chinese",
+    "subtitlesUnchecked": "Unchecked",
+    "upgradeDuplicate": "Duplicate editions",
+    "upgradeMissingCn": "No Chinese subs",
+    "upgradeMultiple": "Multiple editions",
+    "upgradeNo4k": "No 4K",
+    "upgradeNoCrack": "No cracked",
+    "upgradeNoLtx": "No LTX",
+    "upgradeOnlyOrdinary": "Standard only"
   },
   "catalogView": {
     "flagged": "Flagged",

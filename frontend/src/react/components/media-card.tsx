@@ -298,8 +298,11 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
     const idx = code ? raw.toUpperCase().indexOf(code.toUpperCase()) : -1;
     const tail = idx >= 0 ? raw.slice(idx + code.length) : raw;
     // i18n-exempt: 文件名中常见的修复版关键字匹配
-    const isLtx = /(?:^|[\s._\-[(])(ltx|restored)(?:$|[\s._\-\])])|修复/i.test(tail);
-    const has4k = (Number(item.width) >= 3800 || Number(item.height) >= 2100) || /(?:^|[\s._\-[(])(4k|2160p|uhd)(?:$|[\s._\-\])])/i.test(tail);
+    const videoEditions = Array.isArray(item.video_editions) ? item.video_editions : [];
+    const isLtx = videoEditions.includes('ltx') || /(?:^|[\s._\-[(])(ltx|restored)(?:$|[\s._\-\])])|修复/i.test(tail);
+    const has4k = item.quality_grade === '4K' || item.quality_grade === '8K'
+      || (Number(item.width) >= 3800 || Number(item.height) >= 2100)
+      || /(?:^|[\s._\-[(])(4k|2160p|uhd)(?:$|[\s._\-\])])/i.test(tail);
     const badges = Array.isArray(item.edition_badges) ? item.edition_badges : [];
     const pills: { key: string; label: string; cls: string }[] = [];
     if (isLtx) {
@@ -309,7 +312,8 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
         cls: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
       });
     }
-    if (!isLtx && !has4k && badges.length === 0 && !extra?.tags.length) {
+    if (!isLtx && !has4k && badges.length === 0 && !extra?.tags.length
+      && (videoEditions.length === 0 || videoEditions.includes('ordinary'))) {
       pills.push({
         key: 'ordinary',
         label: t('catalog:actressCatalog.tagOrdinary'),

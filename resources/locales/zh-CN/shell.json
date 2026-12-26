@@ -152,9 +152,33 @@
   },
   "catalogFilter": {
     "credit": "归属",
+    "editionAllChip": "版本（同时）{{values}}",
+    "editionChip": "版本 {{values}}",
+    "qualityChip": "画质 {{values}}",
+    "subtitlesChip": "字幕 {{values}}",
     "uncreditedChip": "{{label}} 未归属",
     "unknownYear": "未知年份",
+    "upgradeChip": "洗版 {{values}}",
     "yearChip": "发行年份 {{years}}"
+  },
+  "specFilter": {
+    "editionCracked": "破解",
+    "editionLeak": "流出",
+    "editionLtx": "LTX",
+    "editionOrdinary": "普通",
+    "editionUncensored": "无码",
+    "editionUnclassified": "未分类",
+    "qualityUnknown": "未知画质",
+    "subtitlesCn": "中字",
+    "subtitlesNoCn": "无中字",
+    "subtitlesUnchecked": "未检测",
+    "upgradeDuplicate": "重复版本",
+    "upgradeMissingCn": "缺中字",
+    "upgradeMultiple": "多版本",
+    "upgradeNo4k": "缺 4K",
+    "upgradeNoCrack": "缺破解",
+    "upgradeNoLtx": "缺 LTX",
+    "upgradeOnlyOrdinary": "仅普通版"
   },
   "catalogView": {
     "flagged": "已标记",

@@ -137,9 +137,11 @@ export function sidebarHost(){
     chrome:()=>preferencesState.sidebarChrome,
     toggleChip:(key,value,multi)=>commitContextFilter(filters=>{
       if(multi){const cur=String(filters[key]||'').split(',').filter(Boolean);
-        const i=cur.indexOf(value);if(i>=0)cur.splice(i,1);else cur.push(value);filters[key]=cur.join(',')}
+        const i=cur.indexOf(value);if(i>=0)cur.splice(i,1);else cur.push(value);filters[key]=cur.join(',');
+        if(key==='edition'&&cur.length<2)filters.edition_match=''}
       else filters[key]=filters[key]===value?'':value
     }),
+    setEditionMatch:mode=>commitContextFilter(filters=>{filters.edition_match=mode==='all'?'all':''}),
     setDuration:(lo,hi)=>commitContextFilter(filters=>{
       filters.len='';filters.dur_min=lo?String(Math.round(lo*60)):'';filters.dur_max=hi===null?'':String(Math.round(hi*60))}),
     openFollowTag:tag=>{

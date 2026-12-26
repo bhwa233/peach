@@ -31,6 +31,10 @@ export interface SidebarChip {
 /** 目录与资料页那一份聚合，按组排好。 */
 export interface SidebarFacets {
   years?: SidebarChip[];
+  quality?: SidebarChip[];
+  edition?: SidebarChip[];
+  subtitles?: SidebarChip[];
+  upgrade?: SidebarChip[];
   locations: SidebarChip[];
   regions: SidebarChip[];
   orientations: SidebarChip[];
@@ -101,6 +105,8 @@ export interface SidebarHost {
   openDrawer(open: boolean): void;
   /** 一枚目录筛选键：`multi` 的组按逗号列表增减，其余组单选、再点一次取消。 */
   toggleChip(key: string, value: string, multi: boolean): void;
+  /** 版本筛选多选时的匹配模式：满足任一或同时满足。 */
+  setEditionMatch?(mode: 'any' | 'all'): void;
   /** 时长两端（分钟）：下限 0、上限 null 表示该端不限。 */
   setDuration(min: number, max: number | null): void;
   /** 目录页上的关注标签：去关注页「已保存」那一份，只按这一枚标签筛。 */

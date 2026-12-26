@@ -5,7 +5,7 @@ import { appSettingsStore, wireGestureSettings } from './../appearance/settings'
 import { wireTopToolbar } from '../appearance/top-toolbar';
 import { interfaceLanguage, storedInterfaceLanguage, t } from '../i18n';
 import { entityDisplayName, setNameLanguage, setNameLocale } from '../core/entity-names';
-import { orientLabel } from '../core/stored-values';
+import { orientLabel, specFilterLabel } from '../core/stored-values';
 import { playUiSound, setUiSoundsEnabled, wireUiSounds } from '../ui-kit/sounds';
 import { applyTheme, watchSystemTheme } from './../appearance/theme';
 import { applyAccent } from './../appearance/accent';
@@ -71,12 +71,19 @@ export function sidebarDot(loc){
 
 export function sidebarFacets(facetData,context){
   const rows=(items,named=row=>codedText(row,'label')||tagLabel(row.k))=>(items||[]).map(row=>({value:String(row.k),label:named(row),n:row.n??null}));
+  const specRows=(kind,items)=>{
+    const active=String(context?.filters?.[kind]||'').split(',').filter(Boolean);
+    return (items||[]).filter(row=>(row.n??0)>0||active.includes(String(row.k)))
+      .map(row=>({value:String(row.k),label:specFilterLabel(kind,row.k),n:row.n??null}));
+  };
   const creators=context.type==='entity'&&context.kind==='creator'
     ?(facetData.creators||[]).filter(row=>row.k!==context.name):facetData.creators;
   return {
     locations:(facetData.locations||[]).map(row=>({value:row.k,label:LOC[row.k]||row.k,n:row.n??null,dot:sidebarDot(row.k),
       ...(preferencesState.sourceOffline(row.k)?{offline:preferencesState.OFFLINE_HINT}:{})})),
     regions:rows(facetData.regions),orientations:rows(facetData.orientations,row=>orientLabel(row.k)),years:rows(facetData.years),
+    quality:specRows('quality',facetData.quality),edition:specRows('edition',facetData.edition),
+    subtitles:specRows('subtitles',facetData.subtitles),upgrade:specRows('upgrade',facetData.upgrade),
     creators:rows(creators,row=>entityDisplayName('creator',row.k)),tags:rows(facetData.tags),tech:rows(facetData.tech),
     followTags:rows(facetData.follow_tags,row=>tagLabel(row.k)),
     duration:!!facetData.stats?.duration,

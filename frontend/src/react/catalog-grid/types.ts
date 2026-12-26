@@ -22,6 +22,9 @@ export interface MediaItem {
   duration?: number | null;
   width?: number | null;
   height?: number | null;
+  quality_grade?: string;
+  video_editions?: string[];
+  subtitle_state?: string;
   rating?: number | null;
   o_count?: number | null;
   /** 当前档案点过「喜欢」：列表接口给 1，详情页写回的同一条是 `true`。 */
