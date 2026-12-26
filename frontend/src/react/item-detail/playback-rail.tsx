@@ -66,12 +66,11 @@ export function PlaybackRail(props: Props) {
     };
   }, [trailer, actions]);
   const controls = (selector: string) => root.current?.querySelector<HTMLElement>(selector)?.click();
-  const tabs: RailTab[] = ['queue'];
+  const tabs: RailTab[] = ['details', 'queue'];
   if (props.limit) tabs.push('related');
   if (item.performers?.length) tabs.push('performer');
   if (item.code) tabs.push('versions');
-  tabs.push('details');
-  const active = tabs.includes(tab) ? tab : 'queue';
+  const active = tabs.includes(tab) ? tab : 'details';
   const list = useQuery({
     queryKey: active === 'related' ? relatedKey(item.id, props.limit) : ['rail', active, item.id, name],
     enabled: active === 'related' || active === 'versions' || (active === 'performer' && !performerCatalog),

@@ -1,6 +1,7 @@
 """独立 Windows 包的持久更新事务：下载准备、用户重启、目录切换与回滚。"""
 from __future__ import annotations
 
+from collections import deque
 from contextlib import closing
 import errno
 import hashlib
@@ -79,6 +80,9 @@ def write(data: dict, **changes) -> dict:
         data.pop("message_code", None)
         data.pop("message_params", None)
     data.update(changes, updated_at=time.time())
+    if data.get("state") != "downloading":
+        data.pop("speed_bps", None)
+        data.pop("eta_seconds", None)
     atomic_write_text(state_path(), json.dumps(data, ensure_ascii=False))
     return data
 
@@ -89,7 +93,52 @@ def public() -> dict:
         data = dict(data, state="error", **message_fields("jobMessage.standaloneUpdate.interrupted"))
     return {key: value for key, value in data.items() if key in {
         "state", "progress", "message", "message_code", "message_params", "downloaded", "total", "version",
-        "updated_at"}}
+        "updated_at", "speed_bps", "eta_seconds"}}
+
+
+class _DownloadMeter:
+    """2 秒滑动窗口估算下载速率与剩余时间，并按时间/字节节流写盘。"""
+
+    WINDOW_SECONDS = 2.0
+    MIN_WRITE_SECONDS = 0.4
+    MIN_WRITE_BYTES = 512 * 1024
+
+    def __init__(self, initial_bytes: int = 0, *, clock=time.monotonic) -> None:
+        self._clock = clock
+        now = clock()
+        self._samples: deque[tuple[float, int]] = deque([(now, initial_bytes)])
+        self._last_write_at = now
+        self._last_write_bytes = initial_bytes
+        self._wrote = False
+
+    def sample(self, downloaded: int, total: int, *, force: bool = False) -> tuple[bool, int | None, int | None]:
+        now = self._clock()
+        self._samples.append((now, downloaded))
+        cutoff = now - self.WINDOW_SECONDS
+        while len(self._samples) > 2 and self._samples[1][0] <= cutoff:
+            self._samples.popleft()
+        oldest_time, oldest_bytes = self._samples[0]
+        elapsed = now - oldest_time
+        delta = downloaded - oldest_bytes
+        speed_bps = round(delta / elapsed) if elapsed >= 0.05 and delta > 0 else None
+        if total > 0 and downloaded >= total:
+            eta_seconds: int | None = 0
+        elif speed_bps and total > downloaded:
+            eta_seconds = max(1, round((total - downloaded) / speed_bps))
+        else:
+            eta_seconds = None
+        should_write = (
+            force
+            or not self._wrote
+            or (now - self._last_write_at) >= self.MIN_WRITE_SECONDS
+            or (downloaded - self._last_write_bytes) >= self.MIN_WRITE_BYTES
+            or (total > 0 and downloaded >= total)
+        )
+        if should_write:
+            self._last_write_at = now
+            self._last_write_bytes = downloaded
+            self._wrote = True
+        return should_write, speed_bps, eta_seconds
 
 
 def _failure(error: BaseException) -> dict:
@@ -234,11 +283,19 @@ def prepare_tools(stage: Path, target: Path, transaction: Path, release: dict, d
         asset = bundle["asset"]
         archive = transaction / f"tools-{tool}.zip"
         received = data["downloaded"]
+        meter = _DownloadMeter(received)
         report(data, state="downloading", **message_fields("jobMessage.standaloneUpdate.downloadingTool", {"tool": tool}))
+
+        def report_tool(count, start=received, step=index, size=asset["size"], active_meter=meter):
+            downloaded = start + count
+            should_write, speed_bps, eta_seconds = active_meter.sample(downloaded, data["total"], force=count >= size)
+            if should_write:
+                report(data, downloaded=downloaded,
+                       progress=75 + round((step + count / size) / len(missing) * 13),
+                       speed_bps=speed_bps, eta_seconds=eta_seconds)
+
         fetch(release["asset_url"].rsplit("/", 1)[0] + "/" + asset["name"], archive,
-                 asset["size"], asset["sha256"],
-                 lambda count, start=received, step=index, size=asset["size"]: report(
-                     data, downloaded=start + count, progress=75 + round((step + count / size) / len(missing) * 13)))
+              asset["size"], asset["sha256"], report_tool)
         report(data, state="verifying", **message_fields("jobMessage.standaloneUpdate.verifyingTool", {"tool": tool}))
         extracted = extract(archive, transaction / f"tool-{tool}", lambda *_: None, tool_files=set(bundle["files"]))
         if not update_packages.matches(extracted, bundle["files"]):
@@ -303,8 +360,16 @@ def checked_asset(digest: object, size: object, label: str | dict) -> tuple[str,
 def fetch_package(url: str, size: int, digest: str, transaction: Path, name: str, version: str, data: dict) -> Path:
     """下载、校验程序包并解压到 `stage/Peach`（`apply` 只认这一处）；进度接在已下载的字节数后面。"""
     archive, start = transaction / f"{name}.zip", data.get("downloaded", 0)
-    download(url, archive, size, digest,
-             lambda count: write(data, downloaded=start + count, progress=round((start + count) / data["total"] * 65, 1)))
+    meter = _DownloadMeter(start)
+
+    def report_progress(count: int) -> None:
+        downloaded = start + count
+        should_write, speed_bps, eta_seconds = meter.sample(downloaded, data["total"], force=count >= size)
+        if should_write:
+            write(data, downloaded=downloaded, progress=round(downloaded / data["total"] * 65, 1),
+                  speed_bps=speed_bps, eta_seconds=eta_seconds)
+
+    download(url, archive, size, digest, report_progress)
     write(data, state="verifying", progress=66, **message_fields("jobMessage.standaloneUpdate.verifying"))
     write(data, state="extracting", **message_fields("jobMessage.standaloneUpdate.extracting"))
     shutil.rmtree(transaction / "stage", ignore_errors=True)
@@ -332,8 +397,15 @@ def _fetch_delta(delta: dict, target: Path, transaction: Path, version: str, dat
     checksum, size = checked_asset(delta.get("digest"), delta.get("size"), {"code": "labels.standaloneUpdate.updatePackage"})
     archive = transaction / "delta.zip"
     write(data, total=size)
-    download(delta["url"], archive, size, checksum,
-             lambda count: write(data, downloaded=count, progress=round(count / size * 65, 1)))
+    meter = _DownloadMeter(0)
+
+    def report_progress(count: int) -> None:
+        should_write, speed_bps, eta_seconds = meter.sample(count, size, force=count >= size)
+        if should_write:
+            write(data, downloaded=count, progress=round(count / size * 65, 1),
+                  speed_bps=speed_bps, eta_seconds=eta_seconds)
+
+    download(delta["url"], archive, size, checksum, report_progress)
     write(data, state="extracting", progress=66, **message_fields("jobMessage.standaloneUpdate.extracting"))
     stage = extract(archive, transaction / "stage",
                     lambda done, count: _stage_progress(data, 66, 4, done, count), require_app=False)

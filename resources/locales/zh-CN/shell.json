@@ -210,8 +210,13 @@
     "restartReady": "更新已准备好，可重启安装。",
     "updating": "正在更新 Peach {{version}} · {{step}} {{percent}}%",
     "updatingUnversioned": "正在更新 Peach · {{step}} {{percent}}%",
+    "updatingDetail": "正在更新 Peach {{version}} · {{step}} {{percent}}%（{{detail}}）",
+    "updatingDetailUnversioned": "正在更新 Peach · {{step}} {{percent}}%（{{detail}}）",
     "updatingStep": "正在更新 Peach {{version}} · {{step}}",
     "updatingStepUnversioned": "正在更新 Peach · {{step}}",
+    "etaSeconds": "约 {{count}} 秒",
+    "etaMinutes": "约 {{count}} 分",
+    "etaHours": "约 {{count}} 小时",
     "viewProgress": "查看进度",
     "viewUpdate": "查看更新"
   },

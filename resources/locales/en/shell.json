@@ -245,8 +245,13 @@
     "restartReady": "An update is ready. Restart to install it.",
     "updating": "Updating to Peach {{version}} · {{step}} {{percent}}%",
     "updatingUnversioned": "Updating Peach · {{step}} {{percent}}%",
+    "updatingDetail": "Updating to Peach {{version}} · {{step}} {{percent}}% ({{detail}})",
+    "updatingDetailUnversioned": "Updating Peach · {{step}} {{percent}}% ({{detail}})",
     "updatingStep": "Updating to Peach {{version}} · {{step}}",
     "updatingStepUnversioned": "Updating Peach · {{step}}",
+    "etaSeconds": "~{{count}}s",
+    "etaMinutes": "~{{count}}m",
+    "etaHours": "~{{count}}h",
     "viewProgress": "View progress",
     "viewUpdate": "View update"
   },

@@ -371,6 +371,7 @@ export interface ReleaseNotes { version: string; url: string; en: ReleaseHighlig
 
 export interface UpdateJob {
   state: string; progress: number; message?: string; downloaded?: number; total?: number; version?: string;
+  speed_bps?: number | null; eta_seconds?: number | null;
   message_code?: string; message_params?: Record<string, unknown>;
 }
 

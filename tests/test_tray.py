@@ -2286,5 +2286,107 @@ class OpenApplicationBrowserTests(unittest.TestCase):
         self.assertFalse((self.data_root / "state" / windows_webview.DESKTOP_TICKET_FILENAME).exists())
 
 
+class TrayUpdateProgressTests(unittest.TestCase):
+    def test_render_update_icon_draws_progress_ring_and_status_badges(self):
+        base = create_icon(64)
+        ring = tray_module.render_update_icon(base, progress=50)
+        ready = tray_module.render_update_icon(base, badge="ready")
+        self.assertEqual(ring.size, (64, 64))
+        self.assertEqual(ready.size, (64, 64))
+        self.assertNotEqual(ring.tobytes(), base.tobytes())
+        self.assertNotEqual(ready.tobytes(), base.tobytes())
+
+    def test_format_update_tooltip_and_status_line_cover_download_ready_and_error(self):
+        downloading = {
+            "state": "downloading", "version": "2026.12.26.2", "progress": 62.4,
+            "downloaded": int(3.3 * 1048576), "total": int(5.3 * 1048576),
+            "speed_bps": int(1.4 * 1048576), "eta_seconds": 2,
+        }
+        tooltip = tray_module.format_update_tooltip(downloading)
+        status = tray_module.format_update_status_line(downloading)
+        self.assertLessEqual(len(tooltip), tray_module.TOOLTIP_LIMIT)
+        self.assertIn("62%", tooltip)
+        self.assertIn("1.4 MB/s", tooltip)
+        self.assertIn("3.3 / 5.3 MB", status)
+        self.assertIn("1.4 MB/s", status)
+
+        ready_job = {"state": "ready", "version": "2026.12.26.2", "progress": 100}
+        self.assertIn("2026.12.26.2", tray_module.format_update_tooltip(ready_job))
+        self.assertIn("2026.12.26.2", tray_module.format_update_status_line(ready_job))
+
+        error_job = {"state": "error", "progress": 0, "message": "x" * 200}
+        self.assertLessEqual(len(tray_module.format_update_tooltip(error_job)), tray_module.TOOLTIP_LIMIT)
+        self.assertLessEqual(len(tray_module.format_update_status_line(error_job)), 70)
+
+    def test_check_updates_auto_starts_standalone_download_when_available(self):
+        snapshot = VersionSnapshot("2026.12.26.1", "测试包", "release", False, False, None)
+        completed = threading.Event()
+
+        class Versions:
+            def inspect(self):
+                return snapshot
+
+            def check(self):
+                completed.set()
+                return UpdateResult("available", "有可用更新", snapshot)
+
+        icon = Mock()
+        with patch("peach.tray.pystray.Icon", return_value=icon), \
+             patch("peach.tray.standalone", return_value=True), \
+             patch("peach.tray.distribution.in_app_update", return_value=True), \
+             patch("peach.standalone_update.public", return_value={"state": "idle", "progress": 0}), \
+             patch("peach.standalone_update.start", return_value={"state": "downloading", "progress": 0}) as start_dl:
+            tray = PeachTray(ServiceManager(tuple()), Versions())
+            tray.check_updates(icon)
+            self.assertTrue(completed.wait(2))
+            for _ in range(40):
+                if icon.update_menu.call_count >= 1:
+                    break
+                time.sleep(0.01)
+        start_dl.assert_called_once_with()
+        icon.update_menu.assert_called_once()
+        self.assertEqual(icon.notify.call_count, 2)
+
+    def test_sync_update_indicator_caches_5_percent_steps_and_notifies_ready_once(self):
+        snapshot = VersionSnapshot("2026.12.26.1", "测试包", "release", False, False, None)
+        versions = Mock()
+        versions.inspect.return_value = snapshot
+        icon = Mock()
+        jobs = iter([
+            {"state": "downloading", "version": "2026.12.26.2", "progress": 51, "downloaded": 1048576, "total": 2097152, "speed_bps": 1048576},
+            {"state": "downloading", "version": "2026.12.26.2", "progress": 53, "downloaded": 1100000, "total": 2097152, "speed_bps": 1048576},
+            {"state": "ready", "version": "2026.12.26.2", "progress": 100},
+            {"state": "ready", "version": "2026.12.26.2", "progress": 100},
+        ])
+        with patch("peach.tray.pystray.Icon", return_value=icon), \
+             patch("peach.tray.sys.platform", "win32"), \
+             patch("peach.tray.standalone", return_value=True), \
+             patch("peach.standalone_update.public", side_effect=lambda: next(jobs)):
+            tray = PeachTray(ServiceManager(tuple()), versions)
+            tray._sync_update_indicator(icon)
+            first_icon = icon.icon
+            tray._sync_update_indicator(icon)
+            self.assertIs(icon.icon, first_icon)
+            tray._sync_update_indicator(icon)
+            tray._sync_update_indicator(icon)
+        icon.notify.assert_called_once()
+        self.assertIn("2026.12.26.2", icon.notify.call_args.args[0])
+
+    def test_restart_to_install_update_delegates_to_standalone_request_restart(self):
+        snapshot = VersionSnapshot("2026.12.26.1", "测试包", "release", False, False, None)
+        versions = Mock()
+        versions.inspect.return_value = snapshot
+        icon = Mock()
+        with patch("peach.tray.pystray.Icon", return_value=icon), \
+             patch("peach.tray.standalone", return_value=True), \
+             patch("peach.standalone_update.public", return_value={"state": "restarting", "version": "2026.12.26.2", "progress": 0}), \
+             patch("peach.standalone_update.request_restart") as req_restart:
+            tray = PeachTray(ServiceManager(tuple()), versions)
+            tray.restart_to_install_update(icon)
+        req_restart.assert_called_once_with()
+        icon.update_menu.assert_called_once()
+        icon.notify.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5028,6 +5028,10 @@
       "diagnostics": "Export diagnostics report",
       "versions": "Version and updates",
       "checkUpdates": "Check for updates",
+      "restartToInstall": "Restart to install {{version}}",
+      "restartToInstallPlain": "Restart to install update",
+      "retryUpdate": "Retry update",
+      "viewUpdateDetails": "View update details",
       "quit": "Quit Peach"
     },
     "title": {
@@ -5162,7 +5166,30 @@
       "close": "Close"
     },
     "update": {
-      "checking": "Checking for updates…"
+      "checking": "Checking for updates…",
+      "downloadingStarted": "New version found. Downloading the update in the background…",
+      "downloadStartFailed": "Couldn't start the update download: {{error}}",
+      "readyNotify": "Peach {{version}} is ready. Right-click the tray icon to restart and install.",
+      "restarting": "Preparing to restart and install the update…",
+      "restartFailed": "Couldn't restart to install the update: {{error}}",
+      "statusDownloading": "Downloading {{percent}}%",
+      "statusDownloadingDetail": "Downloading {{percent}}% · {{detail}}",
+      "statusVerifying": "Verifying {{percent}}%",
+      "statusExtracting": "Extracting {{percent}}%",
+      "statusPreparing": "Preparing {{percent}}%",
+      "statusReady": "{{version}} ready to install",
+      "statusError": "Update failed: {{error}}",
+      "tooltipAvailable": "Peach · Update {{version}} available",
+      "tooltipDownloading": "Peach · Downloading {{version}} · {{percent}}%",
+      "tooltipDownloadingDetail": "Peach · Downloading {{version}} · {{percent}}% ({{detail}})",
+      "tooltipVerifying": "Peach · Verifying {{version}} · {{percent}}%",
+      "tooltipExtracting": "Peach · Extracting {{version}} · {{percent}}%",
+      "tooltipPreparing": "Peach · Preparing {{version}} · {{percent}}%",
+      "tooltipReady": "Peach · {{version}} ready — right-click to install",
+      "tooltipError": "Peach · Update failed — right-click for details",
+      "etaSeconds": "~{{count}}s",
+      "etaMinutes": "~{{count}}m",
+      "etaHours": "~{{count}}h"
     },
     "sourceSync": {
       "checking": "Checking the update channel…",

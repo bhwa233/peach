@@ -98,7 +98,7 @@ const sizeText = (size: unknown) => (Number(size) > 0 ? fmtSize(Number(size)) : 
 export function ItemDetailPage(props: ItemDetailProps) {
   const { queue: ref, actions } = props;
   const [source, setSource] = useState(props.source);
-  const [tab, setTab] = useState<RailTab>('queue');
+  const [tab, setTab] = useState<RailTab>('details');
   const [needle, setNeedle] = useState('');
   const [removed, setRemoved] = useState<number[]>([]);
   const [inserted, setInserted] = useState<MediaItem[]>();
@@ -387,13 +387,14 @@ function Queue({ queue, itemId, helpers, actions, session, play }: {
   const playlist = queue.kind === 'playlist';
   const drag = useSidebarReorder(list, queue.items.map(row => String(row.id)),
     keys => { void reorder.save(keys.map(Number)).catch(() => {}) }, () => {}, 'y', 'tab', [], 'row');
-  const locate = () => {
-    session.setNeedle('');
-    requestAnimationFrame(() => {
-      const box = list.current;
-      const row = box?.querySelector<HTMLElement>('[aria-current="true"]');
-      if (row && box) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - row.clientHeight) / 2;
-    });
+  const openSystemPlayer = () => {
+    void apiSend<{ opened: boolean }>(`/api/local-playback?id=${itemId}&player=default`, {}, 'POST')
+      .then(({ opened }) => {
+        if (!opened) return;
+        document.querySelector<HTMLVideoElement>('#stage video')?.pause();
+        actions.toast(t('catalog:detailGate.externalPlayerRequested'));
+      })
+      .catch(error => actions.failure(t('catalog:externalPlayback.openInPlayer'), error));
   };
   const saveMix = useSaveMix(queue, actions);
   const head = queue.kind === 'mix'
@@ -408,7 +409,7 @@ function Queue({ queue, itemId, helpers, actions, session, play }: {
     <MixQueue kind={queue.kind} title={queue.kind === 'filter' && !queue.filterId ? queue.title : copy.title}
       summary={`${position} / ${queue.items.length}${session.more ? '+' : ''}`}
       onClose={actions.close} actions={<>{head}
-        <AriaButton type="button" aria-label={t('catalog:organizer.locate')} onClick={locate}><Glyph name="play" /></AriaButton>
+        <button type="button" title={t('catalog:externalPlayback.openInPlayer')} aria-label={t('catalog:externalPlayback.openInPlayer')} onClick={openSystemPlayer}><Glyph name="play" /></button>
       </>} listRef={list} beforeList={<AriaInput type="search" data-rail-search="" aria-label={t('catalog:organizer.filterQueue')}
         placeholder={t('catalog:organizer.filterQueue')} value={session.needle} onChange={event => session.setNeedle(event.target.value)} />}
       listProps={{

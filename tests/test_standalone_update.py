@@ -933,3 +933,44 @@ class StandaloneUpdateTests(unittest.TestCase):
             self.assertFalse(update.installation_pending())
             update.write({'target':str(target), 'version':'0.0.0'}, state='installing')
             self.assertFalse(update.installation_pending())
+
+    def test_download_meter_computes_sliding_speed_eta_and_throttles_writes(self):
+        now = [10.0]
+        meter = update._DownloadMeter(0, clock=lambda: now[0])
+        should_write, speed, eta = meter.sample(256 * 1024, 4 * 1024 * 1024)
+        self.assertTrue(should_write)
+        self.assertIsNone(speed)
+        self.assertIsNone(eta)
+
+        # 短间隔小块节流，不触发写盘。
+        now[0] = 10.1
+        should_write, speed, eta = meter.sample(384 * 1024, 4 * 1024 * 1024)
+        self.assertFalse(should_write)
+        self.assertGreater(speed, 0)
+        self.assertGreater(eta, 0)
+
+        # 超过节流间隔后写出滑动窗口速率与剩余时间。
+        now[0] = 11.0
+        should_write, speed, eta = meter.sample(1024 * 1024, 4 * 1024 * 1024)
+        self.assertTrue(should_write)
+        self.assertEqual(speed, 1024 * 1024)
+        self.assertEqual(eta, 3)
+
+        # 终块强制写出，剩余时间归零。
+        now[0] = 11.05
+        should_write, _speed, eta = meter.sample(4 * 1024 * 1024, 4 * 1024 * 1024, force=True)
+        self.assertTrue(should_write)
+        self.assertEqual(eta, 0)
+
+    def test_public_exposes_download_speed_and_clears_it_after_leaving_downloading(self):
+        data = {'id': 'b' * 32, 'version': '2026.12.26.2'}
+        update.write(data, state='downloading', progress=50, downloaded=2 * 1048576, total=4 * 1048576,
+                     speed_bps=1048576, eta_seconds=2)
+        shown = update.public()
+        self.assertEqual(shown['speed_bps'], 1048576)
+        self.assertEqual(shown['eta_seconds'], 2)
+
+        update.write(data, state='verifying', progress=66)
+        after = update.public()
+        self.assertNotIn('speed_bps', after)
+        self.assertNotIn('eta_seconds', after)

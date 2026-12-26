@@ -10,6 +10,7 @@ import { Button, ButtonLink } from '@/components/base/buttons/button';
 
 import { apiGet, apiSend, errorMessage } from '../../api';
 import { checkClientUpdates, useClientUpdates } from '../client-updates';
+import { formatDownloadSummary } from '../update-progress-format';
 import { codedText, jobText, serverLabel, serverText } from '../../core/server-text';
 import type { ReleaseNotes, ReleaseState, UpdateJob } from '../bundle';
 import { Note } from '../components/note';
@@ -160,9 +161,8 @@ export function ReleaseUpdates({ initial, initialJob }: { initial: ReleaseState;
   const packageHelp = packageKind === 'update' ? t('settings:releaseUpdates.updatePackageHelp')
     : packageKind === 'full' ? t('settings:releaseUpdates.includesMediaTools')
       : packageKind === 'installer' ? t('settings:releaseUpdates.installerHelp') : '';
-  const reading = job.state === 'downloading' && job.total
-    ? `${((job.downloaded || 0) / 1048576).toFixed(1)} / ${(job.total / 1048576).toFixed(1)} MB`
-    : `${job.progress}%`;
+  const downloadSummary = job.state === 'downloading' ? formatDownloadSummary(job, true) : '';
+  const reading = downloadSummary || `${job.progress}%`;
   return (
     <Section id="releaseUpdates" guide="updates" title={t('settings:releaseUpdates.check')} aside={<StatusLabel tone={error || data.state === 'error' || job.state === 'error' || container.job.state === 'timeout' ? 'error' : running || rebuilding ? 'progress' : container.job.state === 'done' ? 'success' : data.state === 'available' ? 'warning' : data.state === 'unchecked' ? 'neutral' : 'success'}>
       {error || data.state === 'error' || job.state === 'error' ? t('settings:releaseUpdates.checkIncomplete') : container.job.state === 'timeout' ? t('settings:releaseUpdates.updateIncomplete') : running ? t('settings:releaseUpdates.preparing') : rebuilding ? t('settings:releaseUpdates.updating') : container.job.state === 'done' ? t('settings:releaseUpdates.updated') : job.state === 'ready' ? t('settings:releaseUpdates.readyToInstall') : data.state === 'available' ? t('settings:releaseUpdates.updateAvailable') : data.state === 'unchecked' ? t('settings:releaseUpdates.notChecked') : t('settings:releaseUpdates.checkDone')}</StatusLabel>}>
