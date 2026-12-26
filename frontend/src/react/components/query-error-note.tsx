@@ -1,5 +1,5 @@
-import { Button } from '@/components/base/buttons/button';
-import { errorMessage } from '../../api';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
+import { ApiError, errorMessage } from '../../api';
 import { t } from '../../i18n';
 import { busyProps } from '../settings/busy-props';
 import { Note } from './note';
@@ -10,10 +10,26 @@ export function QueryErrorNote({ titleKey, query, reason, className }: {
   reason?: string;
   className?: string;
 }) {
-  return <Note tone="error" className={className} title={<span data-copy-key={titleKey.replace(':', '.')}>{t(titleKey)}</span>} action={
+  const message = reason ?? errorMessage(query.error);
+  const error = query.error;
+  const body = error instanceof ApiError ? error.body : null;
+  // serverText 会过滤纯英文的上游错误，原始响应里仍可能带有 HTTP 401。
+  const unauthorized = (error instanceof ApiError && error.status === 401)
+    || /\bHTTP 401\b/.test(message)
+    || (body && typeof body === 'object' && ['message', 'detail', 'error'].some(key => {
+      const value = (body as Record<string, unknown>)[key];
+      return typeof value === 'string' && /\bHTTP 401\b/.test(value);
+    }));
+  const retry = (
     <Button size="small" {...busyProps(query.isFetching)}
       onClick={() => { if (!query.isFetching) void query.refetch({ cancelRefetch: false }) }}>
       <span data-copy-key="shell.shared.retry">{t('shell:shared.retry')}</span>
     </Button>
-  }>{reason ?? errorMessage(query.error)}</Note>;
+  );
+  return <Note tone="error" className={className} title={<span data-copy-key={titleKey.replace(':', '.')}>{t(titleKey)}</span>} action={
+    unauthorized ? <div className="flex flex-wrap gap-2">
+      <ButtonLink size="small" variant="secondary" href="/sources">{t('shell:routeTitle.sources')}</ButtonLink>
+      {retry}
+    </div> : retry
+  }>{message}</Note>;
 }
