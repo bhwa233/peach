@@ -899,6 +899,15 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
 :where(:root:not(.dark)) .peach-react [data-notification-tags] a > span {
   box-shadow: inset 0 0 0 1px var(--color-border-button-default);
 }
+.peach-react [data-media-tags] [data-media-rating] {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--rating);
+  font-weight: 600;
+  cursor: default;
+}
+.peach-react [data-media-rating] svg { width: 1em; height: 1em; fill: currentColor; }
 .peach-react :is(a, button)[data-media-tag]:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible),
 .peach-react [data-notification-tags] a:is(:hover, :focus-visible) > span {
   background: var(--metadata-hover-fill);

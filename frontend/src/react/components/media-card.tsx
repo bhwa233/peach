@@ -36,6 +36,7 @@ import { ArtSlot } from './art-slot';
 import { ArtworkGapView, failedArtwork, missingArtwork, type ArtworkGap } from './artwork-gap';
 import { CardDate, CardTags, Icon, WhoLabel } from './card-meta';
 import { RecommendationReason } from './recommendation-reason';
+import { ratingStars } from './rating-values';
 import { useLibraryTints } from './library-tint';
 import { suppressShiftTextSelection } from './row-click';
 import { useDense } from './use-dense';
@@ -290,6 +291,10 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
     ? Math.min(Number(item.play_seconds) / Number(item.duration), 1) : 0;
   const { avatar, who, cast } = identityParts(item, actions.openEntity);
   const tags = (item.follow_tags || item.tags || []).slice(0, 3);
+  const score = ratingStars(item.rating);
+  const rating = score ? <span data-media-tag="" data-media-rating="" title={t('catalog:ratingControl.rated', { score })}>
+    <Icon name="star" />{score}
+  </span> : null;
   const trash = item.disposal === 'trash';
   const ingestedDate = typeof item.first_seen === 'string' && item.first_seen.length >= 10 ? item.first_seen.slice(0, 10) : '';
   const javSpecPills = item.is_jav ? (() => {
@@ -448,7 +453,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
         </>}>
           {variant === 'next' ? <RecommendationReason reasons={reasons}
             tags={(item.why_tags || []).map(helpers.tagLabel)} /> : trash ? <TrashTags item={item} tags={tags} label={helpers.tagLabel} />
-            : tags.length || extra?.tags.length ? <CardTags tags={tags} lead={extra?.tags} label={helpers.tagLabel} readOnly={!!item.follow_item_id} /> : null}
+            : rating || tags.length || extra?.tags.length ? <CardTags tags={tags} lead={<>{rating}{extra?.tags}</>} label={helpers.tagLabel} readOnly={!!item.follow_item_id} /> : null}
       </MediaCardInfo>
       {trash && !selectMode ? <TrashActions item={item} actions={actions} /> : null}
     </article>
