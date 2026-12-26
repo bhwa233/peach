@@ -198,7 +198,7 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
         followed = _load_followed_names(connection)
         rows = connection.execute(
             "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
-            "path, width, height, vcodec, creator "
+            "path, size, width, height, vcodec, creator "
             "FROM asset WHERE disposal IS NULL"
         ).fetchall()
     for row in rows:
@@ -208,6 +208,7 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
             "code": str(row["code"] or ""),
             "title": str(row["title"] or ""),
             "path": str(row["path"] or ""),
+            "size": int(row["size"] or 0),
             "resolution": _resolution_label(row["width"], row["height"], row["vcodec"]),
             "creator": creator,
             "followed": bool(creator and creator.casefold() in followed),

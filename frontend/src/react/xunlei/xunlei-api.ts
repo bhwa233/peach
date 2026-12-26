@@ -27,6 +27,7 @@ export interface XunleiPeachAsset {
   code: string;
   title: string;
   path: string;
+  size: number;
   resolution: string;
   creator?: string;
   followed?: boolean;

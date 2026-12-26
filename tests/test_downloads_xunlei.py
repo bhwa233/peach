@@ -435,6 +435,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             by_id = {row["id"]: row for row in snap["tasks"]}
             self.assertEqual(by_id["t-ingested"]["peach_status"], "ingested")
             self.assertEqual(by_id["t-ingested"]["peach_asset"]["code"], "SSIS-904")
+            self.assertEqual(by_id["t-ingested"]["peach_asset"]["size"], 5200000000)
             self.assertEqual(by_id["t-ready"]["peach_status"], "ready_to_ingest")
 
             resolved = w_xunlei_resolve(
@@ -460,6 +461,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             self.assertEqual(resolved["items"][1]["dedup_status"], "too_small")
             self.assertFalse(resolved["items"][1]["selected"])
             self.assertEqual(resolved["items"][2]["dedup_status"], "in_peach")
+            self.assertEqual(resolved["items"][2]["peach_asset"]["size"], 5200000000)
             self.assertFalse(resolved["items"][2]["selected"])
             self.assertEqual(resolved["items"][3]["dedup_status"], "error")
 

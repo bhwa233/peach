@@ -688,8 +688,8 @@ function TaskRow({
           {task.peach_asset && task.peach_status !== 'ingested' ? <details className="min-w-0 text-xs text-text-secondary">
             <summary className="cursor-pointer text-accent-500">{t('catalog:organizer.compare')}</summary>
             <div className="inline-grid w-full gap-2 whitespace-normal break-all py-2">
-              <span>{t('catalog:organizer.old')} · {task.peach_asset.resolution} · {task.peach_asset.path}</span>
-              <span>{t('catalog:organizer.new')} · {task.name} · {formatBytes(task.file_size)} · {task.upgrade_reason}</span>
+              <span>{[t('catalog:organizer.old'), formatBytes(task.peach_asset.size), task.peach_asset.resolution, task.peach_asset.path].filter(Boolean).join(' · ')}</span>
+              <span>{[t('catalog:organizer.new'), formatBytes(task.file_size), task.name, task.upgrade_reason].filter(Boolean).join(' · ')}</span>
               <Button size="xs" variant="secondary" onClick={() => onOpenAsset(task.peach_asset!.id)}>{t('catalog:actressCatalog.play')}</Button>
               {task.peach_status === 'duplicate' && task.status === 'completed' && task.local_path ?
                 <Button size="xs" disabled={busy} onClick={onIngest}>{t('catalog:organizer.keep')}</Button> : null}
