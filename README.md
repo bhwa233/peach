@@ -60,7 +60,7 @@ Movie demo data; see [asset credits and licenses](https://peach.video/en/credits
 
 | Method | Get started |
 | --- | --- |
-| Windows x64 | [Installer](https://github.com/bhwa233/peach/releases/download/v2026.12.21.1/Peach-2026.12.21.1-windows-x64-setup.exe) · [Update package](https://github.com/bhwa233/peach/releases/download/v2026.12.21.1/Peach-2026.12.21.1-windows-x64-update.zip) |
+| Windows x64 | [Installer](https://github.com/bhwa233/peach/releases/download/v2026.12.26.1/Peach-2026.12.26.1-windows-x64-setup.exe) · [Update package](https://github.com/bhwa233/peach/releases/download/v2026.12.26.1/Peach-2026.12.26.1-windows-x64-update.zip) |
 | macOS | [Upstream builds](https://github.com/peach-mitao/peach/releases) |
 | Docker / NAS | [Deployment guide](docs/deploy/DOCKER.md) |
 | Source | [Setup instructions](docs/deploy/INSTALL_SOURCE.md); requires Git, uv and Python 3.14+ |
