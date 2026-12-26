@@ -83,6 +83,9 @@ export async function playableStreamSource(
     const response = await fetch(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
       + (decode ? `&decode=${decode}` : ''),
       { credentials: 'same-origin', priority: 'high', signal } as RequestInit);
+    if (response.status === 404 && (await response.json()).error === 'unavailable') {
+      return { ...directStreamSource(item, session), unavailable: true };
+    }
     const plan = response.ok ? await response.json() as
       { protocol?: string; src?: string; mime_type?: string; original_src?: string; original_mime_type?: string;
         fallback_src?: string; fallback_mime_type?: string } | null : null;

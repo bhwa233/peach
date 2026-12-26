@@ -648,6 +648,8 @@
     "watchLaterTip": "稍后看 · 加入或移出队列"
   },
   "detailGate": {
+    "fileUnavailable": "无法读取原视频文件",
+    "checkPath": "请检查文件是否已移动、重命名或删除，以及 Peach 是否有读取权限。",
     "directoryUnavailable": "媒体目录无法访问",
     "externalPlayerRequested": "已请求打开本地播放器",
     "isoDisc": "ISO 原盘",

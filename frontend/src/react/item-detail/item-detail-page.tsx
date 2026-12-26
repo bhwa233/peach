@@ -25,7 +25,8 @@ import { EDITION_TONE, javTitleParts } from '../../core/jav-title';
 import { entityDisplayName } from '../../core/entity-names';
 import { useEntityNames } from '../use-entity-names';
 import { WhoLabel } from '../components/card-meta';
-import { Button } from '@/components/base/buttons/button';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
+import { CLEANUP_TOOL_PATHS } from '../../cleanup-routes';
 import { MENU_ITEM, MENU_ITEM_INTERACTIVE, MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
 import { Note } from '../components/note';
 import { RiArrowDownSLine, RiExternalLinkLine, RiMoreFill, RiSubtractLine } from '@remixicon/react';
@@ -250,7 +251,7 @@ function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue 
       onTimeUpdateCapture={event => {
         if (event.target instanceof HTMLVideoElement && event.target.closest('[data-item-media]')) prepareNext(event.target);
       }}>
-      <MediaFrame item={item} gate={gate} helpers={helpers} actions={actions}
+      <MediaFrame item={item} gate={gate} helpers={helpers} actions={actions} versions={() => session.setTab('versions')}
         autoplay={props.queue?.autoplay} onEnded={continueQueue} />
       <PlaybackRail readOnly={write.readOnly} watchLater={props.grid.actions.watchLater} item={item} helpers={helpers} actions={actions} limit={props.relatedLimit}
         tab={session.tab} select={session.setTab} add={session.add} setWidth={setWidth} search={() => setSearch(true)}
@@ -270,12 +271,14 @@ function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue 
 
 /* ── 播放区 ── */
 
-function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
+function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded, versions }: {
+  versions(): void;
   item: DetailItem; gate: MediaGate; helpers: ItemDetailHelpers; actions: ItemDetailActions;
   autoplay?: boolean; onEnded(video: HTMLVideoElement | null): void;
 }) {
   /* 计费来源先挡一层说明，点了才拉流；没挂载与在线拦截的那两种不挂播放器。 */
   const [started, setStarted] = useState<'auto' | 'clicked' | ''>(gate ? '' : 'auto');
+  const [unavailable, setUnavailable] = useState(false);
   /* 播放器挂在这块框里，`<video>` 由舞台建：Video.js 会把它包进自己的 div，从小窗展开回来时
      整个实例还要搬进来，那一截 DOM 不归 React。 */
   const frameRef = useRef<HTMLDivElement>(null);
@@ -284,17 +287,23 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
   ended.current = onEnded;
   useLayoutEffect(() => {
     const node = frameRef.current;
-    if (!node || !started) return;
+    if (!node || !started || unavailable) return;
     // Video.js 的媒体包装元素也会转发 ended。复用时这次转发可能已落在下一部的播放框里。
     const complete = (event: Event) => {
       if (event.target instanceof HTMLVideoElement) ended.current(event.target);
       else if (event.target === node) ended.current(node.querySelector('video'));
     };
+    const missing = () => setUnavailable(true);
+    node.addEventListener('peach-file-unavailable', missing);
     node.addEventListener('ended', complete, true);
     const unmount = actions.mountPlayer(node, mounting.current, null,
       started === 'clicked' ? { autoplay: true } : autoplay === undefined ? undefined : { autoplay });
-    return () => { node.removeEventListener('ended', complete, true); unmount() };
-  }, [actions, started]);
+    return () => {
+      node.removeEventListener('peach-file-unavailable', missing);
+      node.removeEventListener('ended', complete, true);
+      unmount();
+    };
+  }, [actions, started, unavailable]);
   const badge = helpers.badgeHtml(item.location || '', item.cost || '', 'srcbig');
   return (
     <div ref={frameRef} data-stage-media="" data-item-media={gate || 'video'}>
@@ -303,7 +312,18 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
         <span data-player-stats-slot="" />
         <span data-player-net-slot="" />
       </div>
-      {gate === 'offline' ? <OfflineGate item={item} badge={badge} helpers={helpers} actions={actions} />
+      {unavailable ? <div role="alert" data-item-gate="offline">
+        <b>{t('catalog:detailGate.fileUnavailable')}</b>
+        <span className="max-w-full wrap-anywhere">{item.name}</span>
+        <span>{t('catalog:detailGate.checkPath')}</span>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button size="small" onClick={() => setUnavailable(false)}>{t('catalog:detailGate.refreshStatus')}</Button>
+          {item.code ? <Button size="small" variant="secondary" onClick={versions}>{t('catalog:organizer.versions')}</Button> : null}
+          <ButtonLink size="small" variant="secondary" href={CLEANUP_TOOL_PATHS['resource-sync']} target="_blank" rel="noopener">
+            {t('cleanup:tools.resourceSync')}
+          </ButtonLink>
+        </div>
+      </div> : gate === 'offline' ? <OfflineGate item={item} badge={badge} helpers={helpers} actions={actions} />
         : gate === 'disc' ? (
           <div role="status" data-item-gate="disc">
             <b>{t('catalog:detailGate.isoDisc')}</b>

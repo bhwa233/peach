@@ -663,6 +663,8 @@
     "watchLaterTip": "Watch later · Add to or remove from the queue"
   },
   "detailGate": {
+    "fileUnavailable": "Can’t read the original video file",
+    "checkPath": "Check whether the file was moved, renamed or deleted and whether Peach has permission to read it.",
     "directoryUnavailable": "Media directory unavailable",
     "externalPlayerRequested": "Opening in the player on the computer running Peach",
     "isoDisc": "ISO disc image",

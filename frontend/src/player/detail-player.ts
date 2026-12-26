@@ -299,6 +299,10 @@ export async function mountDetailPlayer(
   });
   if (sourcePromise) sourcePromise.then(([next, time]) => {
     if (!live()) return;
+    if (next.unavailable && item.location === 'local' && video.closest('[data-item-media]')) {
+      video.dispatchEvent(new Event('peach-file-unavailable', { bubbles: true }));
+      return;
+    }
     const segmented = String(next.type || '').includes('mpegurl');
     const resumeTarget = time > 0
       ? Math.min(time, realDuration(item.duration) || time)
