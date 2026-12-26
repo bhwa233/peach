@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { ApiError, errorMessage } from '../../api';
 import { t } from '../../i18n';
@@ -13,9 +14,16 @@ export function QueryErrorNote({ titleKey, query, reason, className }: {
   const message = reason ?? errorMessage(query.error);
   const error = query.error;
   const body = error instanceof ApiError ? error.body as Record<string, unknown> | null : null;
+  const javdbLogin = body?.message_code === 'errors.javdb.loginRequired';
+  useEffect(() => {
+    if (!javdbLogin) return;
+    const channel = new BroadcastChannel('peach-javdb-session');
+    channel.onmessage = () => { void query.refetch({ cancelRefetch: false }) };
+    return () => channel.close();
+  }, [javdbLogin, query]);
   // serverText 会过滤纯英文的上游错误，原始响应里仍可能带有 HTTP 401。
   const unauthorized = (error instanceof ApiError && error.status === 401)
-    || body?.message_code === 'errors.javdb.loginRequired'
+    || javdbLogin
     || /\bHTTP 401\b/.test(message)
     || (body && ['message', 'detail', 'error'].some(key => {
       const value = body[key];
@@ -29,8 +37,11 @@ export function QueryErrorNote({ titleKey, query, reason, className }: {
   );
   return <Note tone="error" className={className} title={<span data-copy-key={titleKey.replace(':', '.')}>{t(titleKey)}</span>} action={
     unauthorized ? <div className="flex flex-wrap gap-2">
-      <ButtonLink size="small" variant="secondary" href="/sources">{t('shell:routeTitle.sources')}</ButtonLink>
+      {javdbLogin ? <ButtonLink size="small" href="https://javdb.com/login" target="_blank" rel="noopener noreferrer">
+        {t('manage:sourceSettings.javdbSignIn')}
+      </ButtonLink> : null}
+      <ButtonLink size="small" variant="secondary" href="/sources" target={javdbLogin ? '_blank' : undefined} rel="noopener">{t('shell:routeTitle.sources')}</ButtonLink>
       {retry}
     </div> : retry
-  }>{message}</Note>;
+  }>{message}{javdbLogin ? <><br />{t('manage:sourceSettings.javdbSessionHint')}</> : null}</Note>;
 }
