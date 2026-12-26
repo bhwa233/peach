@@ -5314,7 +5314,8 @@ class ReleaseDownloadNotesTests(unittest.TestCase):
         from scripts.package_windows_release import DOCS, download_sections
         for section in download_sections('1.0.0', lite_installer=True):
             links = {url for url in re.findall(r'https://[^\s)]+', section) if not url.startswith(DOCS)}
-            self.assertEqual(len(links), 9)
+            self.assertEqual(len(links), 8)
+            self.assertFalse(any("cloudflared" in link for link in links))
             self.assertTrue(all(url.startswith('https://github.com/bhwa233/peach/releases/download/v1.0.0/')
                                 for url in links))
 

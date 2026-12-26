@@ -60,7 +60,7 @@
 
 | 方式 | 入口 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64-setup.exe) · [便携版](https://github.com/bhwa233/peach/releases/download/v0.66.0/Peach-0.66.0-windows-x64.zip) |
+| Windows x64 | [安装版](https://github.com/bhwa233/peach/releases/download/v2026.12.21.1/Peach-2026.12.21.1-windows-x64-setup.exe) · [更新包](https://github.com/bhwa233/peach/releases/download/v2026.12.21.1/Peach-2026.12.21.1-windows-x64-update.zip) |
 | macOS | [上游发行版](https://github.com/peach-mitao/peach/releases) |
 | Docker / NAS | [部署说明](docs/zh-CN/deploy/DOCKER.md) |
 | 源码运行 | [安装步骤](docs/zh-CN/deploy/INSTALL_SOURCE.md)，需要 Git、uv 和 Python 3.14+ |

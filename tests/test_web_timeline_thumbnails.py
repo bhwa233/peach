@@ -35,6 +35,8 @@ class ThumbnailJobEndpointTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix="timeline-endpoint-"))
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         self.contract = MagicMock()
+        self.contract.follow_state_root = self.root
+        self.contract.read_connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = None
         self.contract.timeline_root = self.root / "sheets"
         self.contract.db_path = self.root / "ledger.db"
         self.contract.thumbnail_job.snapshot.return_value = {}
@@ -43,8 +45,14 @@ class ThumbnailJobEndpointTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_an_unknown_density_is_refused_before_anything_starts(self):
+        with self.assertRaises(ValueError):
+            web_timeline_thumbnails.w_thumbnail_jobs(self.contract, {"mode": "every-second"})
+        self.contract.thumbnail_job.start.assert_not_called()
+        self.assertEqual(web_timeline_thumbnails.read_mode(), "off")
+
     def test_density_requests_keep_generation_off(self):
-        for mode in ("every-second", "coarse", "precise"):
+        for mode in ("coarse", "precise"):
             with self.subTest(mode=mode):
                 result = web_timeline_thumbnails.w_thumbnail_jobs(self.contract, {"mode": mode})
                 self.assertEqual(result["mode"], "off")
@@ -68,15 +76,14 @@ class ThumbnailJobEndpointTests(unittest.TestCase):
         self.assertEqual(web_timeline_thumbnails.q_timeline(self.contract, {"id": "7"}), {})
         self.assertEqual(web_timeline_thumbnails.q_timeline(self.contract, {}), {})
 
-    def test_existing_sheets_stay_on_disk_without_a_timeline_lookup(self):
+    def test_a_video_with_sheets_reports_the_interval_and_frame_count(self):
         directory = timeline_sheets.sheet_dir(self.contract.timeline_root, 7)
         directory.mkdir(parents=True)
         (directory / "meta.json").write_text(
             json.dumps({"interval": 30, "frames": 120, "sheets": 2, "columns": 10}),
             encoding="utf-8")
         index = web_timeline_thumbnails.q_timeline(self.contract, {"id": "7"})
-        self.assertEqual(index, {})
-        self.assertTrue((directory / "meta.json").exists())
+        self.assertEqual((index["interval"], index["frames"]), (30, 120))
 
 
 if __name__ == "__main__":

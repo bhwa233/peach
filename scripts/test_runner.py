@@ -871,7 +871,7 @@ def rerun_selectors(rows: list[dict]) -> list[str] | None:
         if item.startswith(("e2e:", "vitest:")):
             continue
         name = item.split(" ")[0]
-        if (name in CI_BROWSER_TESTS and any('frontend/' + path in test_resume.container_files(ROOT, name)
+        if (name in test_resume.CONTAINERS and name.startswith(E2E_CONTAINER) and any('frontend/' + path in test_resume.container_files(ROOT, name)
                                               for path in e2e)) or (name == VITEST_CONTAINER and vitest):
             continue
         if not re.fullmatch(r"test_\w+(?:\.\w+)+", name):
@@ -880,7 +880,7 @@ def rerun_selectors(rows: list[dict]) -> list[str] | None:
                 python.append(holder.group(1))
                 continue
             return None
-        if name in CI_BROWSER_TESTS or name == VITEST_CONTAINER:
+        if name in test_resume.CONTAINERS:
             # 类级准备失败、或浏览器容器整个没起来：没有可单独重跑的那一条。
             return None
         python.append(name)

@@ -15,6 +15,7 @@ from .coded_text import coded
 from .config import STATE_DIR
 from .fsutil import atomic_path
 from .media_processing_policy import metadata_only
+from .user_messages import UserValueError
 
 MODE_PATH = STATE_DIR / 'timeline-thumbnails.json'
 
@@ -54,9 +55,21 @@ def w_media_processing(contract, body):
 
 
 def q_timeline(contract, args):
-    """时间轴预览已停用，直接返回空对象，不再触碰本地或 NAS 外部时间轴文件。"""
-    del contract, args
-    return {}
+    """一部片子的时间轴索引。没铺到就回空对象，页面据此决定要不要画这一层。
+
+    单独一条而不是随列表下发：一页六十张卡里真正被悬停的是个位数，为此每行多读一份
+    `meta.json` 是把六十次文件读摊到每一次翻页上。
+    """
+    asset_id = int((args or {}).get('id') or 0)
+    if asset_id <= 0:
+        return {}
+    cached = timeline_sheets.read_meta(contract.timeline_root, asset_id)
+    if cached:
+        cached = {**cached, 'source': 'peach'}
+    external = external_timeline(contract, asset_id)
+    if external is not None:
+        return {**external.metadata(), **({'fallback': cached} if cached else {})}
+    return cached or {}
 
 
 class _TimedCache:
@@ -166,7 +179,11 @@ def _with_progress(fields: dict) -> dict:
 
 def w_thumbnail_jobs(contract, body):
     """时间轴预览已停用：无论传入什么档位都保持关闭并停止已有任务。"""
-    del body
+    mode = str((body or {}).get('mode') or timeline_sheets.OFF)
+    if mode not in timeline_sheets.MODES:
+        raise UserValueError("api.timelineThumbnails.invalidMode")
+    if mode != timeline_sheets.OFF and metadata_only(contract.follow_state_root):
+        raise UserValueError("api.timelineThumbnails.previewsDisabled")
     write_mode(timeline_sheets.OFF)
     contract.thumbnail_job.stop(resume=False)
     return q_thumbnail_jobs(contract, {})

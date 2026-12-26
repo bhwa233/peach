@@ -52,7 +52,7 @@ class ParallelShardTests(unittest.TestCase):
 
     def test_failed_gate_still_reports_frontend_failures_before_stopping_later_tests(self):
         names = [Path('test_frontend_preflight.py'), Path('test_frontend_build.py'),
-                 Path('test_web_e2e.py'), Path('test_web_ui.py')]
+                 Path('test_web_e2e.py'), Path('test_web_media_directory.py')]
         expected = [['test_frontend_preflight.py'], ['test_frontend_build.py']]
         for jobs in (1, 4):
             results = [(False, 2, []), (False, 3, [])]
@@ -340,7 +340,7 @@ class ReceiptTests(ReceiptFixture, unittest.TestCase):
             'tests/test_metadata_seesaa.py': 'EXPECTED = "上一次查询失败"\n',
             'tests/test_metadata_library_extra.py': 'KEY = "server:release.unrelated"\n',
             'tests/test_cli.py': 'VALUE = 1\n',
-            'tests/test_web_ui.py': 'VALUE = 1\n',
+            'tests/test_web_media_directory.py': 'VALUE = 1\n',
         }, 'seed locale records')
         return repo, name
 
@@ -1577,8 +1577,8 @@ class VerificationTests(unittest.TestCase):
         tests.mkdir()
         (tests / 'test_tray.py').write_text('KEY = "server:release.notice"\n', encoding='utf-8')
         (tests / 'test_cli.py').write_text('VALUE = 1\n', encoding='utf-8')
-        (tests / 'test_web_ui.py').write_text('VALUE = 1\n', encoding='utf-8')
-        self.git('add', '--', name, 'tests/test_tray.py', 'tests/test_cli.py', 'tests/test_web_ui.py')
+        (tests / 'test_web_media_directory.py').write_text('VALUE = 1\n', encoding='utf-8')
+        self.git('add', '--', name, 'tests/test_tray.py', 'tests/test_cli.py', 'tests/test_web_media_directory.py')
         self.git('commit', '-m', 'test: seed locale readers')
         locale.write_text('{"release": {"notice": "Updated release notice"}}', encoding='utf-8')
 
@@ -1645,13 +1645,13 @@ class VerificationTests(unittest.TestCase):
                 mock.patch.object(runner, "GATE_TESTS", frozenset()), \
                 mock.patch.object(runner, "run_shards", return_value=(True, 7, [])) as shards:
             self.assertEqual(runner.main(["--scope", "full", "--jobs", "1"]), 0)
-        self.assertCountEqual([call.kwargs['shard_count'] for call in shards.call_args_list], [4, 1, 1])
+        self.assertCountEqual([call.kwargs['shard_count'] for call in shards.call_args_list], [4])
         self.assertTrue(all(call.kwargs['jobs'] == 1 for call in shards.call_args_list))
         self.assertCountEqual([name for call in shards.call_args_list for group in call.kwargs['plan'] for name in group],
                               [path.name for path in runner.selected_files('full')])
         record = evidence.read(self.repo, evidence.key(self.repo))
         self.assertTrue(evidence.covers(record, ("full",)))
-        self.assertEqual(record["count"], 21)
+        self.assertEqual(record["count"], 7)
         self.assertLessEqual({'输入快照', '历史记录', '恢复规划', '测试执行', '结束核验'}, record['phases'].keys())
         self.assertGreaterEqual(record['elapsed'], sum(record['phases'][name] for name in
                                                      ('输入快照', '历史记录', '恢复规划', '测试执行', '结束核验')))

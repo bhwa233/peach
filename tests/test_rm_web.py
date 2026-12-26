@@ -2025,7 +2025,8 @@ class WebDataTests(unittest.TestCase):
         self.assertTrue(item["liked"])
         self.assertEqual(item["like_reason"], "喜欢自然的节奏和镜头")
         self.assertEqual(item["entity_refs"]["performer"], [
-            {"id": 11, "name": "Canonical Alice", "has_image": False},
+            {"id": 11, "name": "Canonical Alice", "has_image": False,
+             "source_url": "https://javdb.com/search?f=actor&q=Canonical%20Alice"},
         ])
         self.assertIsNone(self.row()["feedback"])
 
@@ -2082,6 +2083,7 @@ class WebDataTests(unittest.TestCase):
 
     def test_contract_handler_registries_are_complete_and_unknown_routes_fail(self):
         self.assertEqual(set(rm_web.GET_HANDLERS), {
+            "/api/xunlei/config", "/api/xunlei/tasks",
             "/api/tag-management",
             "/api/tasks",
             "/api/library-processing",
@@ -2119,6 +2121,7 @@ class WebDataTests(unittest.TestCase):
             "/api/taste/signals",
         })
         self.assertEqual(set(rm_web.POST_HANDLERS), {
+            "/api/xunlei/resolve", "/api/xunlei/tasks", "/api/xunlei/tasks/batch",
             "/api/tag-management", "/api/tag-management/preview", "/api/follow/tag",
             "/api/downloads", "/api/downloads/cancel", "/api/downloads/postprocess",
             "/api/library-processing", "/api/thumbnail-jobs", "/api/media-repair",
