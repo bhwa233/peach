@@ -163,11 +163,11 @@ jobs:
           PEACH_REUSE_AMANE_CACHE: "1"
         # fork 没有上游遥测接收配置，按本地构建写空配置，不要求节流报到变量。
         run: '& ./scripts/build_windows.ps1 -Installer -FFmpegPath "$env:RUNNER_TEMP/ffmpeg-build/ffmpeg" -UntruncPath "$env:RUNNER_TEMP/untrunc-build/untrunc"'
-      - name: 生成应用更新包与增量安装包
+      - name: 生成完整包、应用更新包、工具包与增量安装包
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release | Out-Null
-          & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}' --minimal
+          & ./.venv/Scripts/python.exe scripts/package_windows_release.py --source dist/Peach --output release --version '${{ steps.version.outputs.version }}'
           if ($LASTEXITCODE -ne 0) { throw '发行包生成失败' }
           & ./.venv/Scripts/python.exe scripts/windows_update_delta.py --output release --version '${{ steps.version.outputs.version }}' --installer
           if ($LASTEXITCODE -ne 0) { Write-Warning 'Windows 增量包未通过生成或重组校验，本版使用完整更新包' }
@@ -296,6 +296,8 @@ jobs:
         with:
           name: desktop-candidate
           path: release
+      - name: 签名前核对更新清单并用工具包重建完整程序
+        run: python scripts/smoke_split_update.py --root release --version '${{ needs.windows.outputs.version }}' --destination split-candidate
       - name: 生成并签名发布摘要
         env:
           PEACH_RELEASE_SIGNING_KEY: ${{ secrets.PEACH_RELEASE_SIGNING_KEY }}
