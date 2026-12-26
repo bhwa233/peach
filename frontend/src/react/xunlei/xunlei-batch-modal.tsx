@@ -6,6 +6,7 @@ import {
   RiDeleteBack2Line,
   RiFlashlightLine,
 } from '@remixicon/react';
+import { Button as AriaButton, Input as AriaInput, TextArea } from 'react-aria-components';
 import { Button } from '@/components/base/buttons/button';
 import { errorMessage } from '../../api';
 import { t } from '../../i18n';
@@ -313,7 +314,7 @@ export function XunleiBatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-[shadcn-fade-in_150ms_ease-out]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="xunlei-batch-title"
@@ -321,9 +322,9 @@ export function XunleiBatchModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-[860px] flex-col rounded-xl border border-neutral-800 bg-neutral-950 text-text-primary animate-[shadcn-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]">
+      <div className="flex w-full max-w-4xl flex-col rounded-xl border border-separator-border bg-background-primary-default text-text-primary">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-neutral-800 px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-separator-border px-6 py-5">
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 id="xunlei-batch-title" className="text-lg font-semibold tracking-tight text-text-primary">
@@ -331,31 +332,31 @@ export function XunleiBatchModal({
               </h2>
               {summary.device_name ? (
                 <span
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                     connected
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                      : 'border-red-500/30 bg-red-500/10 text-red-400'
+                      ? 'border-notification-success-foreground bg-notification-success-background text-notification-success-foreground'
+                      : 'border-border-error-default bg-background-tertiary-error text-text-error-primary'
                   }`}
                 >
-                  <span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-red-400'}`} />
+                  <span className={`size-1.5 rounded-full ${connected ? 'bg-notification-success-foreground' : 'bg-foreground-icon-error'}`} />
                   {summary.device_name} · {connected ? t('manage:xunlei.status.online') : t('manage:xunlei.status.offline')}
                 </span>
               ) : null}
             </div>
             <p className="text-xs leading-relaxed text-text-secondary">{t('manage:xunlei.modal.subtitle')}</p>
           </div>
-          <button
+          <AriaButton
             type="button"
             onClick={onClose}
             aria-label={t('manage:xunlei.actions.close')}
-            className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-neutral-800 hover:text-text-primary"
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary"
           >
             <RiCloseLine className="size-4" />
-          </button>
+          </AriaButton>
         </div>
 
         {/* Body */}
-        <div className="flex max-h-[74vh] flex-col gap-5 overflow-y-auto px-6 py-5">
+        <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5" data-xunlei-body="batch">
           {/* Step 1: Links textarea */}
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -363,7 +364,7 @@ export function XunleiBatchModal({
                 <span className="text-xs font-medium text-text-primary">
                   {t('manage:xunlei.modal.linksTitle')}
                 </span>
-                <span className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-0.5 text-[11px] text-text-secondary tabular-nums">
+                <span className="rounded-md border border-separator-border bg-background-secondary-default px-2 py-0.5 text-xs text-text-secondary tabular-nums">
                   {t('manage:xunlei.modal.linksCount', { count: parsedLines.length })}
                 </span>
               </div>
@@ -400,22 +401,22 @@ export function XunleiBatchModal({
                 </Button>
               </div>
             </div>
-            <textarea
+            <TextArea
               rows={3}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               onPaste={handleTextareaPaste}
               placeholder={t('manage:xunlei.modal.placeholder')}
-              className="w-full resize-y rounded-lg border border-neutral-800 bg-neutral-900/90 p-3.5 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+              className="w-full resize-y rounded-lg border border-separator-border bg-background-secondary-default p-3.5 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
             />
           </div>
 
           {/* Step 2: Smart Filter & Ingest Rules Panel */}
-          <div className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-900/80 px-4 py-3.5">
+          <div className="flex flex-col gap-3 rounded-lg border border-separator-border bg-background-secondary-default px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-text-primary">
                 <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
-                  <input
+                  <AriaInput
                     type="checkbox"
                     checked={filterSmall}
                     onChange={(e) => {
@@ -423,7 +424,7 @@ export function XunleiBatchModal({
                       setFilterSmall(next);
                       if (items.length) recomputeSelection(items, next, minSizeMb, skipExisting);
                     }}
-                    className="size-4 accent-[var(--color-accent-500)]"
+                    className="size-4 accent-accent-500"
                   />
                   <span>{t('manage:xunlei.modal.filterSmallPrefix')}</span>
                 </label>
@@ -436,7 +437,7 @@ export function XunleiBatchModal({
                     setMinSizeMb(nextMb);
                     if (items.length) recomputeSelection(items, filterSmall, nextMb, skipExisting);
                   }}
-                  className="h-7 rounded-md border border-neutral-700 bg-neutral-950 px-2 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500 disabled:opacity-50"
+                  className="h-7 rounded-md border border-border-button-default bg-background-primary-default px-2 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500 disabled:opacity-50"
                 >
                   {SIZE_THRESHOLD_OPTIONS.map((mb) => (
                     <option key={mb} value={mb}>
@@ -446,14 +447,14 @@ export function XunleiBatchModal({
                 </select>
                 <span className="font-medium">{t('manage:xunlei.modal.filterSmallSuffix')}</span>
               </div>
-              <span className="text-[11px] text-text-secondary">
+              <span className="text-xs text-text-secondary">
                 {t('manage:xunlei.modal.filterSmallHint')}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-neutral-800 pt-3 text-xs text-text-primary">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-separator-border pt-3 text-xs text-text-primary">
               <label className="inline-flex cursor-pointer items-center gap-2">
-                <input
+                <AriaInput
                   type="checkbox"
                   checked={skipExisting}
                   onChange={(e) => {
@@ -461,17 +462,17 @@ export function XunleiBatchModal({
                     setSkipExisting(next);
                     if (items.length) recomputeSelection(items, filterSmall, minSizeMb, next);
                   }}
-                  className="size-4 accent-[var(--color-accent-500)]"
+                  className="size-4 accent-accent-500"
                 />
                 <span>{t('manage:xunlei.modal.skipExistingToggle')}</span>
               </label>
 
               <label className="inline-flex cursor-pointer items-center gap-2">
-                <input
+                <AriaInput
                   type="checkbox"
                   checked={autoIngest}
                   onChange={(e) => setAutoIngest(e.target.checked)}
-                  className="size-4 accent-[var(--color-accent-500)]"
+                  className="size-4 accent-accent-500"
                 />
                 <span>{t('manage:xunlei.modal.autoIngest')}</span>
               </label>
@@ -480,18 +481,18 @@ export function XunleiBatchModal({
 
           {/* Step 3: Live Parse, Filter & Peach Dedup Staging Queue */}
           {resolving && evaluated.length === 0 ? (
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 px-4 py-6 text-center text-xs text-text-secondary">
+            <div className="rounded-lg border border-separator-border bg-background-secondary-default px-4 py-6 text-center text-xs text-text-secondary">
               {t('manage:xunlei.modal.resolving')}
             </div>
           ) : evaluated.length > 0 ? (
-            <div className="flex flex-col gap-2.5 animate-[shadcn-slide-down_150ms_cubic-bezier(0.16,1,0.3,1)]">
+            <div className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-text-primary">
                     {t('manage:xunlei.modal.summaryPrefix', { total: evaluated.length })}
                   </span>
                   <span>·</span>
-                  <span className="text-emerald-400">
+                  <span className="text-notification-success-foreground">
                     {t('manage:xunlei.modal.summaryReady', { count: readyCount })}
                   </span>
                   {upgradeCount > 0 ? (
@@ -513,7 +514,7 @@ export function XunleiBatchModal({
                   {dupCount > 0 ? (
                     <>
                       <span>·</span>
-                      <span className="text-amber-400">
+                      <span className="text-status-yellow-text">
                         {t('manage:xunlei.modal.summaryDup', { count: dupCount })}
                       </span>
                     </>
@@ -521,19 +522,19 @@ export function XunleiBatchModal({
                   {failedCount > 0 ? (
                     <>
                       <span>·</span>
-                      <span className="text-red-400">
+                      <span className="text-text-error-primary">
                         {t('manage:xunlei.modal.summaryFailed', { count: failedCount })}
                       </span>
                     </>
                   ) : null}
                 </div>
                 {resolving ? (
-                  <span className="text-[11px] text-accent-400">{t('manage:xunlei.modal.resolving')}</span>
+                  <span className="text-xs text-accent-400">{t('manage:xunlei.modal.resolving')}</span>
                 ) : null}
               </div>
 
-              <div className="overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950">
-                <div className="divide-y divide-neutral-800">
+              <div className="overflow-hidden rounded-lg border border-separator-border bg-background-primary-default">
+                <div className="divide-y divide-separator-border">
                   {evaluated.map((ev) => {
                     const item = ev.raw;
                     const checked = Boolean(selectedMap[item.url]);
@@ -541,28 +542,28 @@ export function XunleiBatchModal({
                     return (
                       <div
                         key={item.url}
-                        className={`flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors duration-150 hover:bg-neutral-900/60 ${
+                        className={`flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors duration-150 hover:bg-background-tertiary-default ${
                           muted ? 'opacity-60' : ''
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <input
+                          <AriaInput
                             type="checkbox"
                             disabled={!item.ok}
                             checked={checked}
                             onChange={(e) =>
                               setSelectedMap((prev) => ({ ...prev, [item.url]: e.target.checked }))
                             }
-                            className="size-4 shrink-0 accent-[var(--color-accent-500)]"
+                            className="size-4 shrink-0 accent-accent-500"
                           />
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <div className="truncate font-medium text-text-primary">
                               {item.name || item.url}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-secondary">
                               {item.code ? <span className="font-mono text-text-primary/80">{item.code}</span> : null}
                               {item.performer ? (
-                                <span className="rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] text-text-primary/85">
+                                <span className="rounded bg-background-secondary-default px-1.5 py-0.5 text-xs text-text-primary/85">
                                   {item.performer}
                                   {item.followed ? ` · ${t('manage:xunlei.peach.followed')}` : ''}
                                 </span>
@@ -590,35 +591,35 @@ export function XunleiBatchModal({
 
                         <div className="flex shrink-0 items-center gap-2">
                           {ev.status === 'ready' ? (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
-                              <span className="size-1.5 rounded-full bg-emerald-400" />
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-notification-success-foreground bg-notification-success-background px-2 py-0.5 text-xs font-medium text-notification-success-foreground">
+                              <span className="size-1.5 rounded-full bg-notification-success-foreground" />
                               {t('manage:xunlei.modal.statusReady')}
                             </span>
                           ) : ev.status === 'upgrade' ? (
                             <>
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-accent-500/40 bg-accent-500/15 px-2 py-0.5 text-[11px] font-medium text-accent-400">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-accent-500/40 bg-accent-500/15 px-2 py-0.5 text-xs font-medium text-accent-400">
                                 <span className="size-1.5 rounded-full bg-accent-400" />
                                 {t('manage:xunlei.modal.statusUpgrade', { reason: item.upgrade_reason || '' })}
                               </span>
                               {item.peach_asset ? (
-                                <button
+                                <AriaButton
                                   type="button"
                                   onClick={() => onOpenAsset(item.peach_asset!.id)}
-                                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-text-secondary transition-colors duration-150 hover:text-text-primary"
+                                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-xs text-text-secondary transition-colors duration-150 hover:text-text-primary"
                                 >
                                   {t('manage:xunlei.actions.viewExisting')}
                                   <RiArrowRightUpLine className="size-3" />
-                                </button>
+                                </AriaButton>
                               ) : null}
                             </>
                           ) : ev.status === 'too_small' ? (
-                            <span className="whitespace-nowrap rounded-md border border-neutral-700 bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                            <span className="whitespace-nowrap rounded-md border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-xs font-medium text-text-secondary">
                               {t('manage:xunlei.modal.statusTooSmall', { threshold: thresholdLabel })}
                             </span>
                           ) : ev.status === 'in_peach' ? (
                             <>
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-400">
-                                <span className="size-1.5 rounded-full bg-amber-400" />
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-status-yellow-text bg-status-yellow-background px-2 py-0.5 text-xs font-medium text-status-yellow-text">
+                                <span className="size-1.5 rounded-full bg-status-yellow-text" />
                                 {item.peach_asset?.resolution
                                   ? t('manage:xunlei.modal.statusInPeachRes', {
                                       resolution: item.peach_asset.resolution,
@@ -626,36 +627,36 @@ export function XunleiBatchModal({
                                   : t('manage:xunlei.modal.statusInPeach')}
                               </span>
                               {item.peach_asset ? (
-                                <button
+                                <AriaButton
                                   type="button"
                                   onClick={() => onOpenAsset(item.peach_asset!.id)}
-                                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-text-secondary transition-colors duration-150 hover:text-text-primary"
+                                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-xs text-text-secondary transition-colors duration-150 hover:text-text-primary"
                                 >
                                   {t('manage:xunlei.actions.viewExisting')}
                                   <RiArrowRightUpLine className="size-3" />
-                                </button>
+                                </AriaButton>
                               ) : null}
                             </>
                           ) : ev.status === 'in_xunlei' ? (
-                            <span className="whitespace-nowrap rounded-md border border-neutral-700 bg-neutral-800 px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                            <span className="whitespace-nowrap rounded-md border border-border-button-default bg-background-tertiary-default px-2 py-0.5 text-xs font-medium text-text-secondary">
                               {t('manage:xunlei.modal.statusInXunlei')}
                             </span>
                           ) : (
                             <span
                               title={item.error}
-                              className="whitespace-nowrap rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-400"
+                              className="whitespace-nowrap rounded-md border border-border-error-default bg-background-tertiary-error px-2 py-0.5 text-xs font-medium text-text-error-primary"
                             >
                               {item.error || t('manage:xunlei.modal.statusError')}
                             </span>
                           )}
-                          <button
+                          <AriaButton
                             type="button"
                             onClick={() => removeStagedItem(item.url)}
                             aria-label={t('manage:xunlei.actions.removeItem')}
-                            className="flex size-6 items-center justify-center rounded text-text-secondary transition-colors duration-150 hover:bg-neutral-800 hover:text-text-primary"
+                            className="flex size-6 items-center justify-center rounded text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary"
                           >
                             <RiCloseLine className="size-3.5" />
-                          </button>
+                          </AriaButton>
                         </div>
                       </div>
                     );
@@ -675,7 +676,7 @@ export function XunleiBatchModal({
                 <select
                   value={targetDir}
                   onChange={(e) => setTargetDir(e.target.value)}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-separator-border bg-background-secondary-default px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
                 >
                   {dirOptions.map((dir) => (
                     <option key={dir} value={dir}>
@@ -684,18 +685,18 @@ export function XunleiBatchModal({
                   ))}
                 </select>
               ) : (
-                <input
+                <AriaInput
                   type="text"
                   value={targetDir}
                   onChange={(e) => setTargetDir(e.target.value)}
                   placeholder="/share/CACHEDEV2_DATA/movie/downloads/"
-                  className="h-9 min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-900 px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-separator-border bg-background-secondary-default px-3 font-mono text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
                 />
               )}
             </label>
 
             {summary.mount_label || summary.disk_total > 0 ? (
-              <span className="whitespace-nowrap rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 font-mono text-[11px] text-text-secondary tabular-nums">
+              <span className="whitespace-nowrap rounded-md border border-separator-border bg-background-secondary-default px-3 py-2 font-mono text-xs text-text-secondary tabular-nums">
                 {summary.mount_label ? `${summary.mount_label}` : ''}
                 {summary.mount_label && summary.disk_total > 0 ? ' · ' : ''}
                 {summary.disk_total > 0
@@ -706,14 +707,14 @@ export function XunleiBatchModal({
           </div>
 
           {error ? (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+            <div className="rounded-md border border-border-error-default bg-background-tertiary-error px-3.5 py-2.5 text-xs text-text-error-primary">
               {error}
             </div>
           ) : null}
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-800 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-separator-border px-6 py-4">
           <div className="text-xs text-text-secondary tabular-nums">
             {submitCount > 0
               ? t('manage:xunlei.modal.footerReady', {

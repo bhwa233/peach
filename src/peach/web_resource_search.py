@@ -29,16 +29,35 @@ def _retry_indexer(credentials, source: str, code: str, filters: Filters, exclud
     return _SEARCH.run(indexers, code, filters, sorted(excluded), retry=True)
 
 
-def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = ()) -> dict:
-    service = getattr(contract, "downloads", None)
-    if service is None:
-        raise UserValueError("api.resourceSearch.downloadsDisabled")
+def _direct_options(args, retry_source, javdb_only):
+    options = {"retry_source": retry_source} if retry_source else {}
+    if javdb_only:
+        options["javdb_only"] = True
+        if args.get("part") == "magnets":
+            options["defer_reviews"] = True
+        elif args.get("part") == "reviews":
+            identity = str(args.get("movie_id") or "")
+            if not identity.isascii() or not identity.isalnum():
+                raise UserValueError("errors.javdbPublic.identityMismatch")
+            options["movie_id"] = identity
+    return options
+
+
+def _resource_filters(args):
     try:
         filters = Filters(min_size=int(args.get("min_size") or 0),
                           max_size=int(args.get("max_size") or 1024 ** 4),
                           goal=str(args.get("goal") or "quality"))
     except (TypeError, OverflowError):
         raise UserValueError("api.resourceSearch.invalidSizeRange") from None
+    return filters
+
+
+def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = ()) -> dict:
+    service = getattr(contract, "downloads", None)
+    if service is None:
+        raise UserValueError("api.resourceSearch.downloadsDisabled")
+    filters = _resource_filters(args)
     with contract.database.read_connection() as connection:
         blocked = [row[0] for row in connection.execute(
             "SELECT info_hash FROM download_task WHERE blocked_at IS NOT NULL")]
@@ -57,16 +76,7 @@ def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = 
     if retry_source and retry_source not in {source.key for source in CHAIN[:4]}:
         raise UserValueError("errors.resourceSearch.invalidRetrySource")
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
-        options = {"retry_source": retry_source} if retry_source else {}
-        if javdb_only:
-            options["javdb_only"] = True
-            if args.get("part") == "magnets":
-                options["defer_reviews"] = True
-            elif args.get("part") == "reviews":
-                identity = str(args.get("movie_id") or "")
-                if not identity.isascii() or not identity.isalnum():
-                    raise UserValueError("errors.javdbPublic.identityMismatch")
-                options["movie_id"] = identity
+        options = _direct_options(args, retry_source, javdb_only)
         direct = direct_search(
             contract.follow_secrets_root, code, min_size=filters.min_size,
             max_size=filters.max_size, goal=filters.goal, stop_on_preferred=stop_on_preferred,

@@ -33,7 +33,7 @@ from types import SimpleNamespace
 sys.path[:0] = [sys.argv[1]]
 import peach
 if not Path(peach.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()):
-    raise SystemExit(f"导入的不是旧版本源码：{peach.__file__}")
+    raise SystemExit(f"Expected the previous client source, got {peach.__file__}")
 from peach import release_updates, update_packages
 payload = json.load(sys.stdin)
 if "sums" in payload:
@@ -80,7 +80,7 @@ def client_tags(root: Path, version: str, published: list[str] | None = None) ->
                        if (key := release_version.calendar_tag(tag)) and key < current),
                       key=release_version.calendar_tag)
     if missing := set(required) - local:
-        raise ValueError(f"缺少已发布客户端标签 {sorted(missing)}")
+        raise ValueError(t("update_compat.missingClients", tags=sorted(missing)))
     return required
 
 
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=t("update_compat.description"))
     parser.add_argument("--packages", type=Path, required=True, help=t("update_compat.packagesHelp"))
     parser.add_argument("--version", required=True)
-    parser.add_argument("--published-tags", type=Path, required=True, help="GitHub 正式发行标签列表")
+    parser.add_argument("--published-tags", type=Path, required=True, help=t("update_compat.releaseTags"))
     args = parser.parse_args(argv)
     problems = check_clients(ROOT, [release_row(args.packages, args.version)],
                              package_manifest(args.packages, args.version), args.version, signed=args.packages,

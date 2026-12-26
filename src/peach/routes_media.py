@@ -492,12 +492,25 @@ def stream(request: Request, id: int, session: str = "", decode: str = "", origi
     return response
 
 
+def _pointer_plan(state, id, source_path, session, asset, started, located):
+    from . import strm, strm_stream
+    try:
+        target = strm.read_target(source_path)
+    except ValueError as error:
+        return JSONResponse(error_fields(error), status_code=400)
+    mime = strm_stream.mime_type(target)
+    return _record_stream_plan(state, id, source_path, {'id': id, 'protocol': 'hls' if mime in strm_stream.PLAYLIST_TYPES else 'range',
+            'mime_type': mime, 'duration': asset.duration,
+            'src': f'/stream?id={id}&session={quote(session, safe="")}', 'reason': 'strm-pointer'},
+            started, located)
+
+
 @router.get("/api/stream-plan")
 def stream_plan(request: Request, id: int, session: str = "", mode: str = "", decode: str = "",
                 args: dict[str, str] = Depends(require_auth)):
     started = time.monotonic()
     state = request.app.state
-    if session and len(session) > 128:
+    if len(session) > 128:
         return JSONResponse({"error": "invalid session"}, status_code=400)
     if session and state.stream_sessions.is_cancelled(session):
         return JSONResponse({"error": "stream cancelled"}, status_code=410)
@@ -508,17 +521,9 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     # 只有真的能读出关键帧才宣告 HLS，否则客户端会拿到一个必然 404 的播放列表。
     source_path, source_stat = state.media_engine.filesystem.located(asset)
     located = time.monotonic()
-    from . import strm, strm_stream
+    from . import strm
     if strm.is_pointer(source_path):
-        try:
-            target = strm.read_target(source_path)
-        except ValueError as error:
-            return JSONResponse(error_fields(error), status_code=400)
-        mime = strm_stream.mime_type(target)
-        return _record_stream_plan(state, id, source_path, {'id': id, 'protocol': 'hls' if mime in strm_stream.PLAYLIST_TYPES else 'range',
-                'mime_type': mime, 'duration': asset.duration,
-                'src': f'/stream?id={id}&session={quote(session, safe="")}', 'reason': 'strm-pointer'},
-                started, located)
+        return _pointer_plan(state, id, source_path, session, asset, started, located)
     if source_path.suffix.lower() in strm.DISC_SUFFIXES:
         return JSONResponse(message_fields('api.media.discNeedsExternalPlayer', key='error'), status_code=415)
     capabilities = parse_decode(decode)

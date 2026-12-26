@@ -1796,3 +1796,12 @@ BLURAY_TITLE = re.compile(r"ブルーレイ|blu[\s-]?ray", re.I)
 #: 比对蓝光版与配信版标题前去掉的版本字样与随附物：剩下的才是作品名。
 EDITION_TITLE_WORDS = re.compile(
     r"ブルーレイ(?:ディスク|エディション|版)?|blu[\s-]?ray(?:\s*disc)?(?:\s*edition)?|特典映像付き?|チェキ付き?", re.I)
+
+
+# 下载资源与本地文件共用的版本标记。
+EDITION_RE_4K = re.compile(r"(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])", re.IGNORECASE)
+EDITION_RE_LTX = re.compile(r"(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复", re.IGNORECASE)
+EDITION_RE_UC = re.compile(r"(?:-uc|-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出", re.IGNORECASE)
+EDITION_RE_UC_EXACT = re.compile(r"(?:^|[\s._\-\[\(])uc(?:$|[\s._\-\]\)])|-uc(?:$|[\s._\-\]\)])", re.IGNORECASE)
+EDITION_RE_CRACKED = re.compile(r"(?:-u|-umr|-c-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出|ai去码", re.IGNORECASE)
+EDITION_RE_CN = re.compile(r"(?:-uc|-c|-ch)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)

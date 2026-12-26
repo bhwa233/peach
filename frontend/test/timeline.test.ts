@@ -103,7 +103,7 @@ describe('无时间轴图降级', () => {
     expect(host.querySelector<HTMLElement>('.vjs-peach-seek-frame')!.hidden).toBe(true);
     expect(element.hidden).toBe(true);
     expect(element.querySelector('span')!.textContent).toBe('5:00');
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/timeline?id=7']);
+    expect(fetch).not.toHaveBeenCalled();
   });
   it('已有九宫格成功后显示，取不到则收起且不再请求', async () => {
     const fetch = stubTimeline({});
@@ -111,7 +111,7 @@ describe('无时间轴图降级', () => {
     const preview = createSeekPreview(host, { id: 7, has_thumb: true });
     const element = measured();
     await settle();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
     preview.show(.05, 600);
     const frame = host.querySelector<HTMLElement>('.vjs-peach-seek-frame')!, image = host.querySelector('img')!;
     expect(image.getAttribute('src')).toBe('/poster?id=7&c=0');
@@ -128,7 +128,7 @@ describe('无时间轴图降级', () => {
     expect(frame.hidden).toBe(true);
     expect(element.hidden).toBe(true);
     expect(element.querySelector('span')!.textContent).toBe('9:30');
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
   });
   it('关注条目不取图、不查索引，也不显示空预览', () => {
     const fetch = stubTimeline({});
@@ -142,7 +142,7 @@ describe('无时间轴图降级', () => {
 });
 
 describe('雪碧图预加载', () => {
-  it('碰到进度条才预热，每页只取一次', async () => {
+  it('重复悬停不读取时间轴拼图', async () => {
     stubTimeline({ source: 'peach', frames: 250, interval: 10, columns: 10, rows: 10 });
     const loaded = stubImages();
     const { host } = seekHost(600);
@@ -151,9 +151,9 @@ describe('雪碧图预加载', () => {
     expect(loaded).toEqual([]);
     preview.prime(); preview.prime();
     preview.show(.2, 2500); preview.show(.8, 2500);
-    expect(loaded).toEqual(['/timeline?id=9&s=0&source=peach', '/timeline?id=9&s=1&source=peach', '/timeline?id=9&s=2&source=peach']);
+    expect(loaded).toEqual([]);
   });
-  it('外部逐帧来源不预热，自有缓存作为兜底照样预热', async () => {
+  it('外部逐帧来源和备用拼图都不预热', async () => {
     stubTimeline({ source: 'bif', frames: 3, interval: 0, cues: [[0, 10], [10, 20], [20, 30]],
       fallback: { source: 'peach', frames: 3, interval: 10, columns: 10, rows: 10 } });
     const loaded = stubImages();
@@ -161,7 +161,7 @@ describe('雪碧图预加载', () => {
     const preview = createSeekPreview(host, { id: 9 });
     preview.prime();
     await settle();
-    expect(loaded).toEqual(['/timeline?id=9&s=0&source=peach']);
+    expect(loaded).toEqual([]);
   });
 });
 
@@ -203,7 +203,7 @@ describe('Video.js 进度条接线', () => {
 });
 
 describe('索引晚于悬停到达', () => {
-  it('指针停着不动也换成拼图那一格，图到了就显示；已离开则不显示', async () => {
+  it('没有快照时停留和移出进度条均不取图', async () => {
     stubTimeline({ source: 'peach', frames: 20, interval: 1, columns: 10, rows: 10 });
     const { host, measured } = seekHost(900, 160);
     const preview = createSeekPreview(host, { id: 7, width: 1920, height: 1080, has_thumb: false });
@@ -212,12 +212,9 @@ describe('索引晚于悬停到达', () => {
     expect(image.hasAttribute('src')).toBe(false);
     expect(element.hidden).toBe(true);
     await settle();
-    expect(image.getAttribute('src')).toBe('/timeline?id=7&s=0&source=peach');
-    expect([image.style.left, image.style.top]).toEqual(['-300%', '-100%']);
-    loadPreviewImage(host);
-    expect(element.hidden).toBe(false);
+    expect(image.hasAttribute('src')).toBe(false);
+    expect(element.hidden).toBe(true);
 
-    stubTimeline({ source: 'peach', frames: 20, interval: 1, columns: 10, rows: 10 });
     const late = seekHost(900, 160);
     const left = createSeekPreview(late.host, { id: 8, has_thumb: false });
     const leftElement = late.measured();
@@ -247,7 +244,7 @@ describe('时间轴索引', () => {
     expect(timelineFrame(0, { frames: 2, interval: 0 })).toBeNull();
     expect(timelineFrame(1, { frames: 1, interval: 0, cues: [[2, 4]] })).toBeNull();
   });
-  it('预览控件使用准确来源，在空隙与图片失败时读取已有缓存', async () => {
+  it('预览控件直接按播放位置使用已有快照，取图失败后收起', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       source: 'webvtt', frames: 2, interval: 0, columns: 1, rows: 1, cues: [[0, 3], [8, 12]],
       fallback: { source: 'peach', frames: 3, interval: 10, columns: 10, rows: 10 },
@@ -263,17 +260,13 @@ describe('时间轴索引', () => {
     const image = root.querySelector('img')!;
     const move = (x: number) => progress.dispatchEvent(new PointerEvent('pointermove', { clientX: x, pointerType: 'mouse' }));
     move(90);
-    expect(image.getAttribute('src')).toBe('/timeline?id=42&s=1&source=webvtt');
-    expect(image.style.width).toBe('100%');
-    move(200);
-    expect(image.getAttribute('src')).toBe('/timeline?id=42&s=0&source=peach');
-    expect(image.style.left).toBe('-200%');
-    move(90);
-    image.dispatchEvent(new Event('error'));
-    move(90);
-    expect(image.getAttribute('src')).toBe('/timeline?id=42&s=0&source=peach');
-    image.dispatchEvent(new Event('error'));
-    move(90);
     expect(image.getAttribute('src')).toBe('/poster?id=42&c=2');
+    move(200);
+    expect(image.getAttribute('src')).toBe('/poster?id=42&c=6');
+    image.dispatchEvent(new Event('error'));
+    move(90);
+    expect(image.getAttribute('src')).toBe('/poster?id=42&c=6');
+    expect(root.querySelector<HTMLElement>('.vjs-peach-seek-frame')!.hidden).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

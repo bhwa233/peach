@@ -16,6 +16,21 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Library**: Browse released and upcoming titles by performer, filter by solo appearances, magnets or subtitles, and preview covers and trailers (#4). / **馆藏**：艺人页可查看已发售和即将发售的作品，按单体、磁链和字幕筛选，点击封面左下角可看大图（#4）。
+- **Playback**: Switch between the queue, similar titles, the same cast and other versions in the sidebar, or press Delete to move a title to Trash (#4). / **播放**：右侧可切换播放队列、相似作品、同艺人和其他版本，按 Delete 可将作品移入回收站（#4）。
+- **Sourcing**: Browse JavDB magnets and short reviews alongside download settings, then manage Xunlei NAS tasks, duplicates and automatic imports (#4). / **采集**：可对照 JavDB 磁链和短评选择资源，配置迅雷 NAS 下载、查重和自动入库（#4）。
+- **Following**: Check upcoming releases on the subscription calendar (#4). / **关注**：订阅日历可查看即将发售的作品（#4）。
+
+### Changed / 变更
+
+- **Interface**: The desktop home grid defaults to four columns, performer cards use landscape covers, and clicks are silent (#4). / **界面**：桌面首页默认每行四列，艺人页作品改用横版封面，移除点击音效（#4）。
+
+### Fixed / 修复
+
+- **Library**: Switching catalog filters no longer repeats titles already in the library (#4). / **馆藏**：切换作品筛选时，列表底部不再重复显示已入库作品（#4）。
+
 ## [2026.12.21.1] - 2026-12-21
 
 ### Changed / 变更
@@ -55,7 +70,7 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Fixed / 修复
 
-- **Playback**: Fixed `/api/desktop/media-path` missing local-client helper import so embedded MPV activates in the desktop window, and added an MPV badge to the control bar (#1). / **播放**：修复桌面端 `/api/desktop/media-path` 缺少本地校验导入导致回退网页播放器的问题，并在控制条增加 MPV 标识（#1）。
+- **Playback**: Restored embedded MPV playback on desktop and added an MPV badge to the controls (#1). / **播放**：修复桌面端内嵌 MPV 无法启用的问题，并在控制条增加 MPV 标识（#1）。
 
 ## [2026.12.20.8] - 2026-12-20
 

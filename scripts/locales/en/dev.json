@@ -527,6 +527,8 @@
     "unknownType": "Commit subject \"{{subject}}\" uses type \"{{type}}\", which is not in the list. Allowed: {{allowed}}"
   },
   "version_bump": {
+    "earlierDate": "Release date {{today}} precedes existing tag {{latest}}",
+    "useCalver": "Use release_tag.py --calver for calendar releases",
     "gitFailed": "git {{command}} failed: {{error}}",
     "readmeNoLinks": "{{name}}: no Release download links",
     "readmeStaleLinks": "{{name}}: download links point to {{versions}}, not {{allowed}}; run release_tag.py --point-readme --apply to switch to the current version",
@@ -561,6 +563,8 @@
     "releasedExternal": "The fix is released in [{{tag}}]({{url}}). Please upgrade and confirm whether the problem is solved. Without feedback for 21 days, this closes automatically."
   },
   "update_compat": {
+    "missingClients": "Missing published client tags {{tags}}",
+    "releaseTags": "List of stable GitHub release tags",
     "description": "Pre-release check: can each still-supported standalone package install this release with its own update code? Any old version that fails blocks the release (ADR-0120).",
     "noClientTags": "No old version tags to check (from {{oldest}} on); the checkout must include release tags",
     "noOutput": "no output",
@@ -2263,6 +2267,10 @@
     "description": "Read-only pre-release check of upstreams, dependencies and reference projects; evidence goes to build."
   },
   "release_tag": {
+    "serialRange": "Windows file version serial out of range for {{tag}}",
+    "previousMismatch": "Local and remote tags differ for {{previous}}",
+    "sameHead": "Check the previous tag {{previous}} and release commit",
+    "calverHelp": "Use Beijing time to tag and publish a Windows release",
     "noTestRun": "This commit has no master Test workflow run",
     "testNotPassed": "This commit's latest Test has not passed: {{url}}",
     "noTags": "none",

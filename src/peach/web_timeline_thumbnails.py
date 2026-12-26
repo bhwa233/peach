@@ -12,13 +12,9 @@ from pathlib import Path
 
 from . import media_io, timeline_sheets, timeline_sources
 from .coded_text import coded
-from .config import FFMPEG_DIR, STATE_DIR
-from .ffmpeg import FFmpegResolver
+from .config import STATE_DIR
 from .fsutil import atomic_path
-from .storage_budget import CapacityGuard
 from .media_processing_policy import metadata_only
-from .task_stages import stage as stage_fields
-from .user_messages import UserValueError
 
 MODE_PATH = STATE_DIR / 'timeline-thumbnails.json'
 

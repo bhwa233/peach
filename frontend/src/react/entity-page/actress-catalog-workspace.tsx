@@ -1,4 +1,5 @@
 import { playbackSources } from '../item-detail/playback-source';
+import { catalogCoverClass } from '../../card-art/markup';
 import { Button as AriaButton, Tab, TabList, Tabs } from 'react-aria-components';
 import { Input } from '@/components/base/input/input';
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -24,6 +25,7 @@ import { CardDate } from '../components/card-meta';
 import { javTitleHtml } from '../../core/jav-title';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
+import { IconButton } from '@/components/base/buttons/icon-button';
 import { Button } from '@/components/base/buttons/button';
 import { useWorkContextMenu } from '../components/work-context-menu';
 import { workCodeKey } from '../activity/work-code';
@@ -499,24 +501,19 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
         const coverLabel = t('catalog:catalogPicture.coverAlt', { code: code || item.title });
         const overlay = <>
           {cover && !props.selectMode ? <div data-work-actions="" data-cover-preview="" onClick={event => event.stopPropagation()}>
-            <button type="button" title={t('catalog:catalogPicture.previewCover')} aria-haspopup="dialog"
+            <IconButton size="small" icon={RiZoomInLine} title={t('catalog:catalogPicture.previewCover')} aria-haspopup="dialog"
               aria-label={t('catalog:catalogPicture.previewCover') + ' · ' + (code || item.title)}
-              onClick={() => void openPhotoLightbox(0, [{ src: cover, thumb: item.cover_url || cover, name: coverLabel }])}>
-              <RiZoomInLine aria-hidden className="size-4" />
-            </button>
+              onClick={() => void openPhotoLightbox(0, [{ src: cover, thumb: item.cover_url || cover, name: coverLabel }])} />
           </div> : null}
           {showStatus ? <span data-work-state="" data-state={pending ? task.status : owned ? 'owned' : upcoming ? 'upcoming' : 'released'}>
             {status}{item.group.length > 1 ? ' · ' + item.group.length : ''}
           </span> : null}
           {code ? <div data-work-actions="" data-local={owned ? '' : undefined} onClick={event => event.stopPropagation()}>
-            {owned ? <button type="button" aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer}>
-              <RiPlayFill aria-hidden className="size-4" /></button> : null}
-            {ready ? <button type="button" disabled={!!ingest.busy} {...busyProps(ingest.busy === task.id)}
-              title={t('manage:xunlei.actions.ingestNow')} aria-label={t('manage:xunlei.actions.ingestNow')} onClick={() => importTask(task.id)}>
-              <RiCheckLine aria-hidden className="size-4" /></button> : pending ? <a href={taskUrl} aria-label={status}
+            {owned ? <IconButton size="small" icon={RiPlayFill} aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer} /> : null}
+            {ready ? <IconButton size="small" icon={RiCheckLine} disabled={!!ingest.busy} {...busyProps(ingest.busy === task.id)}
+              title={t('manage:xunlei.actions.ingestNow')} aria-label={t('manage:xunlei.actions.ingestNow')} onClick={() => importTask(task.id)} /> : pending ? <a href={taskUrl} aria-label={status}
                 title={item.group.map(row => row.name + ' · ' + row.progress + '%').join('\n')}><RiExternalLinkLine aria-hidden className="size-4" /></a> : null}
-            {canSearch ? <button type="button" title={searchLabel} aria-label={searchLabel} onClick={() => setDownload(prefill)}>
-              <RiSearchLine aria-hidden className="size-4" /></button> : null}
+            {canSearch ? <IconButton size="small" icon={RiSearchLine} title={searchLabel} aria-label={searchLabel} onClick={() => setDownload(prefill)} /> : null}
             {upcoming && item.dmm_url ? <a href={item.dmm_url} target="_blank" rel="noopener noreferrer" aria-label="DMM">
               <RiExternalLinkLine aria-hidden className="size-4" /></a> : null}
           </div> : null}
@@ -555,10 +552,10 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
             else if ((event.target as Element).closest('[data-media-title]')) window.location.assign(detailUrl);
             else showTrailer();
           }}>
-          <button type="button" data-media-open="" data-open="" aria-label={trailerLabel + ' · ' + code} />
+          <AriaButton type="button" data-media-open="" data-open="" aria-label={trailerLabel + ' · ' + code} />
           <MediaPicture ratio={layoutRatio(layout)}>
             <span data-media-art="cover">{item.cover_url ? <img src={item.cover_url} alt="" decoding="async"
-              className={layout.size === 'small' ? 'poster cover whole' : 'poster cover front'} data-cover-code={code}
+              className={catalogCoverClass(layout.size)} data-cover-code={code}
               loading={priority ? 'eager' : 'lazy'} fetchPriority={priority === 'high' ? 'high' : undefined} /> : null}</span>
             {item.duration > 0 ? <span data-media-duration="">{fmtDur(item.duration)}</span> : null}
             {overlay}

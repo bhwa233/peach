@@ -298,8 +298,8 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
     const idx = code ? raw.toUpperCase().indexOf(code.toUpperCase()) : -1;
     const tail = idx >= 0 ? raw.slice(idx + code.length) : raw;
     // i18n-exempt: 文件名中常见的修复版关键字匹配
-    const isLtx = /(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复/i.test(tail);
-    const has4k = (Number(item.width) >= 3800 || Number(item.height) >= 2100) || /(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])/i.test(tail);
+    const isLtx = /(?:^|[\s._\-[(])(ltx|restored)(?:$|[\s._\-\])])|修复/i.test(tail);
+    const has4k = (Number(item.width) >= 3800 || Number(item.height) >= 2100) || /(?:^|[\s._\-[(])(4k|2160p|uhd)(?:$|[\s._\-\])])/i.test(tail);
     const badges = Array.isArray(item.edition_badges) ? item.edition_badges : [];
     const pills: { key: string; label: string; cls: string }[] = [];
     if (isLtx) {
@@ -421,7 +421,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
               {javSpecPills.map((pill) => (
                 <span
                   key={pill.key}
-                  className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-medium leading-4 ${pill.cls}`}
+                  className={`inline-flex items-center rounded border px-1.5 py-0 text-xs font-medium leading-4 ${pill.cls}`}
                 >
                   {pill.label}
                 </span>

@@ -125,7 +125,7 @@ describe('数据库那一份落进本地缓存', () => {
     store.value.localAppearance = false;
     store.save();
     expect(store.value.theme).toBe('light');
-    expect(changed.mock.calls).toEqual([['browsePreferences', ['catalogView']], ['browsePreferences', ['theme']]]);
+    expect(changed.mock.calls).toEqual([['browsePreferences', ['catalogView']], ['browsePreferences', ['theme', 'accent']]]);
   });
 
   it('读取旧的馆藏视图后优先采用实例已保存的值', () => {

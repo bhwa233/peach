@@ -12,7 +12,7 @@ from typing import Any, Mapping
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from . import __version__, web_xunlei
+from . import __version__, interface_text, web_xunlei
 from .downloads import DownloadError
 from .routes_auth import require_auth
 from .user_messages import UserFacingError
@@ -24,7 +24,7 @@ PROTOCOL_VERSION = "2024-11-05"
 MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "xunlei_status",
-        "description": "获取威联通 NAS 迅雷代理连接状态、设备名、实时速率、磁盘剩余空间及队列汇总。",
+        "description": interface_text.text("server:mcp.status"),
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -33,26 +33,26 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "xunlei_list_tasks",
-        "description": "查询 NAS 迅雷下载任务列表，附带 Peach 媒体库实时联动状态（ingested/ready_to_ingest/upgrade/duplicate/untracked）。",
+        "description": interface_text.text("server:mcp.tasks"),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "status": {
                     "type": "string",
                     "enum": ["all", "running", "completed", "paused", "error"],
-                    "description": "按任务状态筛选，默认 all。",
+                    "description": interface_text.text("server:mcp.state"),
                 },
                 "query": {
                     "type": "string",
-                    "description": "按任务名、番号或路径关键字筛选。",
+                    "description": interface_text.text("server:mcp.keyword"),
                 },
                 "only_untracked": {
                     "type": "boolean",
-                    "description": "为 true 时仅返回尚未入库 Peach 的任务。",
+                    "description": interface_text.text("server:mcp.pending"),
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "最多返回条数（1-200，默认 50）。",
+                    "description": interface_text.text("server:mcp.taskLimit"),
                 },
             },
             "additionalProperties": False,
@@ -60,7 +60,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "xunlei_resolve_links",
-        "description": "解析 magnet/ed2k/HTTP 链接（支持单空格或换行分隔），过滤小于阈值的文件与种子内广告小文件，并与 Peach 媒体库查重及识别洗版升级。",
+        "description": interface_text.text("server:mcp.resolve"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -69,15 +69,15 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                         {"type": "string"},
                         {"type": "array", "items": {"type": "string"}},
                     ],
-                    "description": "一条或多条下载链接（字符串支持单空格或换行分隔）。",
+                    "description": interface_text.text("server:mcp.links"),
                 },
                 "filter_small_files": {
                     "type": "boolean",
-                    "description": "是否过滤小于阈值的文件与种子内小文件，默认 true。",
+                    "description": interface_text.text("server:mcp.filter"),
                 },
                 "min_file_size_mb": {
                     "type": "integer",
-                    "description": "最小文件体积阈值（MB），默认 500。",
+                    "description": interface_text.text("server:mcp.minSize"),
                 },
             },
             "required": ["urls"],
@@ -86,7 +86,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "xunlei_add_downloads",
-        "description": "自动解析、按体积过滤（默认 >=500 MB 含种子子文件 sub_file_index）并查重后，批量提交下载任务到威联通 NAS 迅雷。",
+        "description": interface_text.text("server:mcp.submit"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -95,27 +95,27 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                         {"type": "string"},
                         {"type": "array", "items": {"type": "string"}},
                     ],
-                    "description": "一条或多条 magnet/ed2k/HTTP 链接（支持单空格或换行分隔）。",
+                    "description": interface_text.text("server:mcp.submitLinks"),
                 },
                 "filter_small_files": {
                     "type": "boolean",
-                    "description": "默认 true，自动剔除小体积链接与种子内小文件。",
+                    "description": interface_text.text("server:mcp.filterSubfiles"),
                 },
                 "min_file_size_mb": {
                     "type": "integer",
-                    "description": "最小文件体积阈值（MB），默认 500。",
+                    "description": interface_text.text("server:mcp.submitSize"),
                 },
                 "skip_existing": {
                     "type": "boolean",
-                    "description": "默认 true，跳过 Peach 或迅雷队列已有同规格资源（检测到洗版升级仍默认保留）。",
+                    "description": interface_text.text("server:mcp.skipExisting"),
                 },
                 "allow_upgrades": {
                     "type": "boolean",
-                    "description": "默认 true，对 4K / LTX / 无码破解等更高规格资源放行洗版下载。",
+                    "description": interface_text.text("server:mcp.allowUpgrade"),
                 },
                 "target_dir": {
                     "type": "string",
-                    "description": "可选 NAS 保存目录，留空使用已配置的默认下载目录。",
+                    "description": interface_text.text("server:mcp.directory"),
                 },
             },
             "required": ["urls"],
@@ -124,7 +124,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "xunlei_batch_action",
-        "description": "对 NAS 迅雷任务执行批量操作：pause（暂停）、resume（继续）、delete（删除记录，默认不删盘上文件）、ingest（触发 Peach 入库）或 clear_ingested（清理全部已入库任务记录）。",
+        "description": interface_text.text("server:mcp.actions"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -135,11 +135,11 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 "task_ids": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "任务 ID 列表（clear_ingested 时可省略）。",
+                    "description": interface_text.text("server:mcp.taskIds"),
                 },
                 "delete_files": {
                     "type": "boolean",
-                    "description": "仅 delete 生效，是否连同 NAS 磁盘文件一起删除，默认 false。",
+                    "description": interface_text.text("server:mcp.deleteFiles"),
                 },
             },
             "required": ["action"],
@@ -148,17 +148,17 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "peach_search_library",
-        "description": "检索 Peach 本地媒体库，按番号、标题、艺人、厂牌或路径查询已入库影片的分辨率、路径与观看记录。",
+        "description": interface_text.text("server:mcp.search"),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "检索词（番号如 SSIS-743、艺人名、厂牌名或片名片段）；留空返回最近入库。",
+                    "description": interface_text.text("server:mcp.query"),
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "最多返回条数（1-100，默认 20）。",
+                    "description": interface_text.text("server:mcp.searchLimit"),
                 },
             },
             "additionalProperties": False,
@@ -310,7 +310,7 @@ def handle_mcp_message(contract, payload: Any) -> dict[str, Any] | None:
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "peach-mcp", "version": __version__},
-            "instructions": "Peach 本地媒体库与威联通 NAS 迅雷下载管理 MCP 服务。",
+            "instructions": interface_text.text("server:mcp.instructions"),
         })
     if method == "ping":
         return _rpc_ok(req_id, {})

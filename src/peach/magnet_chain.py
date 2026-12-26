@@ -453,6 +453,22 @@ def _source_pages(fetcher, found):
     return list(pages.values())
 
 
+def _record_source_failure(source, error, warnings, warning_sources, unfetched, retry_delays):
+    # 作品查无此番号由各解析器明确报告。通用请求收到 404 可能是搜索接口消失。
+    failure = http_failure(error) if isinstance(error, Unavailable) and not isinstance(error, NotFound) else error
+    if not isinstance(failure, SourceFailure) or failure.reason != FailureReason.NOT_FOUND:
+        warnings.append(_source_warning(source, failure))
+        warning_sources.append(source.key)
+        if not isinstance(failure, SourceFailure) or failure.reason not in PERMANENT_REASONS:
+            unfetched.append(source.label)
+        if (delay := transient_delay(failure)) is not None:
+            retry_delays.append(delay)
+
+
+def _has_hd(items):
+    return any(item["resolution"] >= HIGH_QUALITY for item in items)
+
+
 def search(root: Path, code: str, *, transport=None, min_size: int = 0,
            max_size: int = 1024 ** 4, goal: str = "quality", stop_on_preferred: bool = True,
            skip_javdb_after_preferred: bool = False, edition_preferences: tuple[str, ...] = (),
@@ -475,7 +491,7 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
             if retry_source and source.key != retry_source:
                 continue
             if (skip_javdb_after_preferred and not edition_preferences and source.key == "javdb"
-                    and any(item["resolution"] >= HIGH_QUALITY for item in found)):
+                    and _has_hd(found)):
                 trace.append(f"{source.label}: skipped, manko.fun already had 1080p/2160p")
                 continue
             try:
@@ -485,19 +501,11 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
                     items = fetcher.javdb_page(code) if javdb_only else collect(code)
             except Exception as error:
                 items = []
-                # 作品查无此番号由各解析器明确报告。通用请求收到 404 可能是搜索接口消失。
-                failure = http_failure(error) if isinstance(error, Unavailable) and not isinstance(error, NotFound) else error
-                if not isinstance(failure, SourceFailure) or failure.reason != FailureReason.NOT_FOUND:
-                    warnings.append(_source_warning(source, failure))
-                    warning_sources.append(source.key)
-                    if not isinstance(failure, SourceFailure) or failure.reason not in PERMANENT_REASONS:
-                        unfetched.append(source.label)
-                    if (delay := transient_delay(failure)) is not None:
-                        retry_delays.append(delay)
+                _record_source_failure(source, error, warnings, warning_sources, unfetched, retry_delays)
             items = [item for item in items if min_size <= item["size"] <= max_size]
             found.extend(items)
             if (stop_on_preferred and not edition_preferences and source.key == "manko"
-                    and any(item["resolution"] >= HIGH_QUALITY for item in items)):
+                    and _has_hd(items)):
                 trace.append(f"{source.label}: 1080p/2160p found, stopped early")
                 break
             trace.append(f"{source.label}: {len(items)} found" if items else f"{source.label}: no results")

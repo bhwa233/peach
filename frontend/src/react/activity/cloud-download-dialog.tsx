@@ -188,7 +188,7 @@ function SubmitForm({ header, snapshot, prefill, close, receipt, provider: prefe
             {work ? <Help>{[work.performers, work.studio, work.release_date, work.duration ? t('manage:cloudDownloadDialog.minutes', { count: Math.round(work.duration / 60) }) : ''].filter(Boolean).join(' · ')}</Help> : null}
           </div>
         </div> : null}
-        {work?.local ? <Note tone="info">{t('catalog:actressCatalog.local', { version: work.local })}</Note> : null}
+        {work?.local ? <Note tone="info">{t('catalog:actressCatalog.localVersion', { version: work?.local })}</Note> : null}
         {catalog ? <div className="flex flex-col gap-1.5 rounded-xl border border-separator-border bg-background-primary-default p-3">
           <FieldLabel>{t('catalog:actressCatalog.selectedResource')}</FieldLabel>
           {selection ? <div aria-live="polite" data-selection-summary="" className="flex flex-col gap-1">

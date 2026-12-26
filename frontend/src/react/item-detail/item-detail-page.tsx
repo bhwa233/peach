@@ -8,10 +8,10 @@ import { cx } from '@/utils/cx';
  *
  * 写操作（评分、移入回收站、播放列表排序与移出）都在岛里发，成功后把服务端回的那几个字段换进
  * `['item', id]`，目录网格缓存里的同一张卡一起换，不重读列表。 */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Popover, VisuallyHidden } from 'react-aria-components';
+import { Button as AriaButton, Input as AriaInput, Popover, VisuallyHidden } from 'react-aria-components';
 import { fmtDur, fmtSize, icon, registerEntityLink, requestErrorMessage } from '@peach/legacy/core';
 import { appSettingsStore } from '@peach/appearance';
 import {
@@ -19,7 +19,7 @@ import {
 } from '@peach/card-art';
 import { confirmModal } from '@peach/legacy/ui';
 
-import { apiGet, apiSend } from '../../api';
+import { apiSend } from '../../api';
 import { codedText } from '../../core/server-text';
 import { EDITION_TONE, javTitleParts } from '../../core/jav-title';
 import { entityDisplayName } from '../../core/entity-names';
@@ -254,7 +254,7 @@ function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue 
         tab={session.tab} select={session.setTab} add={session.add} setWidth={setWidth} search={() => setSearch(true)}
         queue={<Queue queue={list} itemId={item.id} helpers={helpers} actions={actions} session={session} play={write.switchTo} />}
         footer={<>
-          <label><input type="checkbox" checked={mode !== 'stop'} onChange={e => setMode(e.target.checked ? 'next' : 'stop')} />
+          <label><AriaInput type="checkbox" checked={mode !== 'stop'} onChange={e => setMode(e.target.checked ? 'next' : 'stop')} />
             {t('catalog:organizer.autoPlay')}</label>
           <select aria-label={t('settings:playbackEnd.title')} value={mode} onChange={e => setMode(e.target.value as AfterPlayback)}>
             {AFTER_PLAYBACK_CHOICES.map(value => <option key={value} value={value}>{afterPlaybackLabel(value)}</option>)}
@@ -406,8 +406,8 @@ function Queue({ queue, itemId, helpers, actions, session, play }: {
     <MixQueue kind={queue.kind} title={queue.kind === 'filter' && !queue.filterId ? queue.title : copy.title}
       summary={`${position} / ${queue.items.length}${session.more ? '+' : ''}`}
       onClose={actions.close} actions={<>{head}
-        <button type="button" title={t('catalog:organizer.locate')} aria-label={t('catalog:organizer.locate')} onClick={locate}><Glyph name="play" /></button>
-      </>} listRef={list} beforeList={<input type="search" data-rail-search="" aria-label={t('catalog:organizer.filterQueue')}
+        <AriaButton type="button" aria-label={t('catalog:organizer.locate')} onClick={locate}><Glyph name="play" /></AriaButton>
+      </>} listRef={list} beforeList={<AriaInput type="search" data-rail-search="" aria-label={t('catalog:organizer.filterQueue')}
         placeholder={t('catalog:organizer.filterQueue')} value={session.needle} onChange={event => session.setNeedle(event.target.value)} />}
       listProps={{
         onScroll: event => {

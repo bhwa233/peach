@@ -11,6 +11,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
 from .sources.dmm import JST
+from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_UC_EXACT, EDITION_RE_CRACKED, EDITION_RE_CN)
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
 from .downloads_xunlei import (
@@ -26,6 +27,7 @@ from .downloads_xunlei import (
     save_xunlei_config,
     save_xunlei_token,
 )
+from . import interface_text
 from .follow_secrets import CredentialStore
 from .ingest_notices import NOTICES
 from .interaction import reveal_path
@@ -39,12 +41,6 @@ _LINK_SPLIT_RE = re.compile(
     r"(?:\r?\n)+|\s+(?=(?:magnet:\?|ed2k://|https?://|thunder://|ftp://))",
     re.IGNORECASE,
 )
-_RE_4K = re.compile(r"(?:^|[\s._\-\[\(])(4k|2160p|uhd)(?:$|[\s._\-\]\)])", re.IGNORECASE)
-_RE_LTX = re.compile(r"(?:^|[\s._\-\[\(])(ltx|restored)(?:$|[\s._\-\]\)])|修复", re.IGNORECASE)
-_RE_UC = re.compile(r"(?:-uc|-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出", re.IGNORECASE)
-_RE_UC_EXACT = re.compile(r"(?:^|[\s._\-\[\(])uc(?:$|[\s._\-\]\)])|-uc(?:$|[\s._\-\]\)])", re.IGNORECASE)
-_RE_CRACKED = re.compile(r"(?:-u|-umr|-c-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出|ai去码", re.IGNORECASE)
-_RE_CN = re.compile(r"(?:-uc|-c|-ch)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)
 
 
 def extract_download_links(raw: Any) -> list[str]:
@@ -107,10 +103,10 @@ def _resolution_label(width: Any, height: Any, codec: Any) -> str:
 def _text_quality_flags(text: str) -> dict[str, bool]:
     sample = str(text or "")
     return {
-        "is_4k": bool(_RE_4K.search(sample)),
-        "is_ltx": bool(_RE_LTX.search(sample)),
-        "is_uc": bool(_RE_UC.search(sample)),
-        "is_cn": bool(_RE_CN.search(sample)),
+        "is_4k": bool(EDITION_RE_4K.search(sample)),
+        "is_ltx": bool(EDITION_RE_LTX.search(sample)),
+        "is_uc": bool(EDITION_RE_UC.search(sample)),
+        "is_cn": bool(EDITION_RE_CN.search(sample)),
     }
 
 
@@ -130,11 +126,11 @@ def classify_video_editions(
         if idx >= 0:
             after_code = sample[idx + len(code_str):]
     w, h = int(width or 0), int(height or 0)
-    is_ltx = bool(_RE_LTX.search(after_code))
-    is_4k = w >= 3800 or h >= 2100 or bool(_RE_4K.search(after_code))
-    is_uc_exact = bool(_RE_UC_EXACT.search(after_code))
-    is_cracked = bool(_RE_CRACKED.search(after_code))
-    is_cn = bool(_RE_CN.search(after_code))
+    is_ltx = bool(EDITION_RE_LTX.search(after_code))
+    is_4k = w >= 3800 or h >= 2100 or bool(EDITION_RE_4K.search(after_code))
+    is_uc_exact = bool(EDITION_RE_UC_EXACT.search(after_code))
+    is_cracked = bool(EDITION_RE_CRACKED.search(after_code))
+    is_cn = bool(EDITION_RE_CN.search(after_code))
     tags: list[str] = []
     if is_ltx:
         tags.append("ltx")
@@ -175,7 +171,7 @@ def detect_upgrade_reason(incoming_name: str, existing_asset: Mapping[str, Any] 
         gains.append("UC")
     if not gains:
         return ""
-    prev = existing_res.split()[0] if existing_res else "旧版"
+    prev = existing_res.split()[0] if existing_res else interface_text.text("server:errors.xunlei.previous")
     return f"{prev} → {' '.join(gains)}"
 
 
@@ -363,7 +359,7 @@ def check_xunlei_connection(contract, body: Mapping[str, Any] | None = None) -> 
     raw_token = body.get("token")
     token = raw_token.strip() if isinstance(raw_token, str) and raw_token.strip() else load_xunlei_token(_credentials(contract))
     if not address:
-        return {"ok": False, "connected": False, "error": "尚未配置迅雷 NAS 代理地址"}
+        return {"ok": False, "connected": False, "error": interface_text.text("server:errors.xunlei.notConfigured")}
     try:
         client = XunleiClient(address, token, device_space=device_space)
         summary = client.device_summary()
@@ -580,7 +576,7 @@ def w_xunlei_create(contract, body) -> dict[str, Any]:
             if not name:
                 resolved = client.resolve_url(url)
                 if not resolved.get("ok"):
-                    failed.append({"url": url, "error": resolved.get("error") or "解析失败"})
+                    failed.append({"url": url, "error": resolved.get("error") or interface_text.text("server:errors.xunlei.parse")})
                     continue
                 name = resolved["name"]
                 file_name = resolved["file_name"]
@@ -639,10 +635,10 @@ def _lookup_ingested_asset(contract, video_paths: Sequence[str]) -> tuple[int, s
 
 def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -> dict[str, Any]:
     if not local_target:
-        return {"ok": False, "ingested": 0, "error": "未配置对应的本地挂载路径映射"}
+        return {"ok": False, "ingested": 0, "error": interface_text.text("server:errors.xunlei.missingMapping")}
     files = _collect_video_paths(local_target)
     if not files:
-        return {"ok": False, "ingested": 0, "error": f"本地路径未找到视频文件：{local_target}"}
+        return {"ok": False, "ingested": 0, "error": interface_text.text("server:errors.xunlei.noVideos", {"path": local_target})}
     ingested = 0
     errors: list[str] = []
     for fpath in files:
@@ -718,10 +714,10 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
     for tid in task_ids:
         task = tasks_by_id.get(tid)
         if not task:
-            errors.append({"id": tid, "error": "任务不存在"})
+            errors.append({"id": tid, "error": interface_text.text("server:errors.xunlei.taskMissing")})
             continue
         if task.get("status") != "completed":
-            errors.append({"id": tid, "error": "下载完成后才能入库"})
+            errors.append({"id": tid, "error": interface_text.text("server:errors.xunlei.incomplete")})
             continue
         local_path = task.get("local_path") or map_nas_path_to_local(task.get("nas_path", ""), cfg.path_mappings)
         res = _ingest_local_target(contract, local_path, notify=True)
@@ -980,6 +976,45 @@ def _count_actress_catalog(items: Sequence[Mapping[str, Any]]) -> dict[str, int]
     return counts
 
 
+def _merge_online_works(merged, online_rows, xunlei_map):
+    for work in online_rows:
+        code = str(work.get("code") or "").strip().upper()
+        ident = release_identity(code) if code else ""
+        if not ident:
+            continue
+        if ident in merged:
+            if work.get("javdb_url"):
+                merged[ident]["javdb_url"] = work["javdb_url"]
+                merged[ident]["has_magnet"] = work["has_magnet"]
+            if not merged[ident]["dmm_url"] and work.get("url"):
+                merged[ident]["dmm_url"] = str(work["url"])
+            if not merged[ident]["release_date"] and work.get("date"):
+                merged[ident]["release_date"] = str(work["date"])[:10]
+            continue
+        xl = xunlei_map.get(ident)
+        merged[ident] = {
+            "key": ident,
+            "asset_id": None,
+            "code": code,
+            "title": str(work.get("title") or code),
+            "name": code,
+            "release_date": str(work.get("date") or "")[:10],
+            "first_seen": "",
+            "first_seen_raw": "",
+            "duration": int(work.get("duration") or 0),
+            "size": 0,
+            "resolution": "",
+            "editions": [],
+            "status": "downloading" if xl else "unowned",
+            "cover_url": str(work.get("cover_url") or ""),
+            "has_magnet": work.get("has_magnet"),
+            "javdb_url": work.get("javdb_url") or f"https://javdb.com/search?q={quote(code)}&f=all",
+            "dmm_url": str(work.get("url") or ""),
+            "pre_order": bool(work.get("pre_order")),
+            "xunlei": xl,
+        }
+
+
 def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any]:
     """女优资料页全集视图：融合本地已有（含入库时间与规格标签）、迅雷下载中与在线目录。"""
     name = str(args.get("name") or "").strip()
@@ -1021,42 +1056,7 @@ def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any
         if "page" not in args and args.get("source") != "javdb":
             for number in range(2, pages + 1):
                 online_rows.extend(q_jav_catalog(contract, {"performer": name, "page": str(number)})["items"])
-        for work in online_rows:
-            code = str(work.get("code") or "").strip().upper()
-            ident = release_identity(code) if code else ""
-            if not ident:
-                continue
-            if ident in merged:
-                if work.get("javdb_url"):
-                    merged[ident]["javdb_url"] = work["javdb_url"]
-                    merged[ident]["has_magnet"] = work["has_magnet"]
-                if not merged[ident]["dmm_url"] and work.get("url"):
-                    merged[ident]["dmm_url"] = str(work["url"])
-                if not merged[ident]["release_date"] and work.get("date"):
-                    merged[ident]["release_date"] = str(work["date"])[:10]
-                continue
-            xl = xunlei_map.get(ident)
-            merged[ident] = {
-                "key": ident,
-                "asset_id": None,
-                "code": code,
-                "title": str(work.get("title") or code),
-                "name": code,
-                "release_date": str(work.get("date") or "")[:10],
-                "first_seen": "",
-                "first_seen_raw": "",
-                "duration": int(work.get("duration") or 0),
-                "size": 0,
-                "resolution": "",
-                "editions": [],
-                "status": "downloading" if xl else "unowned",
-                "cover_url": str(work.get("cover_url") or ""),
-                "has_magnet": work.get("has_magnet"),
-                "javdb_url": work.get("javdb_url") or f"https://javdb.com/search?q={quote(code)}&f=all",
-                "dmm_url": str(work.get("url") or ""),
-                "pre_order": bool(work.get("pre_order")),
-                "xunlei": xl,
-            }
+        _merge_online_works(merged, online_rows, xunlei_map)
 
     items = list(merged.values())
     if include_online and args.get("source") == "javdb" and args.get("filters"):
@@ -1113,7 +1113,7 @@ def w_jav_browser_xunlei(contract, body: Mapping[str, Any]) -> dict[str, Any]:
     resolved = w_xunlei_resolve(contract, {"urls": [url]})
     item = resolved["items"][0] if resolved.get("items") else None
     if not item or not item.get("ok"):
-        err = (item or {}).get("error") or "解析下载链接失败"
+        err = (item or {}).get("error") or interface_text.text("server:errors.xunlei.parseLink")
         return {"ok": False, "submitted": 0, "error": str(err)}
     created = w_xunlei_create(
         contract,

@@ -419,7 +419,7 @@ describe('设计决定：控件、状态与首页顶部', () => {
       assert.equal(paint.track, await tokenColor(opened.page, '.peach-react', '--color-border-button-default'));
       assert.equal(paint.fill, await tokenColor(opened.page, '.peach-react', '--color-accent-500'));
       // 已有任务在跑只标 `aria-disabled`、不改 `disabled`：控件仍可聚焦，点了由卡片说明为什么没开始。
-      const scan = card.getByRole('button', { name: '同步新增文件', exact: true });
+      const scan = card.getByRole('button', { name: '仅发现新增文件', exact: true });
       assert.equal(await scan.getAttribute('aria-disabled'), 'true');
       assert.equal(await scan.getAttribute('aria-busy'), null);
       assert.equal(await scan.evaluate((element) => (element as HTMLButtonElement).disabled), false,

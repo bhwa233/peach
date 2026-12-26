@@ -30,6 +30,7 @@ from .downloads import (
     RemoteStatus,
     normalise_info_hash,
 )
+from . import interface_text
 from .follow_secrets import CredentialError, CredentialStore
 from .fsutil import atomic_write_text
 from .user_messages import UserValueError
@@ -625,7 +626,7 @@ class XunleiClient:
     def resolve_url(self, url: str) -> dict[str, Any]:
         cleaned = str(url or "").strip()
         if not cleaned:
-            return {"url": "", "ok": False, "error": "空链接"}
+            return {"url": "", "ok": False, "error": interface_text.text("server:errors.xunlei.emptyLink")}
         try:
             data = self._request_json("POST", "/drive/v1/resource/list", json_body={"urls": cleaned})
         except DownloadError as exc:
@@ -633,7 +634,7 @@ class XunleiClient:
         lst = data.get("list") if isinstance(data.get("list"), Mapping) else {}
         resources = lst.get("resources") if isinstance(lst.get("resources"), list) else []
         if not resources or not isinstance(resources[0], Mapping):
-            return {"url": cleaned, "ok": False, "error": "未解析到可用资源元数据"}
+            return {"url": cleaned, "ok": False, "error": interface_text.text("server:errors.xunlei.noMetadata")}
         res = resources[0]
         meta = res.get("meta") if isinstance(res.get("meta"), Mapping) else {}
         name = str(res.get("name") or "").strip()
@@ -650,7 +651,7 @@ class XunleiClient:
             "file_count": file_count,
             "info_hash": info_hash,
             "sub_files": sub_files,
-            "error": "" if name else "未获取到资源文件名",
+            "error": "" if name else interface_text.text("server:errors.xunlei.noFileName"),
         }
 
     def _folder_id(self, space: str, target_dir: str) -> str:
@@ -744,7 +745,7 @@ class XunleiProvider:
     """Peach `OfflineProvider` 协议适配器，支持与现有 DownloadService 协同。"""
 
     key = "xunlei"
-    label = "迅雷 NAS"
+    label = interface_text.text("server:errors.xunlei.provider")
 
     def __init__(
         self,

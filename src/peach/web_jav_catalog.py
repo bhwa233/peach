@@ -131,6 +131,15 @@ def _reviewed_names(state_root) -> dict[tuple[str, str], str]:
     return names
 
 
+def _actor_refs(contract, name):
+    with contract.read_connection() as connection:
+        actor = entities.resolve_entity(connection, "performer", name)
+        refs = [dict(row) for row in connection.execute(
+            "SELECT provider,external_kind,external_id,metadata_json FROM entity_external_ref WHERE entity_id=?",
+            (actor["id"],))] if actor else []
+    return refs
+
+
 def javdb_actor_catalog(contract, name: str, page: int, filters: str = "") -> dict:
     """从演员页直接取一页作品，不逐部查询详情。"""
     from bs4 import BeautifulSoup
@@ -140,11 +149,7 @@ def javdb_actor_catalog(contract, name: str, page: int, filters: str = "") -> di
     from .scraping_access import with_account
     from .sources.javdb import _cdn, page_reader
 
-    with contract.read_connection() as connection:
-        actor = entities.resolve_entity(connection, "performer", name)
-        refs = [dict(row) for row in connection.execute(
-            "SELECT provider,external_kind,external_id,metadata_json FROM entity_external_ref WHERE entity_id=?",
-            (actor["id"],))] if actor else []
+    refs = _actor_refs(contract, name)
     # JavDB 演员页的 t 参数依次表示单体、含磁链、LTX 磁链和字幕。
     tags = filters.split(",") if filters else []
     if not set(tags) <= {"s", "d", "l", "c"}:

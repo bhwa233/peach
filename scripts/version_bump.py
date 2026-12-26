@@ -162,7 +162,7 @@ def next_calendar(today: date, tags: list[str]) -> str:
     versions = [key for tag in tags if (key := release_version.calendar_tag(tag))]
     latest = max(versions, default=())
     if latest[:3] > day:
-        raise VersionError(f"发布日期 {today} 早于已有标签 {latest}")
+        raise VersionError(t("version_bump.earlierDate", today=today, latest=latest))
     serial = latest[3] + 1 if latest[:3] == day else 1
     return ".".join(map(str, (*day, serial)))
 
@@ -178,7 +178,7 @@ def bump_version(text: str, part: str) -> tuple[str, str]:
     if release_version.calendar_tag("v" + part):
         return text[:match.start("version")] + part + text[match.end("version"):], part
     if match["version"].count(".") == 3:
-        raise VersionError("日期版本请使用 release_tag.py --calver")
+        raise VersionError(t("version_bump.useCalver"))
     major, minor, patch = map(int, match["version"].split("."))
     if part == "major":
         major, minor, patch = major + 1, 0, 0

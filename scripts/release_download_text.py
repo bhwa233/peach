@@ -89,3 +89,7 @@ MACOS_GUIDE_ANCHOR = {
     "en": "deploy/INSTALL_MACOS.md#install-and-open-for-the-first-time",
     "zh-CN": "deploy/INSTALL_MACOS.md#安装与首次打开",
 }
+
+RELEASE_SUBJECT = "chore(release): 版本 {version}"
+BETA_TITLE = "Peach {tag} Windows 测试版"
+README_SUBJECT = "docs(readme): 下载直链指向 {tag}"

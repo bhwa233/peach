@@ -8,6 +8,8 @@ import { fmtDur, fmtSize } from '@peach/legacy/core';
 import { confirmModal } from '@peach/legacy/ui';
 import { apiGet } from '../../api';
 import { t } from '../../i18n';
+import { Button as AriaButton } from 'react-aria-components';
+import { IconButton } from '@/components/base/buttons/icon-button';
 import { Button } from '@/components/base/buttons/button';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
 import { fetchActressCatalog, type ActressCatalogItem } from '../xunlei/xunlei-api';
@@ -114,18 +116,18 @@ export function PlaybackRail(props: Props) {
     actions.switchItem?.(row.id, true, time);
   };
   const localRow = (row: MediaItem) => <div data-rail-row="" key={row.id}>
-    <button type="button" data-queue-item={row.id} onClick={() => void choose(row)}>
+    <AriaButton type="button" data-queue-item={row.id} onClick={() => void choose(row)}>
       <span data-mix-item-pic="" dangerouslySetInnerHTML={{ __html: queueThumbHtml(row, helpers.javImage()) }} />
       <span><strong>{row.code || row.name}</strong><span>{String(row.catalog_title || row.name || '')}</span>
         <small>{[row.duration && fmtDur(row.duration), row.height && row.height + 'p', row.size && fmtSize(row.size),
           Array.isArray(row.why) && row.why.join(' · ')].filter(Boolean).join(' · ')}</small></span>
-    </button>
+    </AriaButton>
     <div data-rail-actions="">
-      <button type="button" disabled={props.readOnly} aria-pressed={later[row.id] ?? !!row.watch_later} title={t('catalog:organizer.later')}
-        onClick={() => void props.watchLater({ ...row, watch_later: later[row.id] ?? row.watch_later }, on => setLater(values => ({ ...values, [row.id]: on })))}><RiTimeLine /></button>
-      {row.code && <button type="button" title={t('catalog:organizer.find')} onClick={() => setDownload({ code: row.code, title: String(row.catalog_title || row.name || '') })}><RiSearchLine /></button>}
-      <button type="button" title={t('catalog:organizer.playNext')} onClick={() => props.add(row, true)}><RiSkipForwardLine /></button>
-      <button type="button" title={t('catalog:organizer.append')} onClick={() => props.add(row, false)}><RiPlayListAddLine /></button>
+      <IconButton size="small" icon={RiTimeLine} disabled={props.readOnly} aria-pressed={later[row.id] ?? !!row.watch_later} aria-label={t('catalog:organizer.later')} title={t('catalog:organizer.later')}
+        onClick={() => void props.watchLater({ ...row, watch_later: later[row.id] ?? row.watch_later }, on => setLater(values => ({ ...values, [row.id]: on })))} />
+      {row.code && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:organizer.find')} title={t('catalog:organizer.find')} onClick={() => setDownload({ code: row.code, title: String(row.catalog_title || row.name || '') })} />}
+      <IconButton size="small" icon={RiSkipForwardLine} aria-label={t('catalog:organizer.playNext')} title={t('catalog:organizer.playNext')} onClick={() => props.add(row, true)} />
+      <IconButton size="small" icon={RiPlayListAddLine} aria-label={t('catalog:organizer.append')} title={t('catalog:organizer.append')} onClick={() => props.add(row, false)} />
     </div>
   </div>;
   const prefill = (work: ActressCatalogItem) => ({ code: work.code, title: work.title, cover: work.cover_url, performers: name });
@@ -149,23 +151,23 @@ export function PlaybackRail(props: Props) {
         e.preventDefault();
         resize(root.current!.offsetWidth + (e.key === 'ArrowLeft' ? 10 : -10));
       }} />
-    <nav data-rail-tabs="">{tabs.map(value => <button type="button" key={value} data-rail-tab={value} aria-pressed={active === value}
-      onClick={() => select(value)}>{t('catalog:organizer.' + value)}</button>)}</nav>
+    <nav data-rail-tabs="">{tabs.map(value => <AriaButton type="button" key={value} data-rail-tab={value} aria-pressed={active === value}
+      onClick={() => select(value)}>{t('catalog:organizer.' + value)}</AriaButton>)}</nav>
     <div data-rail-panel="queue" hidden={active !== 'queue'}>{props.queue}</div>
     <div data-rail-panel="details" hidden={active !== 'details'}>{props.children}</div>
     {active !== 'queue' && active !== 'details' && <div data-rail-panel="browse" key={active}>
       {active === 'performer' && <div data-rail-filters="">
-        {item.performers?.map(person => <button type="button" key={person} aria-pressed={person === name} onClick={() => setName(person)}>{person}</button>)}
+        {item.performers?.map(person => <AriaButton type="button" key={person} aria-pressed={person === name} onClick={() => setName(person)}>{person}</AriaButton>)}
         {item.is_jav && <div>{Object.entries({ owned: t('catalog:organizer.library'), released: t('catalog:actressCatalog.released'),
           unowned: t('catalog:actressCatalog.scopeUnownedIdle'), all: t('catalog:actressCatalog.scopeAllIdle') }).map(([key,label]) =>
-          <button type="button" key={key} aria-pressed={scope === key} onClick={() => { setScope(key); setEdition('') }}>{label}</button>)}</div>}
-        {item.is_jav && scope === 'owned' && <div>{['4k', 'uc'].map(key => <button type="button" key={key}
-          aria-pressed={edition === key} onClick={() => setEdition(edition === key ? '' : key)}>{key.toUpperCase()}</button>)}</div>}
+          <AriaButton type="button" key={key} aria-pressed={scope === key} onClick={() => { setScope(key); setEdition('') }}>{label}</AriaButton>)}</div>}
+        {item.is_jav && scope === 'owned' && <div>{['4k', 'uc'].map(key => <AriaButton type="button" key={key}
+          aria-pressed={edition === key} onClick={() => setEdition(edition === key ? '' : key)}>{key.toUpperCase()}</AriaButton>)}</div>}
         {item.is_jav && <div>{Object.entries({ s: t('catalog:organizer.solo'), d: t('catalog:organizer.magnets'), l: 'LTX', c: t('catalog:organizer.subs') }).map(([key, label]) =>
-          <button type="button" key={key} aria-pressed={filters.includes(key)} onClick={() => {
+          <AriaButton type="button" key={key} aria-pressed={filters.includes(key)} onClick={() => {
             const next = filters.includes(key) ? filters.filter(k => k !== key) : [...filters, key];
             setFilters(next);
-          }}>{label}</button>)}</div>}
+          }}>{label}</AriaButton>)}</div>}
       </div>}
       {active === 'versions' && <Button variant="secondary" size="small" onClick={props.search}>{t('catalog:organizer.find')}</Button>}
       {pending ? <p role="status">{t('catalog:actressCatalog.loadingOnline')}</p> : null}
@@ -174,11 +176,11 @@ export function PlaybackRail(props: Props) {
       {remote ? works.map(work => work.asset_id ? localRow({ id: work.asset_id, name: work.title, code: work.code, is_jav: true,
         duration: work.duration, size: work.size, has_cover: true }) :
         <div data-rail-row="" key={work.key}>
-          <button type="button" onClick={() => showTrailer(work)}>
+          <AriaButton type="button" onClick={() => showTrailer(work)}>
             <span data-mix-item-pic="">{work.cover_url && <img src={work.cover_url} loading="lazy" alt="" />}</span>
             <span><strong>{work.code}</strong><span>{work.title}</span><small>{work.release_date} · {t('catalog:actressCatalog.trailer')}</small></span>
-          </button>
-          {work.release_state !== 'upcoming' && <button type="button" title={t('catalog:actressCatalog.findResources')} onClick={() => setDownload(prefill(work))}><RiSearchLine /></button>}
+          </AriaButton>
+          {work.release_state !== 'upcoming' && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:actressCatalog.findResources')} title={t('catalog:actressCatalog.findResources')} onClick={() => setDownload(prefill(work))} />}
         </div>) : list.data?.map(localRow)}
       {remote && catalog.hasNextPage && <Button size="small" disabled={catalog.isFetchingNextPage} onClick={() => void catalog.fetchNextPage()}>{t('catalog:organizer.loadMore')}</Button>}
     </div>}
@@ -190,24 +192,24 @@ export function PlaybackRail(props: Props) {
     {download && <CloudDownloadDialog provider="xunlei" prefill={download} close={() => setDownload(null)} receipt={value => actions.toast(value)} />}
     {tools && createPortal(<div data-rail-toolbar="">
       <strong>{[item.code, item.title || item.name].filter(Boolean).join(' · ')}</strong>
-      <button type="button" disabled={props.readOnly} title={t('catalog:organizer.like')} aria-pressed={!!item.liked} onClick={() => controls('[aria-keyshortcuts="L"]')}>{item.liked ? <RiHeartFill /> : <RiHeartLine />}</button>
-      <button type="button" disabled={props.readOnly} title={t('catalog:organizer.later')} aria-pressed={!!item.watch_later} onClick={() => controls('[aria-keyshortcuts="W"]')}><RiTimeLine /></button>
-      <button type="button" disabled={props.readOnly} title={t('catalog:shared.rating')} aria-expanded={rating} onClick={() => setRating(!rating)}><RiStarLine /></button>
-      {rating && <div data-rail-score="">{[1,2,3,4,5].map(star => <button type="button" key={star} onClick={() => {
+      <IconButton size="small" icon={item.liked ? RiHeartFill : RiHeartLine} disabled={props.readOnly} aria-label={t('catalog:organizer.like')} title={t('catalog:organizer.like')} aria-pressed={!!item.liked} onClick={() => controls('[aria-keyshortcuts="L"]')} />
+      <IconButton size="small" icon={RiTimeLine} disabled={props.readOnly} aria-label={t('catalog:organizer.later')} title={t('catalog:organizer.later')} aria-pressed={!!item.watch_later} onClick={() => controls('[aria-keyshortcuts="W"]')} />
+      <IconButton size="small" icon={RiStarLine} disabled={props.readOnly} aria-label={t('catalog:shared.rating')} title={t('catalog:shared.rating')} aria-expanded={rating} onClick={() => setRating(!rating)} />
+      {rating && <div data-rail-score="">{[1,2,3,4,5].map(star => <AriaButton type="button" key={star} onClick={() => {
         controls('[data-rate="' + star + '"]'); setRating(false);
-      }}>{star} ★</button>)}</div>}
-      {item.code && <button type="button" title={t('catalog:organizer.find')} onClick={props.search}><RiSearchLine /></button>}
-      <button type="button" disabled={props.readOnly} title={t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash')} onClick={() => controls('[data-item-delete]')}><RiDeleteBinLine /></button>
-      <button type="button" title={t('catalog:detailJavdb.moreActions')} onClick={() => {
+      }}>{star} ★</AriaButton>)}</div>}
+      {item.code && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:organizer.find')} title={t('catalog:organizer.find')} onClick={props.search} />}
+      <IconButton size="small" icon={RiDeleteBinLine} disabled={props.readOnly} aria-label={t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash')} title={t(item.disposal === 'trash' ? 'catalog:mediaActions.restore' : 'catalog:shared.moveToTrash')} onClick={() => controls('[data-item-delete]')} />
+      <IconButton size="small" icon={RiMoreLine} aria-label={t('catalog:detailJavdb.moreActions')} title={t('catalog:detailJavdb.moreActions')} onClick={() => {
         applyTheaterMode(false); select('details'); requestAnimationFrame(() => controls('[data-item-more-trigger]'));
-      }}><RiMoreLine /></button>
-      <button type="button" title={t('catalog:organizer.showList') + ' (B)'} aria-keyshortcuts="B"
+      }} />
+      <IconButton size="small" icon={RiPlayListLine} aria-label={t('catalog:organizer.showList') + ' (B)'} title={t('catalog:organizer.showList') + ' (B)'} aria-keyshortcuts="B"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           const stage = root.current?.closest('dialog');
           if (stage && document.fullscreenElement === stage.parentElement) stage.toggleAttribute('data-theater');
           else applyTheaterMode(!stage?.hasAttribute('data-theater'));
-        }}><RiPlayListLine /></button>
+        }} />
     </div>, tools)}
   </aside>;
 }

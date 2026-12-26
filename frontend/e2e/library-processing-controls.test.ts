@@ -240,7 +240,7 @@ describe('扫描与采集控制', () => {
         await card.waitFor();
         await settle(page);
         assert.equal(await card.locator('[data-processing-controls]').count(), 0);
-        assert.equal(await card.getByRole('button', { name: '同步新增文件', exact: true }).locator('svg').count(), 0);
+        assert.equal(await card.getByRole('button', { name: '仅发现新增文件', exact: true }).locator('svg').count(), 0);
         await card.getByRole('button', { name: '更多同步方式', exact: true }).click();
         /* React Aria 的菜单用触发键做 aria-labelledby，读屏名称是「更多同步方式」。 */
         const menu = page.getByRole('menu', { name: '更多同步方式', exact: true });
@@ -249,13 +249,12 @@ describe('扫描与采集控制', () => {
         assert.equal(await menu.getByRole('menuitem').count(), 9);
         assert.equal(await menu.getByRole('group', { name: '日常同步', exact: true }).getByRole('menuitem').count(), 3);
         assert.equal(await menu.getByRole('group', { name: '媒体库维护', exact: true }).getByRole('menuitem').count(), 6);
-        for (const label of ['仅发现新增文件', '只扫描此目录', '补全待处理影片', '同步所有媒体库', '扫描全部文件', '补全资料与预览', '仅补全影片资料', '仅补全封面', '仅补全预览图']) {
+        for (const label of ['同步新增文件', '只扫描此目录', '补全待处理影片', '同步所有媒体库', '扫描全部文件', '补全资料与预览', '仅补全影片资料', '仅补全封面', '仅补全预览图']) {
           await menu.getByText(label, { exact: true }).waitFor();
         }
         await menu.getByText('为已入库的视频生成九宫格，跳过流量保护目录', { exact: true }).waitFor();
         await menu.screenshot({ path: path.join(artifacts, `${viewport.name}-processing-menu.png`) });
-        await menu.press('Escape');
-        await card.getByRole('button', { name: '同步新增文件', exact: true }).click();
+        await menu.getByText('同步新增文件', { exact: true }).click();
         const dialog = page.getByRole('dialog', { name: '同步新增文件', exact: true });
         await dialog.waitFor();
         await dialog.getByRole('region', { name: '磁盘预估' }).waitFor();
@@ -291,7 +290,8 @@ describe('扫描与采集控制', () => {
         assert.equal(writes.length, 0);
         await page.goto(new URL('/data-cleanup', page.url()).href);
         await card.waitFor();
-        await card.getByRole('button', { name: '同步新增文件', exact: true }).click();
+        await card.getByRole('button', { name: '更多同步方式', exact: true }).click();
+        await menu.getByText('同步新增文件', { exact: true }).click();
         await dialog.getByText('正在发现新增文件，数量和预估仍会变化…', { exact: true }).waitFor();
         inventoryComplete = true;
         await dialog.getByText('预计流量', { exact: true }).waitFor();
@@ -359,7 +359,7 @@ describe('扫描与采集控制', () => {
         await resume.waitFor();
         assert.equal(await resume.innerText(), '');
         assert.equal(await resume.locator('svg').count(), 1);
-        const occupied = card.getByRole('button', { name: '同步新增文件', exact: true });
+        const occupied = card.getByRole('button', { name: '仅发现新增文件', exact: true });
         assert.equal(await occupied.getAttribute('aria-disabled'), 'true');
         // 任务没结束时点同步不发请求，但要说清为什么没开始。Playwright 把 aria-disabled 当成不可点，按键又常落在
         // 视口外或进度浮窗底下，直接在键上派发点击：它照样经过共享忙碌拦截的捕获阶段。

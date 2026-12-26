@@ -886,7 +886,7 @@
     "more": "加载更多作品",
     "page": "已加载 {{page}} / {{pages}} 页 · 当前显示 {{count}} 部",
     "upgrade": "查找其他版本",
-    "local": "本地版本 · {{version}}",
+    "localVersion": "本地版本 · {{version}}",
     "search": "搜索",
     "noMatch": "没有符合这个规格的结果。",
     "send": "迅雷下载",

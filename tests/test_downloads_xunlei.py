@@ -253,12 +253,12 @@ class XunleiCoreTests(unittest.TestCase):
         self.assertEqual(map_nas_path_to_local("/other/path/a.mp4", mappings), "")
 
     def test_address_validation_and_config_token_isolation(self) -> None:
-        self.assertEqual(clean_xunlei_address("192.168.50.32:21067/"), "http://192.168.50.32:21067")
+        self.assertEqual(clean_xunlei_address("192.0.2.32:21067/"), "http://192.0.2.32:21067")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             creds = CredentialStore(root / "secrets")
             cfg = XunleiConfig(
-                address="http://192.168.50.32:21067",
+                address="http://192.0.2.32:21067",
                 download_dir="/share/CACHEDEV2_DATA/movie/迅雷下载/",
                 path_mappings=(PathMapping("/share/CACHEDEV2_DATA/movie/迅雷下载", r"V:\迅雷下载"),),
             )
@@ -267,13 +267,13 @@ class XunleiCoreTests(unittest.TestCase):
 
             raw_json = (root / "xunlei_config.json").read_text(encoding="utf-8")
             self.assertNotIn("super-secret-token", raw_json)
-            self.assertEqual(load_xunlei_config(root).address, "http://192.168.50.32:21067")
+            self.assertEqual(load_xunlei_config(root).address, "http://192.0.2.32:21067")
             self.assertTrue(has_xunlei_token(creds))
             self.assertEqual(load_xunlei_token(creds), "super-secret-token")
 
     def test_target_folder_is_resolved_before_submission(self):
         created = []
-        client = XunleiClient("http://192.168.50.32:21067", "secret-tok",
+        client = XunleiClient("http://192.0.2.32:21067", "secret-tok",
                               transport=_mock_transport([], created_log=created))
         base = "/share/CACHEDEV2_DATA/movie/迅雷下载/"
         client.create_task(url="https://example.org/sample.mp4", name="sample.mp4", target_dir=base + "sample/")
@@ -301,7 +301,7 @@ class XunleiCoreTests(unittest.TestCase):
             }
         ]
         transport = _mock_transport(tasks_state)
-        client = XunleiClient("http://192.168.50.32:21067", "secret-tok", transport=transport)
+        client = XunleiClient("http://192.0.2.32:21067", "secret-tok", transport=transport)
         summary = client.device_summary()
         self.assertTrue(summary.connected)
         self.assertEqual(summary.device_name, "威联通-NAS51B303")
@@ -315,7 +315,7 @@ class XunleiCoreTests(unittest.TestCase):
         # OfflineProvider adapter (including automatic <500 MB sub-file filtering)
         created_log: list[dict] = []
         transport_filter = _mock_transport(tasks_state, created_log=created_log)
-        client_filter = XunleiClient("http://192.168.50.32:21067", "secret-tok", transport=transport_filter)
+        client_filter = XunleiClient("http://192.0.2.32:21067", "secret-tok", transport=transport_filter)
         provider = XunleiProvider(client_filter, filter_small_files=True, min_file_size_mb=500)
         magnet = Magnet("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&dn=BUNDLE", "MIDV-842")
         remote = provider.submit(magnet, "/share/CACHEDEV2_DATA/movie/迅雷下载/")
@@ -335,7 +335,7 @@ class XunleiCoreTests(unittest.TestCase):
 
     def test_unauthorized_token_rejected(self) -> None:
         transport = _mock_transport([], expected_token="right-token")
-        client = XunleiClient("http://192.168.50.32:21067", "wrong-token", transport=transport)
+        client = XunleiClient("http://192.0.2.32:21067", "wrong-token", transport=transport)
         with self.assertRaises(DownloadError) as ctx:
             client.device_summary()
         self.assertEqual(ctx.exception.failure, "config")
@@ -378,7 +378,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         saved = save_xunlei_settings(
             self.contract,
             {
-                "address": "http://192.168.50.32:21067",
+                "address": "http://192.0.2.32:21067",
                 "token": "secret-tok",
                 "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
                 "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
@@ -497,7 +497,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         save_xunlei_settings(
             self.contract,
             {
-                "address": "http://192.168.50.32:21067",
+                "address": "http://192.0.2.32:21067",
                 "token": "secret-tok",
                 "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
                 "auto_ingest": True,
@@ -649,7 +649,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         save_xunlei_settings(
             self.contract,
             {
-                "address": "http://192.168.50.32:21067",
+                "address": "http://192.0.2.32:21067",
                 "token": "secret-tok",
                 "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
                 "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
@@ -793,7 +793,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         save_xunlei_settings(
             self.contract,
             {
-                "address": "http://192.168.50.32:21067",
+                "address": "http://192.0.2.32:21067",
                 "token": "secret-tok",
                 "download_dir": "/share/CACHEDEV2_DATA/movie/迅雷下载/",
                 "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],

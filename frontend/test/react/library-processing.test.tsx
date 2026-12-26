@@ -132,7 +132,7 @@ it('媒体库下拉显示图标并将选中范围传入估算与同步', async (
   const selected = host.querySelector('button[aria-labelledby*="processingLibraryLabel"]')!;
   expect(selected.textContent).toContain('媒体库一');
   expect(selected.querySelector('[data-library="library-one"] svg')).not.toBeNull();
-  await click(buttonNamed('同步新增文件', host));
+  await click(await syncNewFiles(host));
   expect(document.querySelector('[data-processing-scope]')?.textContent).toContain('媒体库一');
   const request = fetcher.mock.calls.find(([url]) => String(url).startsWith('/api/library-processing?'))!;
   expect(new URL(String(request[0]), 'https://peach.test').searchParams.get('library_id')).toBe('library-one');
@@ -158,6 +158,11 @@ const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync
 const menuItem = (label: string) =>
   [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.querySelector('span > span')?.textContent === label);
 
+const syncNewFiles = async (host: Element) => {
+  await click(host.querySelector('[data-split-button] [aria-haspopup="true"]'));
+  return menuItem('同步新增文件');
+};
+
 const startFrom = async (element: Element | null | undefined) => {
   await click(element);
   await submit(document.querySelector('[data-modal-surface] form'));
@@ -175,7 +180,7 @@ it.each([
 ] as const)('%s 的确认范围、预估请求与提交保持一致', async (label, title, scope, command, estimate) => {
   const {fetcher, posts} = await open({status:'idle',new_asset_count:2});
   const host = await mount(card({toast:vi.fn()}));
-  if (label === '同步新增文件') await click(buttonNamed(label,host));
+  if (label === '仅发现新增文件') await click(buttonNamed(label,host));
   else {
     await click(host.querySelector('[data-split-button] [aria-haspopup="true"]'));
     await click(menuItem(label));
@@ -240,7 +245,7 @@ it('扫描与补全方式共用一颗主键加一个下拉，各自交自己的�
   const served = await open({ status: 'idle' }, () => ({ status: 'complete' }));
   const host = await mount(card({ toast: vi.fn() }));
 
-  await startFrom(buttonNamed('同步新增文件', host));
+  await startFrom(await syncNewFiles(host));
   await click(host.querySelector('[data-split-button] [aria-haspopup="true"]'));
   expect([...document.querySelectorAll('[role="menu"] [role="group"]')]
     .map(group => document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent)).toContain('媒体库维护');
@@ -267,7 +272,7 @@ it('启动只提交一次，进度用 GET 读回来，完成后给出回执与�
       : { status: 'complete', job_id: 'one', scanned: 9, identified: 4, candidates: 2 },
   );
   const host = await mount(card({ toast }));
-  await startFrom(buttonNamed('同步新增文件', host));
+  await startFrom(await syncNewFiles(host));
 
   expect(served.calls.map((call) => call.method)).toEqual(['POST', 'GET']);
   expect(host.querySelector('a[href="/review"]')).not.toBeNull();
@@ -292,7 +297,7 @@ it('补齐女优资料的读数进回执，冲突和未取得各自点名', asyn
         },
   );
   const host = await mount(card({ toast: vi.fn() }));
-  await startFrom(buttonNamed('同步新增文件', host));
+  await startFrom(await syncNewFiles(host));
 
   expect(served.posts()).toEqual([{incremental:true}]);
   expect(host.querySelector('[role="status"]')?.textContent).toContain(
@@ -323,7 +328,7 @@ it('运行态说清当前项目、动作与等待时长，处理慢只提示不�
   expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
   expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('2');
 
-  await click(buttonNamed('同步新增文件', host));
+  await click(buttonNamed('仅发现新增文件', host));
   expect(served.posts()).toEqual([]);
 });
 
@@ -363,7 +368,7 @@ it('失败时把问题清单折叠进错误提示，重试只交失败的那些�
   expect(logRow.querySelector('p')?.textContent).toBe(`完整记录：${LOG}`);
   expect(logRow.contains(buttonNamed('导出完整问题清单', host))).toBe(true);
   // 发现新增文件和原任务的定向重试分别保留入口。
-  expect(buttonNamed('同步新增文件', host)?.textContent).toBe('同步新增文件');
+  expect(buttonNamed('仅发现新增文件', host)?.textContent).toBe('仅发现新增文件');
 
   // 重试键属于错误提示，和别处 Note 的恢复动作一样是次级键；问题清单收起时仍可操作。
   const retry = buttonNamed('立即重试未完成项')!;
@@ -383,7 +388,7 @@ it('有可重试项时主按钮仍可发现新文件，定向重试保留独立�
   }, () => ({ status: 'running', job_id: 'two' }));
   const host = await mount(card({ toast: vi.fn() }));
 
-  await startFrom(buttonNamed('同步新增文件', host));
+  await startFrom(await syncNewFiles(host));
   expect(served.posts()).toEqual([{incremental:true}]);
 });
 
@@ -394,7 +399,7 @@ it('失败项都不可重试时仍能发现新增文件', async () => {
   });
   const host = await mount(card({ toast: vi.fn() }));
   expect(buttonNamed('立即重试未完成项')).toBeNull();
-  expect(buttonNamed('同步新增文件', host)?.textContent).toBe('同步新增文件');
+  expect(buttonNamed('仅发现新增文件', host)?.textContent).toBe('仅发现新增文件');
 });
 
 it('读不回来时留住已有进度，只在旁边说一句连接中断', async () => {
@@ -578,12 +583,12 @@ it('来源说没有的计数带千分位，等待时长按分、时、天进位'
 it('日常同步先显示流量预估，确认模式后才启动，取消不启动', async () => {
   const served = await open({ status: 'idle', speed_mode: 'standard' }, () => ({ status: 'running', job_id: 'one' }));
   const host = await mount(card({ toast: vi.fn() }));
-  await click(buttonNamed('同步新增文件', host));
+  await click(await syncNewFiles(host));
   expect(served.posts()).toEqual([]);
   expect(document.querySelector('[data-modal-surface]')?.textContent).toContain('可能让电脑变慢');
   await click(buttonNamed('取消', document.querySelector('[data-modal-surface]')!));
   expect(served.posts()).toEqual([]);
-  await click(buttonNamed('同步新增文件', host));
+  await click(await syncNewFiles(host));
   expect(document.querySelector('[data-modal-surface] [aria-label="流量预估"]')?.textContent).toContain('预计流量');
   expect(host.querySelector('[data-processing-controls]')).toBeNull();
   await chooseLow();
@@ -718,7 +723,7 @@ it('启动失败时提示弹窗保留模式选择和重试入口', async () => {
     ? { ok: false, status: 400, json: async () => ({ error: '媒体目录不可用' }) }
     : { ok: true, status: 200, json: async () => ({ status: 'idle' }) }));
   const host = await mount(card({ toast: vi.fn() }));
-  await click(buttonNamed('同步新增文件', host));
+  await click(await syncNewFiles(host));
   await chooseLow();
   await submit(document.querySelector('[data-modal-surface] form'));
   expect(document.querySelector('[data-modal-surface]')?.textContent).toContain('媒体目录不可用');

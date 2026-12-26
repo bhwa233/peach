@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet } from '../../api';
 import { indexUrl, PAGE_SIZE, type IndexPage, type IndexPerson } from '../index/index-data';
 import { QueryErrorNote } from '../components/query-error-note';
+import { Input as AriaInput } from 'react-aria-components';
 import { Button } from '@/components/base/buttons/button';
 import { t } from '../../i18n';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
@@ -89,7 +90,7 @@ function Schedule({ roster, refresh }: { roster: string[]; refresh(): void }) {
         <option value="">{t('catalog:organizer.allPerformers')}</option>
         {roster.map(name => <option key={name} value={name}>{name}</option>)}
       </select>
-      <input type="month" aria-label={t('catalog:organizer.calendar')} className="rounded-lg border border-separator-border bg-transparent p-1" value={month} onChange={e => setMonth(e.target.value)} />
+      <AriaInput type="month" aria-label={t('catalog:organizer.calendar')} className="rounded-lg border border-separator-border bg-transparent p-1" value={month} onChange={e => setMonth(e.target.value)} />
       {Object.entries({ s: t('catalog:organizer.solo'), d: t('catalog:organizer.magnets'), l: 'LTX', c: t('catalog:organizer.subs'), upcoming: t('catalog:actressCatalog.upcoming') }).map(([key, label]) =>
         <Button key={key} size="small" variant={filters.includes(key) ? 'primary' : 'secondary'} onClick={() => {
           setPages({});

@@ -66,7 +66,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
   });
 
   const cleanupCards = [
-    { path: '/data-cleanup', label: '扫描与采集', skeleton: 'cleanup', names: ['同步新增文件', '更多同步方式'] },
+    { path: '/data-cleanup', label: '扫描与采集', skeleton: 'cleanup', names: ['仅发现新增文件', '更多同步方式'] },
     { path: '/data-cleanup/media-repair', label: '媒体修复', skeleton: 'cleanup/media-repair', names: ['开始修复'] },
   ];
   for (const viewport of [DESKTOP, MOBILE]) for (const item of cleanupCards) {
@@ -94,7 +94,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         const faces = await waitingActionFaces(page, `[data-skeleton="${item.skeleton}"] [data-skeleton-action]`);
         assert.deepEqual(faces.map(face => face.name).filter(Boolean), item.names);
         for (const face of faces) assertDisabledFace(face, expected);
-        const buttons = page.locator(`${card} footer button`).filter({ hasText: /同步新增文件|开始修复/ }).or(
+        const buttons = page.locator(`${card} footer button`).filter({ hasText: /仅发现新增文件|开始修复/ }).or(
           page.locator(`${card} footer button[aria-label="更多同步方式"]`));
         const sizes = await buttons.evaluateAll(nodes => nodes.map(node => {
           const box = node.getBoundingClientRect();

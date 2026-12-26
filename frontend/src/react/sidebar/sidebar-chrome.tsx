@@ -17,7 +17,7 @@ import { Button as AriaButton } from 'react-aria-components';
 
 import { subscribeTheme, themeIsDark } from '@peach/appearance';
 import { api, esc, icon } from '@peach/legacy/core';
-import { MEDIA_SOURCE_ICONS, wireAnchoredMenu } from '@peach/legacy/ui';
+import { MEDIA_SOURCE_ICONS } from '@peach/legacy/ui';
 import { Button } from '@/components/base/buttons/button';
 
 import { orderLibraries, publishLibraries, type LibraryRow } from '../../library-catalog';

@@ -3260,6 +3260,17 @@
       "address": "请填写 {{client}} 的地址。"
     },
     "xunlei": {
+      "provider": "迅雷 NAS",
+      "emptyLink": "空链接",
+      "noMetadata": "未解析到可用资源元数据",
+      "noFileName": "未获取到资源文件名",
+      "previous": "旧版",
+      "missingMapping": "未配置对应的本地挂载路径映射",
+      "noVideos": "本地路径未找到视频文件：{{path}}",
+      "taskMissing": "任务不存在",
+      "incomplete": "下载完成后才能入库",
+      "parseLink": "解析下载链接失败",
+      "parse": "解析失败",
       "invalidAddress": "迅雷代理地址必须是有效的 http:// 或 https:// 地址",
       "notConfigured": "尚未配置迅雷 NAS 代理地址",
       "unreachable": "无法连接到迅雷 NAS 代理：{{error}}",
@@ -3275,6 +3286,32 @@
       "revealMissing": "本地映射路径下未找到该文件",
       "revealFailed": "无法在资源管理器中打开该文件"
     }
+  },
+  "mcp": {
+    "status": "获取威联通 NAS 迅雷代理连接状态、设备名、实时速率、磁盘剩余空间及队列汇总。",
+    "tasks": "查询 NAS 迅雷下载任务列表，附带 Peach 媒体库实时联动状态（ingested/ready_to_ingest/upgrade/duplicate/untracked）。",
+    "state": "按任务状态筛选，默认 all。",
+    "keyword": "按任务名、番号或路径关键字筛选。",
+    "pending": "为 true 时仅返回尚未入库 Peach 的任务。",
+    "taskLimit": "最多返回条数（1-200，默认 50）。",
+    "resolve": "解析 magnet/ed2k/HTTP 链接（支持单空格或换行分隔），过滤小于阈值的文件与种子内广告小文件，并与 Peach 媒体库查重及识别洗版升级。",
+    "links": "一条或多条下载链接（字符串支持单空格或换行分隔）。",
+    "filter": "是否过滤小于阈值的文件与种子内小文件，默认 true。",
+    "minSize": "最小文件体积阈值（MB），默认 500。",
+    "submit": "自动解析、按体积过滤（默认 >=500 MB 含种子子文件 sub_file_index）并查重后，批量提交下载任务到威联通 NAS 迅雷。",
+    "submitLinks": "一条或多条 magnet/ed2k/HTTP 链接（支持单空格或换行分隔）。",
+    "filterSubfiles": "默认 true，自动剔除小体积链接与种子内小文件。",
+    "submitSize": "最小文件体积阈值（MB），默认 500。",
+    "skipExisting": "默认 true，跳过 Peach 或迅雷队列已有同规格资源（检测到洗版升级仍默认保留）。",
+    "allowUpgrade": "默认 true，对 4K / LTX / 无码破解等更高规格资源放行洗版下载。",
+    "directory": "可选 NAS 保存目录，留空使用已配置的默认下载目录。",
+    "actions": "对 NAS 迅雷任务执行批量操作：pause（暂停）、resume（继续）、delete（删除记录，默认不删盘上文件）、ingest（触发 Peach 入库）或 clear_ingested（清理全部已入库任务记录）。",
+    "taskIds": "任务 ID 列表（clear_ingested 时可省略）。",
+    "deleteFiles": "仅 delete 生效，是否连同 NAS 磁盘文件一起删除，默认 false。",
+    "search": "检索 Peach 本地媒体库，按番号、标题、艺人、厂牌或路径查询已入库影片的分辨率、路径与观看记录。",
+    "query": "检索词（番号如 SSIS-743、艺人名、厂牌名或片名片段）；留空返回最近入库。",
+    "searchLimit": "最多返回条数（1-100，默认 20）。",
+    "instructions": "Peach 本地媒体库与威联通 NAS 迅雷下载管理 MCP 服务。"
   },
   "jobMessage": {
     "tasteHistory": {

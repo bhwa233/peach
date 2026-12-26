@@ -332,7 +332,7 @@ class OfflineProvider(Protocol):
 
 PROVIDER_LABELS = {"115": "115", "pikpak": "PikPak"}
 #: 本地下载器不参与云下载的默认渠道表；只在渠道发现里出现。
-LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "aria2": "aria2", "xunlei": "迅雷 NAS"}
+LOCAL_PROVIDER_LABELS = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "aria2": "aria2", "xunlei": interface_text.text("server:errors.xunlei.provider")}
 
 # ---------------------------------------------------------------- 时间
 

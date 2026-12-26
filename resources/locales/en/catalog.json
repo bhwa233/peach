@@ -913,7 +913,7 @@
     "more": "Load more videos",
     "page": "Loaded {{page}} of {{pages}} pages · Showing {{count}} videos",
     "upgrade": "Other editions",
-    "local": "Local edition · {{version}}",
+    "localVersion": "Local edition · {{version}}",
     "search": "Search",
     "noMatch": "No results match this edition.",
     "send": "Download with Xunlei",
