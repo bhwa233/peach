@@ -31,7 +31,7 @@ export function scanCardSkeletonHtml(): string {
     .map(([href, label]) => `<a href="${href}" class="inline-flex items-center justify-center gap-1 whitespace-nowrap font-sans rounded-sm text-body-medium text-accent-600"><span>${label}</span>${islandGlyph('arrow-up', 'size-(--icon-inline) shrink-0 rotate-90')}</a>`).join('');
   return island(`<section aria-label="${t('manage:scanFetch.title')}" class="${fieldsetClass('stack')}" data-cleanup-task data-cleanup-processing>
         ${cardText(t('manage:scanFetch.title'), SCAN_CARD_TEXT, 'stack', `<div class="w-full max-w-80"><p class="mb-1 text-body-2-medium text-text-secondary">${t('manage:shared.library')}</p>${islandSelect(bar, { attrs: `${unavailable} aria-label="${t('manage:shared.library')}"` })}</div>`)}
-        <footer class="${FIELDSET_FOOT.stack}">${links}<span data-button-group data-split-button data-variant="primary">${islandButton({ label: t('manage:syncMenu.syncNewFiles'), attrs: waitingAction })}${islandButton({ glyph: 'chevron-down', attrs: `${waitingAction} aria-label="${t('manage:syncMenu.moreOptions')}"` })}</span></footer>
+        <footer class="${FIELDSET_FOOT.stack}">${links}<span data-button-group data-split-button data-variant="primary">${islandButton({ label: t('manage:syncMenu.findNewOnly'), attrs: waitingAction })}${islandButton({ glyph: 'chevron-down', attrs: `${waitingAction} aria-label="${t('manage:syncMenu.moreOptions')}"` })}</span></footer>
       </section>`);
 }
 

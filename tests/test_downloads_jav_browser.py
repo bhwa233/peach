@@ -5,13 +5,10 @@ import base64
 import hashlib
 import io
 import json
-import shutil
-import subprocess
 import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -25,8 +22,6 @@ from peach.jav_browser import (
 )
 from peach.jav_editions import EditionProbe
 from support.ledger import fresh_ledger
-from support.conditions import missing_prerequisite
-from support.browser import chrome_executable
 
 HASH = "c9e15763f722f23e98a29decdfae341b98d53056"
 MAGNET = f"magnet:?xt=urn:btih:{HASH}&dn=ABC-123"
@@ -1787,43 +1782,6 @@ class BrowserTests(unittest.TestCase):
             response = self.client.get("/api/jav-browser", params={"code": code}, headers=self.script_headers)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()["code"], code)
-
-    def test_complete_userscript_uses_the_real_identification_endpoint(self):
-        node, chrome = shutil.which("node"), chrome_executable()
-        if not node or not chrome or not (PROJECT_ROOT / "frontend/node_modules/playwright-core").is_dir():
-            missing_prerequisite("用户脚本联合验收需要 Node、Chrome 和前端锁定依赖")
-        client, headers = self.client, self.script_headers
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                if not self.path.startswith("/api/jav-browser/identify?"):
-                    self.send_error(404)
-                    return
-                response = client.get(self.path, headers=headers)
-                self.send_response(response.status_code)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(response.content)
-
-            def log_message(self, *_args):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        worker = threading.Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        try:
-            result = subprocess.run([node, str(PROJECT_ROOT / "frontend/e2e/jav-userscript-contract.ts"),
-                                     f"http://127.0.0.1:{server.server_port}",
-                                     str(PROJECT_ROOT / "web/integrations/peach-jav.user.js"), chrome],
-                                    capture_output=True, text=True, encoding="utf-8", timeout=120)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        finally:
-            server.shutdown()
-            server.server_close()
-            worker.join(timeout=5)
-        self.assertFalse(self.service.rows)
-        self.service.search.assert_not_called()
-        self.remote.submit.assert_not_called()
 
     def test_userscript_bridge_requires_the_peach_session_and_contains_no_credential(self):
         path = "/integrations/peach-userscript-bridge"

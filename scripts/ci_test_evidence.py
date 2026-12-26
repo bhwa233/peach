@@ -55,7 +55,7 @@ def expected_jobs(plan: dict) -> set[str]:
     names.update(f"{row['os']} / Python {row['python']} / {row['scope']} / {row['shard_index']}"
                  for row in plan['matrix']['include'])
     if plan['frontend']:
-        names.add('island 产物与前端测试')
+        names.add('island 产物与前端检查')
     if plan['vendor']:
         names.add('固定前端依赖')
     if plan['wheel']:

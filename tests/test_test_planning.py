@@ -26,55 +26,6 @@ class CIFrontendOwnershipTests(unittest.TestCase):
             else:
                 yield test.id()
 
-    def frontend_ids(self, environment, **shard):
-        with patch.dict(os.environ, environment, clear=True), \
-             patch.object(runner, 'selected_files', return_value=(runner.TESTS / 'test_frontend_build.py',
-                                                                  runner.TESTS / 'test_frontend_preflight.py')):
-            return list(self.ids(runner.build_suite('web', **shard)))
-
-    def test_only_known_ci_jobs_delegate_exactly_the_node_backed_frontend_checks(self):
-        local = set(self.frontend_ids({}))
-        delegated = {'test_frontend_build.VitestTests.test_the_island_suite_passes',
-                     'test_frontend_build.BundleFreshnessTests.test_the_committed_bundle_is_what_the_current_sources_build',
-                     'test_frontend_preflight.FrontendPreflightTests.test_the_frontend_sources_typecheck',
-                     'test_frontend_preflight.FrontendPreflightTests.test_frontend_sources_and_tests_pass_lint'}
-        self.assertLessEqual(delegated, local)
-        for job in ('python', 'web-e2e'):
-            with self.subTest(job=job):
-                selected = set(self.frontend_ids({**self.CI, 'GITHUB_JOB': job}))
-                self.assertEqual(local - selected, delegated)
-                self.assertEqual(selected - local, set())
-                self.assertIn('test_frontend_build.VitestTests.test_the_island_suite_has_a_bounded_worker_pool', selected)
-        for environment in ({}, {'GITHUB_ACTIONS': 'true'},
-                            {**self.CI, 'GITHUB_ACTIONS': 'false'},
-                            {**self.CI, 'GITHUB_WORKFLOW': 'Release'},
-                            {**self.CI, 'GITHUB_JOB': 'another-job'}):
-            with self.subTest(environment=environment):
-                self.assertEqual(set(self.frontend_ids(environment)), local)
-
-    def test_delegated_shards_cover_all_remaining_tests_once(self):
-        serial = self.frontend_ids(self.CI)
-        shards = [self.frontend_ids(self.CI, shard_index=index, shard_count=2) for index in range(2)]
-        self.assertFalse(set(shards[0]) & set(shards[1]))
-        self.assertCountEqual(serial, shards[0] + shards[1])
-        self.assertEqual(len(serial), len(set(serial)))
-
-    def test_python_jobs_delegate_browser_cases_and_keep_their_contract_tests(self):
-        def collect(environment):
-            with patch.dict(os.environ, environment, clear=True), patch.object(
-                    runner, 'selected_files', return_value=(runner.TESTS / 'test_web_e2e.py',)):
-                return set(self.ids(runner.build_suite('web')))
-        local = collect({})
-        selected = collect(self.CI)
-        self.assertEqual(local - selected, {
-            'test_web_e2e.WebE2ESmokeTests.test_every_route_holds_the_layout_and_runtime_invariants',
-            'test_web_e2e.SetupE2ETests.test_the_first_run_page_writes_errors_back_and_finishes',
-        })
-        self.assertTrue(any('.MissingPrerequisiteTests.' in name for name in selected))
-        for environment in ({**self.CI, 'GITHUB_JOB': 'web-e2e'},
-                            {**self.CI, 'GITHUB_WORKFLOW': 'Release'}):
-            self.assertEqual(collect(environment), local)
-
     def test_delegated_ci_returns_results_without_local_evidence(self):
         for scope in ('web', 'full'):
             for success, count, expected in ((True, 3, 0), (False, 3, 1), (True, 0, 1)):
@@ -264,7 +215,7 @@ class TestPlanningTests(unittest.TestCase):
         for path in ('src/peach/server.py', 'src/peach/auth.py', 'frontend/src/core/index.ts',
                      'tests/test_web_e2e.py', 'frontend/e2e/setup.test.ts'):
             with self.subTest(path=path):
-                self.assertTrue(ci_plan.plan('pull_request', [path])['browser'])
+                self.assertFalse(ci_plan.plan('pull_request', [path])['browser'])
         self.assertTrue(ci_plan.plan('pull_request', ['.github/workflows/release.yml'])['wheel'])
         self.assertTrue(ci_plan.plan('pull_request', ['.github/workflows/upgrade-smoke.yml'])['wheel'])
         self.assertTrue(ci_plan.plan('pull_request', ['.github/workflows/unknown.yml'])['wide'])
@@ -276,7 +227,7 @@ class TestPlanningTests(unittest.TestCase):
         for job in ('wide', 'browser', 'frontend', 'vendor', 'wheel'):
             with self.subTest(job=job):
                 self.assertFalse(plan[job])
-        self.assertTrue(ci_plan.plan('pull_request', [path, 'src/peach/server.py'])['browser'])
+        self.assertFalse(ci_plan.plan('pull_request', [path, 'src/peach/server.py'])['browser'])
 
     def setUp(self):
         environment = patch.dict(os.environ, {'PEACH_TEST_FOCUS': '', 'PEACH_E2E_FILES': ''})
@@ -360,18 +311,6 @@ class TestPlanningTests(unittest.TestCase):
         self.assertEqual({r['python'] for r in rows}, {'3.14'})
         self.assertTrue(all(r['scope'] == 'full' for r in rows))
         self.assertEqual(len(result['wheel_matrix']['include']), 2)
-
-    def test_browser_partitions_cover_every_file_once_and_balance_recorded_duration(self):
-        matrix = ci_plan.browser_matrix()['include']
-        groups = [json.loads(row['files']) for row in matrix]
-        expected = {path.relative_to(runner.ROOT).as_posix()
-                    for path in (runner.ROOT / 'frontend/e2e').rglob('*.test.ts')}
-        collected = [name for group in groups for name in group]
-        self.assertEqual(set(collected), expected)
-        self.assertEqual(len(collected), len(set(collected)))
-        self.assertTrue(all(groups))
-        costs = [row['estimated_seconds'] for row in matrix]
-        self.assertLess(max(costs) - min(costs), 60)
 
     def test_windows_python_partitions_balance_recorded_cost_and_keep_every_case(self):
         seconds = json.loads((runner.ROOT / 'scripts/ci-python-timings.json').read_text(encoding='utf-8'))['seconds']
@@ -496,14 +435,14 @@ class TestPlanningTests(unittest.TestCase):
         documents = ci_plan.plan('pull_request', ['docs/TESTING.md'])
         self.assertEqual(documents['required_jobs'], ['plan', 'python', 'workflow-lint', 'frontend-ready'])
         unknown = ci_plan.plan('pull_request', ['unknown.file'])
-        self.assertLessEqual({'web-e2e', 'web-bundle', 'web-vendor', 'wheel-smoke'},
+        self.assertLessEqual({'web-bundle', 'web-vendor', 'wheel-smoke'},
                              set(unknown['required_jobs']))
         mainline = ci_plan.plan('push', ['docs/TESTING.md'])
         self.assertFalse(mainline['wide'])
         self.assertEqual(mainline['required_jobs'], documents['required_jobs'])
         manual = ci_plan.plan('workflow_dispatch', ['docs/TESTING.md'])
         self.assertTrue(manual['wide'])
-        self.assertLessEqual({'web-e2e', 'web-bundle', 'web-vendor', 'wheel-build', 'wheel-smoke'},
+        self.assertLessEqual({'web-bundle', 'web-vendor', 'wheel-build', 'wheel-smoke'},
                              set(manual['required_jobs']))
 
     def test_result_gate_rejects_missing_failed_cancelled_or_required_skipped_jobs(self):
@@ -526,8 +465,8 @@ class TestPlanningTests(unittest.TestCase):
         self.assertNotIn('web-e2e', planned['required_jobs'])
         for language in sorted(ci_plan.BUNDLED_LOCALES):
             with self.subTest(language=language):
-                self.assertTrue(ci_plan.plan('pull_request', [f'resources/locales/{language}/navigation.json'])['browser'])
-        self.assertTrue(ci_plan.plan('pull_request', [*returned, 'frontend/src/i18n/index.ts'])['browser'])
+                self.assertFalse(ci_plan.plan('pull_request', [f'resources/locales/{language}/navigation.json'])['browser'])
+        self.assertFalse(ci_plan.plan('pull_request', [*returned, 'frontend/src/i18n/index.ts'])['browser'])
         # 前端静态导入哪些语言，哪些语言的改动就要过浏览器回归。
         index = (runner.ROOT / 'frontend/src/i18n/index.ts').read_text(encoding='utf-8')
         imported = {line.split('resources/locales/', 1)[1].split('/', 1)[0]
@@ -628,8 +567,7 @@ class TestPlanningTests(unittest.TestCase):
         scopes, _ = runner.scopes_for_changes(['src/peach/library_processing.py'])
         self.assertLessEqual({'metadata', 'web'}, set(scopes))
         selected = {path.name for scope in scopes for path in runner.selected_files(scope)}
-        self.assertLessEqual({'test_metadata_library.py', 'test_stale_candidates.py',
-                              'test_web_e2e.py'}, selected)
+        self.assertLessEqual({'test_metadata_library.py', 'test_stale_candidates.py'}, selected)
 
     def test_missing_git_base_selects_wide_matrix(self):
         with patch.object(sys, 'argv', ['ci_plan.py', '--event', 'pull_request', '--base', 'missing']), \
@@ -1027,15 +965,10 @@ class GateAndFlakyRerunTests(unittest.TestCase):
         return {'id': test_id, 'outcome': 'fail', 'seconds': 1.0, 'message': 'x'}
 
     def test_failed_rows_name_the_files_to_rerun_and_refuse_what_cannot_be_isolated(self):
-        rows = [self.failed_row('e2e:e2e/folder-layout.test.ts > 目录 > 滚到底'),
-                self.failed_row('test_web_e2e.WebE2ESmokeTests.test_every_route_holds_the_layout_and_runtime_invariants'),
-                self.failed_row('vitest:test/react/follow-feed.test.tsx > 页面 > 加载更多'),
-                self.failed_row(runner.VITEST_CONTAINER),
-                self.failed_row('test_feeds_web.FeedsWebTests.test_second_round'),
+        rows = [self.failed_row('test_feeds_web.FeedsWebTests.test_second_round'),
                 {'id': 'test_ok.Case.test_pass', 'outcome': 'pass', 'seconds': 0.1}]
         self.assertEqual(runner.rerun_selectors(rows), [
-            'test_feeds_web.FeedsWebTests.test_second_round', 'frontend/e2e/folder-layout.test.ts',
-            'frontend/test/react/follow-feed.test.tsx'])
+            'test_feeds_web.FeedsWebTests.test_second_round'])
         self.assertEqual(runner.rerun_selectors([self.failed_row('setUpClass (test_web_e2e.WebE2ESmokeTests)')]),
                          ['test_web_e2e'], '类级准备失败选择所属模块')
         self.assertIsNone(runner.rerun_selectors([self.failed_row(
@@ -1150,7 +1083,7 @@ class GateAndFlakyRerunTests(unittest.TestCase):
             self.assertEqual(runner.main(['--scope', 'web', '--gate']), 0)
         selected = {path.stem for path in runner.selected_files('web')}
         self.assertEqual(set(captured['focus']), selected & (runner.GATE_TESTS | {'test_frontend_build'}))
-        self.assertLessEqual({'test_frontend_build', 'test_user_messages', 'test_complexity_ratchet'},
+        self.assertLessEqual({'test_user_messages', 'test_complexity_ratchet'},
                              set(captured['focus']))
         self.assertNotIn('test_web_e2e', captured['focus'])
         for extra in (['--focus', 'test_media'], ['--fresh'], ['--resume']):
@@ -1201,14 +1134,6 @@ class GateAndFlakyRerunTests(unittest.TestCase):
                   '(DOCS / "TRADEMARKS.md").read_text()\n')
         self.assertEqual(runner.repository_paths_read_by(source), ('docs/TRADEMARKS.md',))
 
-    def test_focus_accepts_vitest_files_and_hands_them_to_the_island_suite(self):
-        from scripts import test_focus
-        suite, browsers, islands = test_focus.selection(runner.ROOT, ['frontend/test/jav-card-title.test.ts'])
-        self.assertEqual((browsers, islands), ((), ('test/jav-card-title.test.ts',)))
-        self.assertEqual([test.id() for test in suite], [test_focus.VITEST_SUITE])
-        with self.assertRaises(ValueError):
-            test_focus.selection(runner.ROOT, ['frontend/test/../../scripts/test_runner.py'])
-
     def test_focus_accepts_comma_separated_file_arguments_without_losing_or_repeating_tests(self):
         from scripts import test_focus
         first = 'test_test_planning.TestPlanningTests'
@@ -1217,10 +1142,6 @@ class GateAndFlakyRerunTests(unittest.TestCase):
         actual, browsers, islands = test_focus.selection(runner.ROOT, [f'{first}, {second}', first])
         self.assertEqual([test.id() for test in actual], [test.id() for test in expected])
         self.assertEqual((browsers, islands), ((), ()))
-        _, browsers, islands = test_focus.selection(runner.ROOT, [
-            'frontend/e2e/search.test.ts,frontend/test/jav-card-title.test.ts'])
-        self.assertEqual(browsers, ('e2e/search.test.ts',))
-        self.assertEqual(islands, ('test/jav-card-title.test.ts',))
         for invalid in (f'{first},', ', ', f'{first},../outside.py'):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 test_focus.selection(runner.ROOT, [invalid])

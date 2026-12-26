@@ -95,7 +95,7 @@ class CopyFinalStateTests(unittest.TestCase):
                          "docs/zh-CN/README.md", "docs/zh-CN/dev/WRITING.md", "docs/zh-CN/maintain/RELEASING.md",
                          "web/index.html",
                          "src/peach/web_entity.py",
-                         "tests/test_web_ui.py",
+                         "tests/test_web_settings.py",
                          ".claude/skills/peach-worktree/SKILL.md"):
             self.assertIn(required, picked)
         self.assertFalse(any(path.startswith("frontend/src/") for path in picked))

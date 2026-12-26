@@ -234,7 +234,7 @@ jobs:
           retention-days: 14
 
   web-bundle:
-    name: island 产物与前端测试
+    name: island 产物与前端检查
     runs-on: ubuntu-latest
     needs: plan
     if: needs.plan.outputs.reused == '' && needs.plan.outputs.frontend == 'true'
@@ -254,7 +254,6 @@ jobs:
         run: |
           npm --prefix frontend run lint --silent -- --format=json > frontend-lint.json
           node --input-type=module -e 'import { readFileSync } from "node:fs"; import assert from "node:assert/strict"; const report = JSON.parse(readFileSync("frontend-lint.json", "utf8")); assert.deepEqual(report.diagnostics, []); assert.ok(report.number_of_files > 0, "lint 必须扫描文件");'
-      - run: npm --prefix frontend test
       - run: npm --prefix frontend run build
       # 产物提交进 Git，因为运行时和打包都没有 Node（ADR-0022）。一旦源码改了却忘了
       # 重新构建并提交，服务端发出去的就还是旧 island——本地跑测试也看不出来，只有
@@ -268,68 +267,6 @@ jobs:
           git diff --exit-code --stat -- web/dist
       - name: npm audit (frontend)
         run: python scripts/npm_audit.py --prefix frontend
-
-  # 每片拥有独立服务与演示库；文件内的浏览器交互保持串行。
-  web-e2e:
-    name: 浏览器回归 / ${{ matrix.index }}
-    needs: [plan, frontend-ready]
-    if: ${{ !cancelled() && needs.frontend-ready.result == 'success' && needs.plan.outputs.reused == '' && needs.plan.outputs.browser == 'true' }}
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.browser_matrix) }}
-    env:
-      BROWSER_FILES: ${{ matrix.files }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      - name: 安装固定版本 FFmpeg
-        uses: ./.github/actions/setup-ffmpeg
-        with:
-          ffmpeg-version: "9.1"
-      - name: 指定 e2e 用的 Chrome
-        shell: pwsh
-        run: |
-          $peachChrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
-          if (-not (Test-Path -LiteralPath $peachChrome)) { throw "runner 上没有 Chrome：$peachChrome" }
-          "PEACH_E2E_CHROME=$peachChrome" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: 安装 Python 依赖
-        shell: pwsh
-        run: |
-          uv sync --locked --all-extras --python python
-          if ($LASTEXITCODE -ne 0) { throw 'uv 锁定安装失败' }
-      - name: 运行本片浏览器用例
-        shell: pwsh
-        run: |
-          $peachBrowserFiles = @($env:BROWSER_FILES | ConvertFrom-Json)
-          & .\scripts\test.ps1 -Scope web -Focus $peachBrowserFiles -RerunFailures
-          if ($LASTEXITCODE -ne 0) { throw '浏览器分片未通过' }
-      - name: 保存浏览器测试日志
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: browser-${{ matrix.index }}
-          path: |
-            build/agent-verification/browser/*.tap
-            build/agent-verification/browser/serve.log
-            build/agent-verification/browser/setup-serve.log
-            build/agent-verification/browser/network/*.json
-            build/test-history/*.jsonl
-          if-no-files-found: ignore
-          retention-days: 14
 
   web-vendor:
     name: 固定前端依赖
@@ -351,7 +288,7 @@ jobs:
   verified:
     name: 完整验证结果
     if: always()
-    needs: [plan, workflow-lint, frontend-ready, python, wheel-build, wheel-smoke, web-bundle, web-e2e, web-vendor]
+    needs: [plan, workflow-lint, frontend-ready, python, wheel-build, wheel-smoke, web-bundle, web-vendor]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

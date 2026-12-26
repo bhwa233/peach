@@ -191,7 +191,7 @@ class GitHubTestEvidenceTests(unittest.TestCase):
         plan = self.plan | {'frontend': True, 'vendor': True, 'wheel': True, 'browser': True,
                             'wheel_matrix': {'include': [{'os': 'windows-latest', 'python': '3.14'}]},
                             'browser_matrix': {'include': [{'index': 0}, {'index': 1}]}}
-        self.assertTrue({'island 产物与前端测试', '固定前端依赖', 'wheel-build',
+        self.assertTrue({'island 产物与前端检查', '固定前端依赖', 'wheel-build',
                          'wheel 最小安装 / windows-latest / 3.14', '浏览器回归 / 0',
                          '浏览器回归 / 1'} <= evidence.expected_jobs(plan))
 

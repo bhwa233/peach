@@ -40,7 +40,6 @@ BASELINE: dict[str, int] = {
     "test_fastapi_api.py": 4,
     "test_follow_assets.py": 1,
     "test_follow_web.py": 1,
-    "test_frontend_build.py": 18,
     "test_job_status.py": 1,
     "test_metadata_library.py": 3,
     "test_repo_hygiene.py": 1,
@@ -50,8 +49,6 @@ BASELINE: dict[str, int] = {
     "test_studio_site_harvest.py": 1,
     "test_subprocess_encoding.py": 2,
     "test_tray.py": 3,
-    "test_web_js.py": 1,
-    "test_web_ui.py": 14,
     "test_windows_update.py": 3,
 }
 

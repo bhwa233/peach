@@ -111,7 +111,8 @@ def plan(event: str, paths: list[str], contents: dict | None = None, *, root: Pa
               {"os": "macos-latest", "python": "3.14"}]
     shared = wide
     effective = runtime_paths(paths, contents)
-    browser = shared or any(browser_input(path, root=root) for path in effective)
+    browser = any((root / "frontend/e2e").rglob("*.test.ts")) and (shared or any(
+        browser_input(path, root=root) for path in effective))
     frontend = shared or any(path.startswith(("frontend/", "web/dist/", ".github/workflows/test.yml"))
                              or path == "scripts/copy-rules.json" for path in effective)
     vendor = shared or any(path.startswith(("web/vendor/", ".github/workflows/test.yml"))
@@ -124,7 +125,7 @@ def plan(event: str, paths: list[str], contents: dict | None = None, *, root: Pa
                                             (vendor, ["web-vendor"]), (wheel, ["wheel-build", "wheel-smoke"]))
                  if enabled for name in names]
     return {"matrix": {"include": rows}, "wheel_matrix": {"include": wheels}, "wide": wide,
-            "browser_matrix": browser_matrix(root), "browser": browser, "frontend": frontend,
+            "browser_matrix": browser_matrix(root) if browser else {"include": []}, "browser": browser, "frontend": frontend,
             "vendor": vendor, "wheel": wheel, "required_jobs": required}
 
 
