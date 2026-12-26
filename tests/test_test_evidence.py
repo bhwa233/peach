@@ -712,10 +712,11 @@ class CheckpointTests(ReceiptFixture, unittest.TestCase):
         self.assertTrue(progress.complete())
 
     def test_unrelated_python_failure_survives_browser_aggregation(self):
-        smoke = next(case for case in runner.CI_BROWSER_TESTS if '.WebE2E' in case)
+        smoke = next(case for case in test_resume.CONTAINERS if '.WebE2E' in case)
         ids = ['e2e:e2e/smoke.test.ts > failure', smoke,
                'test_web_e2e.SourcePolicyTests.test_contract']
-        selectors = runner.rerun_selectors([{'id': name, 'outcome': 'fail'} for name in ids])
+        with mock.patch.object(test_resume, 'container_files', return_value=['frontend/e2e/smoke.test.ts']):
+            selectors = runner.rerun_selectors([{'id': name, 'outcome': 'fail'} for name in ids])
         self.assertEqual(selectors, ['test_web_e2e.SourcePolicyTests.test_contract', 'frontend/e2e/smoke.test.ts'])
 
     def test_setup_failure_selects_the_whole_module(self):
