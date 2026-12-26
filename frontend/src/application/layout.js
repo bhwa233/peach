@@ -241,11 +241,11 @@ export function paintListTitle(){
   const label=!manageSection()&&isCatalogPath(path)?STATE_LABELS[state.state]||'':'';
   el.hidden=!label;if(label)el.textContent=label;
   const heading=$('#catalogPageHeading');
-  heading.hidden=!!manageSection()||!isCatalogPath(path)||!!label||state.jav==='1';
+  heading.hidden=!state.q?.trim()||!!manageSection()||!isCatalogPath(path)||!!label||state.jav==='1';
   paintCatalogPageTitle(heading,state.q);
 }
 
-/* 首页标题跟着搜索词走：搜出来的这一屏是这个词的结果，不再是首页。清掉搜索词回到「首页」。 */
+/* 首页标题跟着搜索词走：搜出来的这一屏是这个词的结果，不再是首页。清掉搜索词后隐藏标题行。 */
 export function paintCatalogPageTitle(heading,query){
   const title=heading?.querySelector('[data-page-title]');if(!title)return;
   const words=String(query||'').trim();

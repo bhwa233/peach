@@ -19,12 +19,14 @@ import { UNSAFE_PortalProvider } from 'react-aria';
 import { detailPosterUrl, releaseHoverPreviews } from '@peach/card-art';
 import { fitSkeleton, revealTexts } from '@peach/legacy/ui';
 
+import { prefetchPlayerMemory } from '../../player/memory';
+import { cancelPrefetch } from '../../player/stream';
 import { detailSkeletonBody } from '../../board-skeleton';
 import { revealCardCover, takeCardCover } from '../jav-detail/card-cover-entry';
 import { applyTheaterMode, closePlayerMenu, ensureVideojs, type PlayerResume } from '../../player';
 import { adoptToasts, overlayHost, topOverlay } from '../components/overlay-host';
 import { followItemKey, prefetchFollowDetail, type FollowDetailActions, type FollowDetailProps } from '../follow-detail/follow-detail';
-import { chooseItem, itemKey, prefetchItemDetail, queueKey, type DetailQueue, type ItemDetailActions, type ItemDetailProps } from '../item-detail/item-detail';
+import { chooseItem, itemKey, prefetchItemDetail, warmItemDetail, queueKey, type DetailQueue, type ItemDetailActions, type ItemDetailProps } from '../item-detail/item-detail';
 import { ItemDetailPage } from '../item-detail/item-detail-page';
 import { javDetailKey, prefetchJavDetail, type JavDetailProps } from '../jav-detail/jav-detail';
 import { queryClient } from '../query';
@@ -95,6 +97,9 @@ function paint(): void {
 function StageTree({ view: current }: { view: View | null }) {
   return (
     <>
+      {current?.content.kind === 'item' ? <div id="stageBackdrop" data-stage-backdrop="" aria-hidden="true"
+        onPointerDown={() => { dismissArmed = true }}
+        onClick={() => { if (dismissArmed) requestClose() }} /> : null}
       {current ? <StageDialog key={current.generation} view={current} /> : null}
       <Miniplayer />
     </>
@@ -136,10 +141,26 @@ function StageDialog({ view: current }: { view: View }) {
       event.preventDefault();
       requestEscape();
     };
+    const host = dialog.parentElement!;
+    const fullscreen = () => {
+      if (dialog.dataset.stageKind !== 'item') return;
+      toggleStageModes(document.fullscreenElement === host || !!stageHost().player.settings().theaterMode);
+    };
     dialog.addEventListener('cancel', cancel);
-    return () => dialog.removeEventListener('cancel', cancel);
+    host.addEventListener('fullscreenchange', fullscreen);
+    return () => {
+      dialog.removeEventListener('cancel', cancel);
+      host.removeEventListener('fullscreenchange', fullscreen);
+    };
   }, []);
   const { phase, content } = current;
+  useLayoutEffect(() => {
+    if (content.kind !== 'item') return;
+    const main = document.getElementById('main');
+    if (!main || main.inert) return;
+    main.inert = true;
+    return () => { main.inert = false };
+  }, [content.kind]);
   /* 原地换条时关注详情按条目重建：选中的那份媒体、写操作的忙碌与失败都只属于上一条。作品详情
      自己按条目给 `Detail` 换键，队列取数留在外层不重来。 */
   const body = phase === 'skeleton'
@@ -158,13 +179,49 @@ function StageDialog({ view: current }: { view: View }) {
   return (
     <dialog ref={ref} id="stage" data-stage="" data-stage-kind={content.kind} data-cover-entry={current.cover ? '' : undefined} aria-label={t('catalog:stagePlayer.detailsLabel')}
       onKeyDown={(event) => {
+        if (content.kind === 'item' && event.key !== 'Escape') {
+          if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||
+              event.ctrlKey || event.altKey || event.metaKey || (event.shiftKey && event.key !== '?')) return;
+          const target = event.target;
+          const dialog = event.currentTarget;
+          if (!(target instanceof Element) || !dialog.contains(target) || topOverlay(dialog) ||
+              target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="menu"]')) return;
+          const keys: Record<string, string> = { Delete: 'Delete', l: 'L', w: 'W', s: 'S', r: 'R', p: 'P', n: 'N', b: 'B', '?': '?' };
+          const key = keys[event.key];
+          const selector = /^[1-5]$/.test(event.key) ? `[data-item-rating] button[data-rate="${event.key}"]`
+            : key ? `[aria-keyshortcuts="${key}"]` : null;
+          if (!selector) return;
+          const control = dialog.querySelector<HTMLElement>('[data-item-detail] ' + selector);
+          if (!control || control.matches(':disabled, [aria-disabled="true"]')) return;
+          event.preventDefault();
+          if (key === '?') {
+            if (dialog.hasAttribute('data-theater')) applyTheaterMode(false);
+            dialog.querySelector<HTMLButtonElement>('[data-rail-tabs] button:last-child')?.click();
+          }
+          control.click();
+          return;
+        }
         /* 里层弹层（标签搜索框、右键菜单）先处理 Escape 并 `preventDefault`，这一下就不再关浮窗。 */
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (event.key !== 'Escape' || event.defaultPrevented || document.fullscreenElement === event.currentTarget.parentElement) return;
         /* React 事件按组件树冒泡：详情里开出、挂在 body 的模态框（编辑资料）按 Escape 也会冒到这里，
            那一下归浏览器关那一层，舞台不接。 */
         if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         requestEscape();
+      }}
+      onPointerOver={event => {
+        if (content.kind !== 'item' || event.pointerType !== 'mouse' || event.buttons) return;
+        const link = (event.target as Element).closest<HTMLElement>(
+          '[data-detail-continuation] [data-media-card][data-id], [data-queue-item]:not([data-queue-vanished])');
+        if (!link || (event.relatedTarget instanceof Node && link.contains(event.relatedTarget))) return;
+        const id = Number(link.dataset.queueItem ?? link.dataset.id);
+        if (!id || id === content.props.id) return;
+        // 仅预取详情和续播记录，扫过列表时不启动媒体读取或转码。
+        requestAnimationFrame(() => {
+          if (!link.isConnected || !link.matches(':hover')) return;
+          warmItemDetail(id);
+          prefetchPlayerMemory(`item:${id}`);
+        });
       }}
       onPointerDown={(event) => { dismissArmed = outside(event) }}
       onClick={(event) => { if (dismissArmed && outside(event)) requestClose() }}>
@@ -218,7 +275,7 @@ function contentFor(request: StageRequest): Content {
         const performers = item.performers as string[] | undefined;
         player.setStageMeta({ kind: 'item', item, title: String(item.title || item.name || ''),
           sub: String(performers?.[0] || item.creator || t('catalog:shared.uncredited')) });
-        toggleStageModes(settings().theaterMode);
+        if (!document.fullscreenElement) toggleStageModes(settings().theaterMode);
         queueMicrotask(() => { if (live()) base.present(item, queue) });
       },
       mountPlayer: (frame, item, _media, options) => player.attachStagePlayer(frame, {
@@ -310,7 +367,11 @@ async function open(request: StageRequest, returnPosition?: StageReturnPosition 
     if (!dialog) return;
     if (!cached) fitSkeleton(dialog);
     document.body.setAttribute('data-detail-open', '');
-    if (!dialog.open) dialog.showModal();
+    // 原生模态会禁用整页，正片弹窗只遮住顶栏下方，保留原搜索框。
+    if (!dialog.open) {
+      if (content.kind === 'item') dialog.show();
+      else dialog.showModal();
+    }
     adoptToasts(dialog);
   };
   if (origin) await revealCardCover(origin.box, show);
@@ -329,7 +390,7 @@ async function open(request: StageRequest, returnPosition?: StageReturnPosition 
   revealTexts(dialog, ':scope>:not([data-stage-fade]) [data-reveal-line]');
   /* 骨架里没有可聚焦的元素，`showModal()` 只能把焦点给 dialog 本身；内容到了交给关闭键。 */
   const active = document.activeElement;
-  if (active === dialog || !dialog.contains(active)) dialog.querySelector<HTMLElement>('#closeStage')?.focus();
+  if (!active?.closest('header') && (active === dialog || !dialog.contains(active))) dialog.querySelector<HTMLElement>('#closeStage')?.focus();
 }
 
 /** 可立即完整呈现的详情沿用查询缓存，刷新只更新内容。 */
@@ -341,6 +402,24 @@ function cachedContent(content: Content): boolean {
   if (ref && !queue) return false;
   const current = queue ? chooseItem(queue, id) : id;
   return current != null && !!queryClient.getQueryData(itemKey(current));
+}
+
+// 只保留当前可见尺寸的一帧。快速连切时沿用尚未揭开的画面，不复制空视频。
+function switchFrame(dialog: HTMLDialogElement) {
+  const pending = dialog.querySelector<HTMLCanvasElement>('[data-switch-frame]');
+  if (pending) return pending;
+  const video = dialog.querySelector<HTMLVideoElement>('[data-item-media] video.vjs-tech');
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.clientWidth) return;
+  const scale = Math.min(1, video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  canvas.dataset.switchFrame = '';
+  canvas.setAttribute('aria-hidden', 'true');
+  return canvas;
 }
 
 /* 详情开着时换到同一种的另一条（队列换卷、合集换版本、相关作品、后退前进）：浮窗、遮罩与进场都不
@@ -359,8 +438,30 @@ async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<v
     else player.prepareStageFor(request.kind, request.id ?? Number.NaN);
     releaseHoverPreviews(dialog);
     closePlayerMenu();
+    const still = request.kind === 'item' && (request.queue?.autoplay || request.resume?.autoplay || stageHost().player.settings().detailAutoplay)
+      ? switchFrame(dialog) : undefined;
     view = { ...view!, request, content, phase: 'content', cover: undefined };
-    paint();
+    if (request.kind === 'item') player.swapItemPlayer(paint);
+    else paint();
+    if (still) {
+      const frame = dialog.querySelector<HTMLElement>('[data-item-media="video"]');
+      const next = frame?.querySelector('video');
+      if (frame && next && !next.readyState) {
+        (frame.querySelector('media-container') ?? frame).append(still);
+        const pending = new AbortController();
+        const signal = pending.signal;
+        let callback: number | undefined;
+        const reveal = () => {
+          pending.abort();
+          if (callback !== undefined) next.cancelVideoFrameCallback(callback);
+          if (frame.contains(still)) still.remove();
+        };
+        if (next.requestVideoFrameCallback) callback = next.requestVideoFrameCallback(reveal);
+        else next.addEventListener('loadeddata', reveal, { signal });
+        next.addEventListener('error', reveal, { signal });
+        next.addEventListener('pause', reveal, { signal });
+      }
+    }
     /* 首次揭示还没走完就换了条：淡出那一层已经卸下，等不到它的 transitionend，模糊要当场摘掉。 */
     dialog.removeAttribute('data-stage-reveal');
     dialog.removeAttribute('data-stage-revealing');
@@ -368,7 +469,7 @@ async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<v
     revealTexts(dialog, ':scope>:not([data-stage-fade]) [data-reveal-line]');
     /* 点下去的那一行随详情重建卸掉了，焦点落回 body：交给队列里新的当前行，没有队列交给关闭键。 */
     const active = document.activeElement;
-    if (active === dialog || !dialog.contains(active)) {
+    if (!active?.closest('header') && (active === dialog || !dialog.contains(active))) {
       (dialog.querySelector<HTMLElement>('[data-mix-item][aria-current="true"]')
         || dialog.querySelector<HTMLElement>('#closeStage'))?.focus({ preventScroll: true });
     }
@@ -393,6 +494,7 @@ async function swap(request: StageRequest, dialog: HTMLDialogElement): Promise<v
 /* 详情浮窗的退场跟设置弹层同一条：`data-closing` 让 `board-dialog-out` 和遮罩淡出演完，再拆。等待有
    上限：`animation` 被别的规则关掉时 animationend 不会来。 */
 function exit(): Promise<void> {
+  cancelPrefetch();
   /* 退场动画的透明度会带着 dialog 里的 Toast 一起淡掉；先放回 body，让它随浮窗淡出露出来。 */
   adoptToasts(null);
   const dialog = stageDialog();
@@ -423,6 +525,7 @@ function dispose({ miniplayer = true }: { miniplayer?: boolean } = {}): void {
   // 右键菜单开着时挪进了舞台、Toast 栈打开时就挪了进来：先放回 body，别跟着浮窗一起被卸掉。
   closePlayerMenu();
   adoptToasts(null);
+  if (dialog && document.fullscreenElement === dialog.parentElement) void document.exitFullscreen();
   if (dialog?.open) dialog.close();
   view = null;
   closeRequested = false;

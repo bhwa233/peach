@@ -130,6 +130,18 @@ export const stageMeta = (): StageMeta | null => meta;
 
 /* ── 舞台媒体框 ── */
 
+// 只在一次同步换片绘制内交接。遇到离线、计费等没有新播放器的页面，当场销毁。
+let swapping = false;
+let pendingPlayer: VjsPlayer | undefined;
+export function swapItemPlayer(paint: () => void): void {
+  swapping = true;
+  try { paint() } finally {
+    swapping = false;
+    pendingPlayer?.dispose();
+    pendingPlayer = undefined;
+  }
+}
+
 export interface StagePlayerOptions {
   kind: StageKind;
   item: PlayerItem;
@@ -146,7 +158,7 @@ export interface StagePlayerOptions {
 /** 给舞台里一块媒体框挂播放器，返回卸下它的函数。
  *
  *  小窗正放着同一条（同种类、同 id、同一份媒体）就把那一个实例认领回来：Video.js 的壳整块搬进
- *  这块框，读数重新接上，播放不断。否则新建一个 `<video>` 交给 `mountPlayer`。卸下时这个实例
+ *  这块框，读数重新接上，播放不断。正片换条接过刚释放的实例，首次打开才新建视频元素。卸下时这个实例
  *  已经被小窗接走就只摘读数，没被接走就连流会话一起拆掉。 */
 export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOptions): () => void {
   const { kind, item, media = null } = options;
@@ -155,16 +167,26 @@ export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOption
   if (held) closeMiniplayer();
   const slot: Attached = { player: null, kind, item, mediaIndex: media?.index ?? null, key };
   attached = slot;
-  const video = document.createElement('video');
-  if (options.id) video.id = options.id;
-  video.className = 'video-js vjs-big-play-centered';
+  const reuse = kind === 'item' ? pendingPlayer : undefined;
+  if (reuse) pendingPlayer = undefined;
+  const video = reuse ? reuse.el().querySelector('video')! : document.createElement('video');
+  if (!reuse) {
+    if (options.id) video.id = options.id;
+    video.className = 'video-js vjs-big-play-centered';
+  }
   video.controls = false;
   video.setAttribute('playsinline', '');
   video.preload = (options.autoplay ?? stageHost().player.settings().detailAutoplay) ? 'auto' : 'metadata';
   if (options.poster) video.poster = options.poster;
   if (options.onError) video.addEventListener('error', options.onError);
-  frame.append(video);
+  frame.append(reuse?.el() ?? video);
   const release = mountPlayer(video, {
+    reuse,
+    retain: current => {
+      if (!swapping || kind !== 'item' || !slot.player || inNativePip(video) || current.isFullscreen()) return false;
+      pendingPlayer = current;
+      return true;
+    },
     kind, item, media, autoplay: options.autoplay, resume: options.resume ?? null,
     poster: options.poster,
     onPlayer: (player) => { if (attached === slot) slot.player = player },
@@ -177,7 +199,7 @@ export function attachStagePlayer(frame: HTMLElement, options: StagePlayerOption
     if (handed) return;
     /* Video.js 没拉到时是裸 `<video>` 在放：节点离开文档照样出声，先停下再清掉片源。 */
     if (!slot.player) { video.pause(); video.removeAttribute('src'); video.load() }
-    cancelDetailStream();
+    cancelDetailStream(true);
   };
 }
 
@@ -225,7 +247,7 @@ function claimHeld(frame: HTMLElement, from: Held): () => void {
     if (held?.player === player) return;
     if (detailPlayer() === player) setDetailPlayer(null);
     disposePlayer(player);
-    cancelDetailStream();
+    cancelDetailStream(true);
   };
 }
 
@@ -402,7 +424,7 @@ export function closeMiniplayer(): void {
   const player = slot?.player ?? null;
   if (player && detailPlayer() === player) setDetailPlayer(null);
   disposePlayer(player);
-  if (player) cancelDetailStream();
+  if (player) cancelDetailStream(true);
   dom?.frame.querySelectorAll('.video-js,video').forEach((el) => el.remove());
   closePlayerMenu();
   hideMiniplayer();
@@ -489,7 +511,7 @@ export async function miniplayerPlay(id: number): Promise<void> {
   unbindHeld(previous);
   if (detailPlayer() === previous.player) setDetailPlayer(null);
   disposePlayer(previous.player);
-  cancelDetailStream();
+  cancelDetailStream(true);
   dom.frame.querySelectorAll('.video-js,video').forEach((el) => el.remove());
   const video = document.createElement('video');
   video.className = 'video-js';

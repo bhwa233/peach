@@ -1,3 +1,4 @@
+import { playbackSources } from '../item-detail/playback-source';
 /* 馆藏卡片网格：目录与回收站（由路由树画进 `#grid`）、资料页作品区、详情页的接着看。
  *
  * 取数、排法与续页都在这里；打开、选择、稍后看与回收站操作是壳递进来的动作。换筛选或壳要求
@@ -11,7 +12,6 @@ import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
 } from 'react';
 import { useInfiniteQuery, useQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
-import { mixFace as mixArtwork, mixLabel, relayoutCovers, type Artwork } from '@peach/card-art';
 import { isOverlayPath, peachHistory } from '@peach/history';
 import { requestErrorMessage } from '@peach/legacy/core';
 import { activityStatusHtml, LOAD_MORE_STATUS } from '@peach/legacy/ui';
@@ -20,13 +20,12 @@ import { PLAYBACK_PROGRESS_EVENT, type PlaybackProgress } from '../../player/tel
 import { LOAD_MORE_MARGIN, RetryNote } from '../components/grid-reveal';
 import { SkeletonContent } from '../components/skeleton-content';
 import { CatalogColumnFilterChips } from '../components/column-filter-chips';
-import { cardRatio, MediaCard, type MediaCardVariant } from '../components/media-card';
-import { MIX_FLIP_FACES, MixCard } from '../components/mix-card';
+import { MediaCard, type MediaCardVariant } from '../components/media-card';
 import {
-  arrangeTiles, catalogCardProps, catalogListChunk, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages, mixHasPicture,
-  replaceCatalogItem, videoWallChunk, type GridPage, type Tile,
+  arrangeTiles, catalogCardProps, catalogListChunk, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages,
+  replaceCatalogItem, videoWallChunk, type GridPage,
 } from './catalog-grid';
-import type { CatalogGridProps, MediaCardLayout, MediaCardHelpers, MediaItem } from './types';
+import type { CatalogGridProps, MediaItem } from './types';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
 import { wallEmpty } from '../video-wall/wall-empty';
 import { EmptyStateView } from '../components/empty-state';
@@ -63,13 +62,13 @@ export function CatalogGridPage(props: CatalogGridProps) {
       }} /> : undefined} />;
 }
 
-function initialGridColumns(): number {
+export function initialGridColumns(): number {
   const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
   return width >= 1440 ? 5 : width >= 1024 ? 4 : width >= 640 ? 2 : 1;
 }
 
 /** 元信息按实际网格列数选择固定或自然高度，并回传列数供首屏前两排封面提权。 */
-function MediaGrid({ children, selectMode, onColumns }: {
+export function MediaGrid({ children, selectMode, onColumns }: {
   children: ReactNode; selectMode?: boolean; onColumns?(cols: number): void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
@@ -95,7 +94,10 @@ function MediaGrid({ children, selectMode, onColumns }: {
 /** 壳手上已有的一批（详情页的接着看）：不取数，只画卡。`next` 那一排的卡直接排进壳的横排。 */
 function ItemsGrid(props: CatalogGridProps) {
   const { actions } = props;
-  const onOpen = useCallback((item: MediaItem, anchor: HTMLElement) => actions.open(item, anchor), [actions]);
+  const onOpen = useCallback((item: MediaItem, anchor: HTMLElement) => {
+    if (props.items) playbackSources.set(anchor, { items: props.items });
+    actions.open(item, anchor);
+  }, [actions, props.items]);
   const variant: MediaCardVariant = props.variant === 'next' ? 'next' : 'grid';
   const cards = (props.items || []).map((item) => (
     <MediaCard key={item.id} item={item} variant={variant} layout={props.layout}
@@ -179,19 +181,16 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     props.settled?.(props.revision);
   }, [result.isPending, result.isPlaceholderData, props.revision]);
 
-  const { tiles } = useMemo(() => arrangeTiles(result.data?.pages || [], {
-    collapse: props.groupCollapse !== false, mix: !!props.mix && !trash, javImage: layout.javImage,
-  }), [result.data, props.groupCollapse, props.mix, trash, layout.javImage]);
-  const shown = tiles.reduce((count, tile) => count + (tile.kind === 'card' ? 1 : 0), 0);
+  const shownItems = useMemo(() => arrangeTiles(result.data?.pages || [], props.groupCollapse !== false),
+    [result.data, props.groupCollapse]);
+  const shown = shownItems.length;
   const total = Number(result.data?.pages[0]?.total ?? summary.data?.total ?? shown);
   const finiteWall = entity || finiteWallFilters(props.filters);
   const wallAvailable = !trash && !props.selectMode && !!actions.wallPlayer && !!actions.wallDetails;
-  const wallItems = tiles.flatMap(tile => tile.kind === 'card' && wallHasCover(tile.item) ? [tile.item] : []);
-  const wallPool = wallItems;
+  const wallPool = useMemo(() => shownItems.filter(item => wallHasCover(item)), [shownItems]);
   const body = useRef<HTMLDivElement | null>(null);
-  const shownItems = tiles.flatMap(tile => tile.kind === 'card' ? [tile.item] : []);
-  const missing = trash ? [] : missingPreviewIds(shownItems, layout.javImage, false);
-  const metered = trash ? [] : meteredPreviewIds(shownItems, layout.javImage, false);
+  const missing = useMemo(() => trash ? [] : missingPreviewIds(shownItems, layout.javImage, false), [trash, shownItems, layout.javImage]);
+  const metered = useMemo(() => trash ? [] : meteredPreviewIds(shownItems, layout.javImage, false), [trash, shownItems, layout.javImage]);
 
   /* 读数排到微任务里报：壳画读数会顺带重排页头与选中态，那一路可能走到批量条的 `flushSync`，
      提交阶段里它画不出来。微任务在浏览器绘制前跑完；这一代已卸下就不报。 */
@@ -211,7 +210,18 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     return () => { live = false };
   }, [failed]);
 
-  const open = useCallback((item: MediaItem, anchor: HTMLElement) => actions.open(item, anchor), [actions]);
+  const open = (item: MediaItem, anchor: HTMLElement) => {
+    const pages = [...(result.data?.pages ?? [])];
+    const more = async (signal: AbortSignal) => {
+      const pageParam = query.getNextPageParam(pages[pages.length - 1], pages)!;
+      const page = await query.queryFn({ pageParam, signal });
+      pages.push(page);
+      return { items: arrangeTiles(pages, props.groupCollapse !== false),
+        more: query.getNextPageParam(page, pages) === undefined ? undefined : more };
+    };
+    playbackSources.set(anchor, { items: shownItems, more: result.hasNextPage ? more : undefined });
+    actions.open(item, anchor);
+  };
   const openResource = useCallback(
     (item: MediaItem, anchor: HTMLElement) => actions.openResource(item, anchor), [actions]);
 
@@ -226,14 +236,12 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   const [gridCols, setGridCols] = useState(initialGridColumns);
   const onColumns = useCallback((cols: number) => setGridCols(current => current === cols ? current : cols), []);
 
-  const card = (tile: Tile, index: number) => {
+  const card = (item: MediaItem, index: number) => {
     const artPriority = index < gridCols ? 'high' : index < gridCols * 2 ? 'eager' : undefined;
-    return tile.kind === 'mix'
-      ? <HomeMix key={`mix:${tile.seed.id}`} seed={tile.seed} layout={layout} helpers={helpers} actions={actions} eager={!!artPriority} />
-      : (
-        <MediaCard key={tile.item.id} item={tile.item} grouped={props.groupCollapse !== false} artPriority={artPriority}
-          variant={trash && tile.item.medium && tile.item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
-          selected={props.selected.has(tile.item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
+    return (
+        <MediaCard key={item.id} item={item} grouped={props.groupCollapse !== false} artPriority={artPriority}
+          variant={trash && item.medium && item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
+          selected={props.selected.has(item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
           helpers={helpers} actions={actions} onOpen={trash ? openResource : open} />
       );
   };
@@ -262,14 +270,14 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     if (!result.data) {
       return <RetryNote message={requestErrorMessage(result.error)} onRetry={() => void result.refetch()} />;
     }
-    if (!tiles.length) {
+    if (!shownItems.length) {
       const empty = props.empty?.({ trash, libraryEmpty: !!result.data.pages[0]?.libraryEmpty });
       return <div data-media-empty="">{empty ? <EmptyStateView content={empty} /> : null}</div>;
     }
     return (
       <>
         <div data-media-sections="" data-select-mode={props.selectMode ? '' : undefined} {...rectangle}>
-          <MediaGrid onColumns={onColumns}>{tiles.map(card)}</MediaGrid>
+          <MediaGrid onColumns={onColumns}>{shownItems.map(card)}</MediaGrid>
         </div>
         {result.hasNextPage
           ? <LoadMore key={result.data.pages.length} entity={entity} load={loadNext}
@@ -348,41 +356,5 @@ export function LoadMore({ entity, load, enabled, children }: {
           dangerouslySetInnerHTML={{ __html: activityStatusHtml('linear-dots', LOAD_MORE_STATUS) }} />}
       {state.error ? <RetryNote message={state.error} onRetry={() => void run(true)} /> : null}
     </>
-  );
-}
-
-/** Mix 的一张画面：番号版式开着时番号作品按这一屏的大图／小图取，其余一律按小图。 */
-function mixFace(item: MediaItem, layout: MediaCardLayout, eager: boolean): Artwork {
-  return mixArtwork(item, layout.active && item.is_jav ? layout.size : 'small', eager, layout.javImage);
-}
-
-/** 目录每一页第 8 位的那张 Mix：以种子为首的相似作品。整张卡是点击区，悬停逐张翻过那一叠。 */
-function HomeMix({ seed, layout, helpers, actions, eager = false }: {
-  seed: MediaItem; layout: MediaCardLayout; helpers: MediaCardHelpers; actions: CatalogGridProps['actions']; eager?: boolean;
-}) {
-  const faces = useRef(new Map<string, string>());
-  const latest = useRef(layout);
-  latest.current = layout;
-  const label = mixLabel(seed, helpers.tagLabel);
-  const flipImages = useCallback(async () => {
-    const current = latest.current;
-    const related = await actions.mixRelated(seed.id);
-    const list = [seed, ...related].filter((item) => mixHasPicture(item, current.javImage)).slice(0, MIX_FLIP_FACES);
-    faces.current = new Map(list.map((item) => [String(item.id), mixFace(item, current, true).html]));
-    return list.map((item) => String(item.id));
-  }, [seed, actions]);
-  const jav = layout.active && !!seed.is_jav;
-  const size = jav ? layout.size : 'small';
-  const artwork = mixFace(seed, layout, eager);
-  return (
-    <MixCard data-mix-seed={String(seed.id)} name={`Mix · ${label}`}
-      caption={t('catalog:homeMix.caption', { name: helpers.displayName(seed, seed.name || '') })} count={0} badge="Mix" glyph wholeCard
-      poster={null} artwork={artwork}
-      artworkIdentity={mixFace(seed, { ...layout, size: 'small' }, false).html}
-      relayoutArt={(root) => relayoutCovers(root, size)}
-      ratio={cardRatio(seed, 'grid', layout)}
-      flipImages={flipImages} faceHtml={(id) => faces.current.get(id) || ''} canFlip={actions.canFlip}
-      faces={[]} onOpenEntity={actions.openEntity}
-      onOpen={(anchor) => actions.openMix(seed.id, anchor)} openLabel={t('catalog:homeMix.open', { label })} />
   );
 }

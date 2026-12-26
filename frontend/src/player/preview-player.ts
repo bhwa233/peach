@@ -22,9 +22,20 @@ export function mountPreviewPlayer(video: HTMLVideoElement, source: PlayerSource
       },
     });
     const current = player;
-    current.on('error', () => {
+    current.on('error', async () => {
       if (released) return;
       const code = Number((current.error() as { code?: number } | null)?.code ?? video.error?.code);
+      // Edge 将被拒绝的媒体请求报成格式错误且资源计时状态为 0。只在失败时向本机代理核对响应头。
+      if (source.src.startsWith('/jav-preview/')) {
+        try {
+          const response = await fetch(source.src, { method: 'HEAD' });
+          if (released) return;
+          if (response.status === 403) { failed(t('catalog:javDetail.sampleVideoDenied')); return }
+        } catch (error) {
+          if (!released) failed(requestErrorMessage(error));
+          return;
+        }
+      }
       const reason = code === 2 ? 'sampleVideoNetwork' : code === 3 ? 'sampleVideoDecode'
         : code === 4 ? 'sampleVideoUnsupported' : 'sampleVideoUnknown';
       failed(t('catalog:javDetail.' + reason));

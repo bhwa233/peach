@@ -18,6 +18,11 @@ import { tagLabel } from '../../src/core/tags';
 import { queryClient } from '../../src/react/query';
 import { click, mount, settle, type } from './render';
 
+vi.mock('@peach/legacy/ui', async (original) => ({
+  ...await original<typeof import('@peach/legacy/ui')>(),
+  confirmModal: (await import('../../src/react/components/confirm-modal')).confirmModal,
+}));
+
 /** 打开标题右上角的低频管理菜单。 */
 async function openMoreMenu(host: HTMLElement) {
   await click(host.querySelector('[data-item-more-trigger]'));
@@ -46,7 +51,7 @@ function helpers(patch: Partial<ItemDetailHelpers> = {}): ItemDetailHelpers {
   };
 }
 
-type ActionMocks = { [K in keyof ItemDetailActions]: Mock<ItemDetailActions[K]> };
+type ActionMocks = { [K in keyof ItemDetailActions]: Mock<NonNullable<ItemDetailActions[K]>> };
 function actions(): ActionMocks {
   return {
     close: vi.fn(), present: vi.fn(), redirect: vi.fn(), openQueueItem: vi.fn(), mountPlayer: vi.fn(() => vi.fn()), reopen: vi.fn(),
@@ -521,7 +526,7 @@ describe('交给壳的', () => {
     const { host, actions: done } = await show(item(1), { queue: { kind: 'mix', seedId: 1 } });
     expect(host.querySelector('[data-queue-item="1"]')?.getAttribute('aria-current')).toBe('true');
     await click(host.querySelector('[data-queue-item="3"]'));
-    expect(done.openQueueItem).toHaveBeenCalledWith({ kind: 'mix', seedId: 1, playlistId: undefined }, 3);
+    expect(done.openQueueItem).toHaveBeenCalledWith({ kind: 'mix', seedId: 1, playlistId: undefined, autoplay: true }, 3);
   });
 
   it('播放列表里已消失的那一行标出来、点不开', async () => {
@@ -559,17 +564,19 @@ describe('写完之后', () => {
     expect(posts(fetcher).map(([, body]) => body.value)).toEqual([0, 60]);
   });
 
-  it('从更多菜单移入回收站后交给壳更新列表和撤销回执', async () => {
+  it('播放页确认后才移入回收站并交给壳更新列表和撤销回执', async () => {
     const fetcher = serve(() => ({ feedback: null, disposal: 'trash' }));
     const { host, actions: done } = await show(item(1));
-    const menu = await openMoreMenu(host);
-    await click(menu.querySelector('[data-item-delete]'));
+    await click(host.querySelector('[data-item-delete]'));
     await settle();
-    expect(done.trashChanged).toHaveBeenCalledWith('trash', false);
+    expect(posts(fetcher)).toEqual([]);
+    await click(document.querySelector('[data-confirm-modal] [data-modal-confirm]'));
+    await settle();
+    expect(done.trashChanged).toHaveBeenCalledWith('trash', false, 1);
     expect(done.toast.mock.calls[0]![0]).toBe('已移入回收站');
-    await done.toast.mock.calls[0]![1]!.undo!();
-    expect(posts(fetcher).map(([, body]) => body.kind)).toEqual(['dispose', 'dispose']);
-    expect(done.trashChanged).toHaveBeenCalledWith('trash', true);
+    await act(async () => { await done.toast.mock.calls[0]![1]!.undo!() });
+    expect(posts(fetcher).map(([, body]) => body.operation)).toEqual(['dispose', 'restore']);
+    expect(done.trashChanged).toHaveBeenCalledWith(null, true, 1);
   });
 
   it('写失败交给壳报出来，评分不变', async () => {
@@ -656,6 +663,7 @@ describe('侧栏怎么读', () => {
   it('没有署名人时，归属那一组就是「未归属」入口', async () => {
     serve();
     const { host, actions: done } = await show(item(1, { performers: [], creator: '', entity_refs: {} } as Partial<DetailItem>));
+    expect(host.querySelector('[data-queue-item="1"] [data-queue-meta]')?.textContent).toContain('剧情');
     const group = host.querySelector('[data-id-group="unowned"]');
     expect(group?.querySelector('[data-id-label]')?.textContent).toBe('归属');
     await click(group?.querySelector('[data-open-unowned]'));
@@ -689,17 +697,18 @@ describe('侧栏怎么读', () => {
     ]);
   });
 
-  it('接着看空结果显示说明，关闭推荐与 Mix 队列不显示推荐区', async () => {
-    serve(undefined, { '/api/related': { items: [] } });
+  it('默认显示队列，打开相似作品才请求，空结果仍保留原队列', async () => {
+    const fetcher = serve(undefined, { '/api/related': { items: [] } });
     const off = await show(item(1), { relatedLimit: 0 });
-    expect(off.host.querySelector('[data-item-related]')).toBeNull();
-    queryClient.setQueryData(queueKey({ kind: 'mix', seedId: 2 }), queue('mix', [2, 3]));
-    const queued = await show(item(2), { relatedLimit: 12, queue: { kind: 'mix', seedId: 2 } });
-    expect(queued.host.querySelector('[data-item-related]')).toBeNull();
-    const empty = await show(item(3), { relatedLimit: 12 });
+    expect(off.host.querySelector('[data-rail-tab="related"]')).toBeNull();
+    const { host } = await show(item(3), { relatedLimit: 12, source: { items: [row(3), row(4)] } });
+    expect(host.querySelector('[data-rail-tab="queue"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/related'))).toBe(false);
+    await click(host.querySelector('[data-rail-tab="related"]'));
     await settle();
-    expect(empty.host.querySelector('[data-item-related] [data-empty-state] h3')?.textContent).toBe('暂无接着看的内容');
-    expect(empty.host.querySelector('[data-item-related] [data-empty-state] p')?.textContent).toBe('可以回到列表挑选其他作品。');
+    expect(host.querySelector('[data-rail-panel="browse"]')?.textContent).toContain('当前筛选下暂无作品');
+    await click(host.querySelector('[data-rail-tab="queue"]'));
+    expect(host.querySelectorAll('[data-queue-item]')).toHaveLength(2);
   });
 
   it('编辑框里的标签选择器：组字过程中不筛；上下键挑、回车加；Escape 收起；点外面也收起', async () => {

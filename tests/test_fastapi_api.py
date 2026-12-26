@@ -3448,6 +3448,8 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         calls = []
         def upstream(request):
             calls.append(request)
+            if request.url.path.endswith('denied.mp4'):
+                return httpx.Response(403, request=request)
             if request.url.path.endswith('failure.mp4'):
                 return httpx.Response(200, headers={'content-type': 'text/html'},
                                       stream=httpx.ByteStream(b'<html>unavailable</html>'), request=request)
@@ -3467,6 +3469,12 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(replay.content, body[:8])
                 self.assertEqual(replay.headers['content-range'], f'bytes 0-7/{len(body)}')
                 self.assertEqual(len(calls), 1)
+                denied = PreviewCache(cache).register('EXM-003', 'https://www.prestige-av.com/api/media/denied.mp4',
+                    playlist=False, media_type='video/mp4')
+                for method in ('GET', 'HEAD'):
+                    refused = await self.client.request(method, f'/jav-preview/EXM-003/{denied}?t=secret')
+                    self.assertEqual(refused.status_code, 403)
+                    self.assertEqual(refused.headers['cache-control'], 'no-store')
                 invalid = PreviewCache(cache).register('EXM-002', 'https://www.prestige-av.com/api/media/failure.mp4',
                     playlist=False, media_type='video/mp4')
                 failed = await self.client.get(f'/jav-preview/EXM-002/{invalid}?t=secret')
@@ -3475,6 +3483,37 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.app.state.http_transport.client = original
             fake.close()
+
+    async def test_javdb_session_is_only_used_for_its_own_preview_manifest(self):
+        from peach.preview_cache import PreviewCache
+        from peach.remote_media_cache import cache_for
+        preview = PreviewCache(cache_for(self.app.state.web_contract))
+        url = 'https://javdb.com/movies/ttm3u8/preview/sample/720p.m3u8?sign=example'
+        ref = preview.register('EXM-011', url, playlist=True)
+        segment = 'https://h1.hnhr01.com/example.ts'
+        body = f'#EXTM3U\n#EXTINF:3,\n{segment}\n#EXT-X-ENDLIST\n'.encode()
+        def manifest(request):
+            self.assertEqual(str(request.url), url)
+            return httpx.Response(200, stream=httpx.ByteStream(body))
+        def media(request):
+            self.assertEqual(str(request.url), segment)
+            self.assertNotIn('cookie', request.headers)
+            return httpx.Response(200, headers={'content-type': 'video/MP2T'}, stream=httpx.ByteStream(b'media'))
+        original = self.app.state.http_transport.client
+        with httpx.Client(transport=httpx.MockTransport(media)) as public, \
+                patch('peach.scraping_access.client_for', return_value=httpx.Client(
+                    transport=httpx.MockTransport(manifest), cookies={'session': 'test'})) as account:
+            self.app.state.http_transport.client = public
+            try:
+                result = await self.client.get(f'/jav-preview/EXM-011/{ref}.m3u8?t=secret')
+                self.assertEqual(result.status_code, 200)
+                self.assertNotIn('sign=', result.text)
+                path = next(line for line in result.text.splitlines() if line.startswith('/jav-preview/'))
+                self.assertEqual((await self.client.get(path + '?t=secret')).content, b'media')
+                account.assert_called_once_with(self.app.state.web_contract.follow_secrets_root, 'javdb',
+                                                session=True, follow_redirects=False)
+            finally:
+                self.app.state.http_transport.client = original
 
     async def test_preview_fixed_sources_and_hls_keep_unknown_hosts_guarded(self):
         from peach.preview_cache import PreviewCache
@@ -5257,6 +5296,8 @@ class RouteAuthContractTests(unittest.TestCase):
             follow_state_root=root / "state"))
         cls.guards = {getattr(routes_auth, name) for name in cls.GUARD_NAMES}
         cls.special_guards = {
+            ("GET", "/desktop-auth"): routes_auth.require_desktop_ticket,
+            ("POST", "/api/jav-browser/xunlei"): routes_jav_browser.browser_client,
             ("GET", routes_feedback.ENVIRONMENT_PATH): routes_feedback.require_feedback_environment,
             ("GET", routes_feedback.DIAGNOSTICS_PATH): routes_feedback.require_feedback_diagnostics,
             ("POST", routes_feedback.PATH): routes_feedback.require_feedback_submission,

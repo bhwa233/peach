@@ -22,7 +22,7 @@ from .web_local_access import local_client
 from starlette.concurrency import run_in_threadpool
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 router = APIRouter()
@@ -406,8 +406,7 @@ def _wants_page(request: Request) -> bool:
     return "text/html" in request.headers.get("accept", "")
 
 
-@router.get("/desktop-auth")
-def desktop_auth(request: Request, ticket: str = "", next: str = "/"):
+def require_desktop_ticket(request: Request, ticket: str = "", next: str = "/"):
     """本机桌面端一次性免密登录入口：仅允许回环访问，票据消费一次即删。"""
     next_path = safe_next(next)
     peer = request.client.host if request.client else ""
@@ -432,6 +431,14 @@ def desktop_auth(request: Request, ticket: str = "", next: str = "/"):
             or time.time() > float(saved["expires"])
             or not hmac.compare_digest(ticket.encode(), saved["ticket"].encode())):
         return RedirectResponse(f"/login?next={next_path}", status_code=303)
+    return None
+
+
+@router.get("/desktop-auth")
+def desktop_auth(request: Request, next: str = "/", redirect=Depends(require_desktop_ticket)):
+    if redirect is not None:
+        return redirect
+    next_path = safe_next(next)
     response = RedirectResponse(next_path, status_code=303)
     try:
         set_auth_cookie(response, request, days=30, login=True, with_token=False)

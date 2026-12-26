@@ -43,6 +43,15 @@
 /* 遮罩和设置弹层同一档：两个都是盖住整页的弹层，底下都是同一片馆藏，压成两种深浅
    只会让人以为自己打开的是两种东西。值与依据在 `01-base.css` 的 `--scrim`。 */
 [data-stage]::backdrop{background:var(--scrim)}
+[data-stage-backdrop]{
+  position:fixed;inset:var(--topH) 0 0;background:var(--scrim);
+  z-index:calc(var(--layer-miniplayer) - 2)
+}
+[data-stage][data-stage-kind="item"]{
+  --shell-frame-top:calc(var(--topH) + var(--shell-frame-gap));
+  z-index:calc(var(--layer-miniplayer) - 1)
+}
+body:has([data-stage-backdrop]) > header{z-index:var(--layer-miniplayer)}
 /* 骨架期间焦点停在浮窗本身（里面还没有可操作的东西），外沿不画焦点环；内容到了焦点交给关闭键。 */
 [data-stage]:focus-visible{outline:none}
 /* 作品舞台与媒体区按视口预留空间，取数、媒体切换与推荐加载共用同一画框。 */

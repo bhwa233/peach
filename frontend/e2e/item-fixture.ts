@@ -203,7 +203,7 @@ export interface ItemVisit extends Visit {
 
 /** 打开一页：导航前装好桩与设置，等到 `ready` 出现、等待态结束。 */
 export async function openItemPage(browser: Browser, path: string, viewport: Viewport,
-  { settings = {}, ready = '#stage[open] [data-item-side]', catalogIds, playlistItems }: {
+  { settings = {}, ready = '#stage[open] [data-rail-layout]', catalogIds, playlistItems }: {
     settings?: Record<string, unknown>; ready?: string; catalogIds?: readonly number[]; playlistItems?: ReturnType<typeof card>[];
   } = {},
 ): Promise<ItemVisit> {

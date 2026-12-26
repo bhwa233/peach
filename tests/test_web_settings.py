@@ -496,7 +496,7 @@ class ContractRegistrationTests(unittest.TestCase):
         # AI 助手紧接首页。系列、事务所、播放列表和沉浸模式可按需添加。
         self.assertEqual(
             DEFAULT_SIDEBAR_ORDER,
-            ("", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "xunlei", "manage"))
+            ("", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "xunlei", "data-cleanup", "trash", "manage"))
         self.assertNotIn("playlists", DEFAULT_SIDEBAR_ORDER)
         self.assertIn("series", web_settings.OPTIONAL_SIDEBAR_KEYS)
         self.assertIn("agencies", web_settings.OPTIONAL_SIDEBAR_KEYS)

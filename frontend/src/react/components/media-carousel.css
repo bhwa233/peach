@@ -106,3 +106,69 @@
   .peach-react [data-media-carousel] [data-follow-image-arrow] { width: 44px; height: 44px; }
   .peach-react [data-media-carousel] [data-media-indicator] { bottom: 12px; }
 }
+
+.peach-react [data-modal-surface][data-preview-window] {
+  width: 80vw;
+  max-width: none;
+  height: 80dvh;
+}
+.peach-react [data-preview-window] > [role="dialog"] { flex: 1; }
+@media (max-width: 760px), (max-height: 560px) {
+  .peach-react [data-modal-surface][data-preview-window] { width: 100%; height: 100%; }
+}
+/* 作品弹窗先为缩略栏和底部操作留位，播放器跟随剩余高度缩放。 */
+.peach-react [data-catalog-screen] {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 9rem;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: #000;
+}
+.peach-react [data-catalog-screen] > :is([data-catalog-trailer], [data-jav-picture], [data-jav-picture-wait]) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+.peach-react [data-catalog-trailer][hidden] { display: none; }
+.peach-react [data-catalog-trailer] [data-jav-video] { display: grid; place-items: center; height: 100%; }
+.peach-react [data-catalog-trailer] [data-jav-video] > .video-js:not(.vjs-fullscreen) {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.peach-react [data-catalog-screen] [data-jav-picture-wait] .skeleton-sheen { min-height: 0; height: 100%; }
+.peach-react [data-media-carousel][data-filmstrip] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.peach-react [data-filmstrip] [data-media-thumbnails] { min-width: 0; padding: 3px; }
+.peach-react [data-filmstrip] [data-media-thumbnail] { width: 100px; height: 60px; background: #000; border-radius: var(--radius-lg); }
+.peach-react [data-filmstrip] [data-media-thumbnail] img { object-fit: cover; object-position: right center; }
+.peach-react [data-filmstrip] [data-media-thumbnail][aria-current="true"] { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
+.peach-react [data-filmstrip] [data-media-thumbnail-play] { padding-bottom: 16px; }
+.peach-react [data-filmstrip] [data-trailer-label] { position: absolute; inset: auto 0 4px; z-index: 1; text-shadow: 0 1px 3px #000; }
+.peach-react [data-media-carousel][data-filmstrip] [data-follow-image-arrow] {
+  position: static;
+  transform: none;
+  flex: none;
+  width: 32px;
+  height: 60px;
+  border-radius: var(--radius-lg);
+  background: var(--color-background-tertiary-default);
+  color: var(--color-text-primary);
+}
+.peach-react [data-filmstrip] [data-follow-image-arrow="next"] { order: 1; }
+@media (max-width: 640px) {
+  .peach-react [data-filmstrip] [data-media-thumbnail] { width: 84px; height: 54px; }
+}

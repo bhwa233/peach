@@ -5,10 +5,12 @@ import logging
 import os
 import re
 import threading
+from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
+from .sources.dmm import JST
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
 from .downloads_xunlei import (
@@ -27,7 +29,7 @@ from .downloads_xunlei import (
 from .follow_secrets import CredentialStore
 from .ingest_notices import NOTICES
 from .interaction import reveal_path
-from .scan import ingest_path, medium_of
+from .scan import medium_of
 from .user_messages import UserFacingError, UserValueError
 
 LOGGER = logging.getLogger(__name__)
@@ -71,14 +73,6 @@ def _credentials(contract) -> CredentialStore:
     if service is not None and getattr(service, "credentials", None):
         return service.credentials
     return CredentialStore(contract.follow_secrets_root)
-
-
-def _declared_roots(contract) -> dict[str, tuple[str, ...]]:
-    db = getattr(contract, "database", None)
-    roots = getattr(db, "media_roots", None)
-    if isinstance(roots, Mapping):
-        return {str(k): tuple(v) for k, v in roots.items()}
-    return {}
 
 
 def _extract_code(name: str, url: str = "") -> str:
@@ -276,8 +270,9 @@ def annotate_tasks_with_library(
         elif matched_path is not None:
             peach_status = "ingested"
         elif status == "completed":
+            # 同番号可能是另一个版本。只有路径匹配才允许把任务当作已入库清理。
             if matched_code is not None and not upgrade_reason:
-                peach_status = "ingested"
+                peach_status = "duplicate"
             elif local_path:
                 peach_status = "ready_to_ingest"
             else:
@@ -618,7 +613,7 @@ def _collect_video_paths(local_target: str) -> list[str]:
     if not path.exists():
         return []
     if path.is_file():
-        return [str(PureWindowsPath(str(path)))]
+        return [str(PureWindowsPath(str(path)))] if medium_of(path.name) == "video" else []
     found: list[str] = []
     for root, _dirs, files in os.walk(path):
         for fname in files:
@@ -643,7 +638,6 @@ def _lookup_ingested_asset(contract, video_paths: Sequence[str]) -> tuple[int, s
 
 
 def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -> dict[str, Any]:
-    roots = _declared_roots(contract)
     if not local_target:
         return {"ok": False, "ingested": 0, "error": "未配置对应的本地挂载路径映射"}
     files = _collect_video_paths(local_target)
@@ -653,8 +647,8 @@ def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -
     errors: list[str] = []
     for fpath in files:
         try:
-            res = ingest_path(contract.db_path, "local", fpath, declared_roots=roots)
-            if res.recorded:
+            # 与云下载共用来源目录校验、文件登记、媒体探测与缓存失效。
+            if contract.downloads.landing.push_discovery.ingest_now("local", fpath):
                 ingested += 1
         except Exception as exc:
             errors.append(str(exc))
@@ -725,6 +719,9 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
         task = tasks_by_id.get(tid)
         if not task:
             errors.append({"id": tid, "error": "任务不存在"})
+            continue
+        if task.get("status") != "completed":
+            errors.append({"id": tid, "error": "下载完成后才能入库"})
             continue
         local_path = task.get("local_path") or map_nas_path_to_local(task.get("nas_path", ""), cfg.path_mappings)
         res = _ingest_local_target(contract, local_path, notify=True)
@@ -852,9 +849,21 @@ class XunleiAutoIngestWatcher:
             tid = task["id"]
             if task.get("peach_status") == "ready_to_ingest" and task.get("local_path"):
                 if _local_path_exists(task["local_path"]):
-                    res = _ingest_local_target(self.contract, task["local_path"], notify=True)
+                    # 多文件、番号不一致和已有版本交由用户在待入库列表核对。
+                    files = _collect_video_paths(task["local_path"])
+                    if not files:
+                        continue
+                    if len(files) != 1 or not task["code"] or task["peach_asset"]:
+                        self._seen_completed.add(tid)
+                        continue
+                    filename = PureWindowsPath(files[0]).name
+                    if release_identity(_extract_code(filename)) != release_identity(task["code"]):
+                        self._seen_completed.add(tid)
+                        continue
+                    res = _ingest_local_target(self.contract, files[0], notify=True)
                     ingested_total += int(res.get("ingested") or 0)
-                    self._seen_completed.add(tid)
+                    if res.get("ingested"):
+                        self._seen_completed.add(tid)
             else:
                 self._seen_completed.add(tid)
         return ingested_total
@@ -944,24 +953,6 @@ def _load_actress_xunlei_map(contract) -> dict[str, dict[str, Any]]:
     return by_ident
 
 
-def _load_actress_dmm_works(contract, performer_name: str, *, max_pages: int = 4) -> tuple[list[dict[str, Any]], int, str]:
-    from . import web_jav_catalog
-    try:
-        first = web_jav_catalog.q_jav_catalog(contract, {"performer": performer_name, "page": "1"})
-    except Exception as exc:
-        return [], 0, str(getattr(exc, "detail", "") or exc)
-    rows = list(first.get("items") or [])
-    total = int(first.get("total") or len(rows))
-    pages = min(max_pages, int(first.get("pages") or 1))
-    for p in range(2, pages + 1):
-        try:
-            nxt = web_jav_catalog.q_jav_catalog(contract, {"performer": performer_name, "page": str(p)})
-            rows.extend(nxt.get("items") or [])
-        except Exception:
-            break
-    return rows, total, ""
-
-
 def _merge_edition_tags(existing: list[str], extra: list[str]) -> list[str]:
     merged = [tag for tag in dict.fromkeys([*existing, *extra]) if tag != "ordinary"]
     return merged or ["ordinary"]
@@ -990,13 +981,14 @@ def _count_actress_catalog(items: Sequence[Mapping[str, Any]]) -> dict[str, int]
 
 
 def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any]:
-    """女优资料页全集视图：融合本地已有（含入库时间与规格标签）、迅雷下载中与 DMM 在线全集。"""
+    """女优资料页全集视图：融合本地已有（含入库时间与规格标签）、迅雷下载中与在线目录。"""
     name = str(args.get("name") or "").strip()
     if not name:
         raise UserValueError("api.xunlei.invalidBody")
     include_online = str(args.get("include_online") or "").strip().lower() in ("1", "true", "yes")
     owned_rows = _load_actress_owned_assets(contract, name)
-    xunlei_map = _load_actress_xunlei_map(contract)
+    # 分页视图单独订阅迅雷任务，翻页无需重复访问 NAS。
+    xunlei_map = {} if "page" in args else _load_actress_xunlei_map(contract)
 
     merged: dict[str, dict[str, Any]] = {}
     for row in owned_rows:
@@ -1011,15 +1003,33 @@ def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any
         merged[key] = row
 
     online_total = 0
-    online_error = ""
+    page = pages = 1
     if include_online:
-        dmm_rows, online_total, online_error = _load_actress_dmm_works(contract, name)
-        for work in dmm_rows:
+        from .web_jav_catalog import javdb_actor_catalog, q_jav_catalog
+        if args.get("source") == "javdb":
+            try:
+                requested = int(args.get("page", 1))
+            except (TypeError, ValueError):
+                raise UserValueError("api.xunlei.invalidBody") from None
+            if requested < 1:
+                raise UserValueError("api.xunlei.invalidBody")
+            result = javdb_actor_catalog(contract, name, requested, str(args.get("filters") or ""))
+        else:
+            result = q_jav_catalog(contract, {"performer": name, "page": args.get("page", "1")})
+        page, pages, online_total = result["page"], result["pages"], result["total"]
+        online_rows = list(result["items"])
+        if "page" not in args and args.get("source") != "javdb":
+            for number in range(2, pages + 1):
+                online_rows.extend(q_jav_catalog(contract, {"performer": name, "page": str(number)})["items"])
+        for work in online_rows:
             code = str(work.get("code") or "").strip().upper()
             ident = release_identity(code) if code else ""
             if not ident:
                 continue
             if ident in merged:
+                if work.get("javdb_url"):
+                    merged[ident]["javdb_url"] = work["javdb_url"]
+                    merged[ident]["has_magnet"] = work["has_magnet"]
                 if not merged[ident]["dmm_url"] and work.get("url"):
                     merged[ident]["dmm_url"] = str(work["url"])
                 if not merged[ident]["release_date"] and work.get("date"):
@@ -1041,20 +1051,30 @@ def q_xunlei_actress_catalog(contract, args: Mapping[str, Any]) -> dict[str, Any
                 "editions": [],
                 "status": "downloading" if xl else "unowned",
                 "cover_url": str(work.get("cover_url") or ""),
-                "javdb_url": f"https://javdb.com/search?q={quote(code)}&f=all",
+                "has_magnet": work.get("has_magnet"),
+                "javdb_url": work.get("javdb_url") or f"https://javdb.com/search?q={quote(code)}&f=all",
                 "dmm_url": str(work.get("url") or ""),
                 "pre_order": bool(work.get("pre_order")),
                 "xunlei": xl,
             }
 
     items = list(merged.values())
+    if include_online and args.get("source") == "javdb" and args.get("filters"):
+        # 本地已入库但未命中当前筛选页的作品，不能混进筛选结果。
+        items = [item for item in items if item.get("has_magnet") is not None]
+    today = datetime.now(JST).date().isoformat()
+    for item in items:
+        date = item["release_date"]
+        item["release_state"] = ("upcoming" if item["pre_order"] or date > today
+                                 else "released" if date else "unknown")
     counts = _count_actress_catalog(items)
     return {
         "ok": True,
         "performer": name,
-        "online_loaded": include_online and not online_error,
+        "online_loaded": include_online,
+        "page": page, "pages": pages,
         "online_total": online_total,
-        "online_error": online_error,
+        "online_error": "",
         "counts": counts,
         "items": items,
     }

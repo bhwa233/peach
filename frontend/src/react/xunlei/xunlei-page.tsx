@@ -1,4 +1,10 @@
-import { useMemo, useState } from 'react';
+import { IconButton } from '@/components/base/buttons/icon-button';
+import { Checkbox } from '@/components/base/checkbox/checkbox';
+import { Input } from '@/components/base/input/input';
+import { type CSSProperties, useMemo, useState } from 'react';
+import { apiGet } from '../../api';
+import type { DownloadsSnapshot } from '../bundle';
+import { DOWNLOADS_KEY, DOWNLOADS_URL } from '../activity/tasks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RiAddLine,
@@ -20,7 +26,7 @@ import { Button } from '@/components/base/buttons/button';
 import { t } from '../../i18n';
 import {
   batchXunleiTasks,
-  fetchXunleiTasks,
+  useXunleiTasks,
   formatBytes,
   formatEta,
   formatSpeed,
@@ -33,7 +39,7 @@ import {
 import { XunleiBatchModal } from './xunlei-batch-modal';
 import { XunleiSettingsModal } from './xunlei-settings-modal';
 
-type FilterTab = 'all' | 'running' | 'completed' | 'paused' | 'error';
+type FilterTab = 'pending' | 'upgrade' | 'duplicates' | 'check' | 'all' | 'running' | 'completed' | 'paused' | 'error';
 type SortMode = 'recent' | 'progress' | 'size';
 
 const PAGE_SIZE = 20;
@@ -78,8 +84,11 @@ export interface XunleiPageProps {
 
 export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<FilterTab>('all');
-  const [search, setSearch] = useState('');
+  const [tab, setTab] = useState<FilterTab>(() => {
+    const view = new URLSearchParams(location.search).get('view');
+    return view === 'pending' || view === 'upgrade' || view === 'duplicates' || view === 'check' ? view : 'all';
+  });
+  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('code') ?? '');
   const [onlyUntracked, setOnlyUntracked] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
   const [page, setPage] = useState(1);
@@ -88,16 +97,10 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const query = useQuery({
-    queryKey: XUNLEI_TASKS_KEY,
-    queryFn: ({ signal }) => fetchXunleiTasks(signal),
-    refetchInterval: (q) => {
-      const data = q.state.data;
-      if (!data?.configured || !data?.connected) return false;
-      return data.summary.running > 0 ? 4_000 : 15_000;
-    },
-    refetchIntervalInBackground: false,
-  });
+  const query = useXunleiTasks();
+  const permission = useQuery({ queryKey: DOWNLOADS_KEY,
+    queryFn: ({ signal }) => apiGet<DownloadsSnapshot>(`${DOWNLOADS_URL}?limit=50`, signal) });
+  const writable = permission.data?.available === true;
 
   const data = query.data;
   const config = data?.config ?? EMPTY_CONFIG;
@@ -107,6 +110,10 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = allTasks.filter((task) => {
+      if (tab === 'pending' && task.peach_status !== 'ready_to_ingest') return false;
+      if (tab === 'upgrade' && !task.upgrade_reason) return false;
+      if (tab === 'duplicates' && task.peach_status !== 'duplicate') return false;
+      if (tab === 'check' && !(task.status === 'completed' && task.peach_status === 'untracked')) return false;
       if (tab === 'running' && task.status !== 'running' && task.status !== 'pending') return false;
       if (tab === 'completed' && task.status !== 'completed') return false;
       if (tab === 'paused' && task.status !== 'paused') return false;
@@ -180,10 +187,12 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
           return next;
         });
       }
-      if (res.errors.length > 0 && res.affected === 0) {
-        failure(t(`manage:xunlei.batch.${action}`), new Error(res.errors[0].error));
-      } else {
-        receipt(t(`manage:xunlei.receipts.${action}`, { count: res.affected }));
+      if (res.affected || !res.errors.length) receipt(t(`manage:xunlei.receipts.${action}`, { count: res.affected }));
+      if (res.errors.length) failure(t(`manage:xunlei.batch.${action}`), new Error(res.errors.map(row => row.error).join('\n')));
+      if (action === 'ingest' && res.affected) {
+        for (const group of ['catalog-grid', 'entity-items', 'xunlei-actress-catalog', 'release-calendar']) {
+          void qc.invalidateQueries({ queryKey: [group] });
+        }
       }
       refresh();
     } catch (err) {
@@ -202,7 +211,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   };
 
   const readyToIngestIds = useMemo(
-    () => allTasks.filter((item) => item.peach_status === 'ready_to_ingest').map((item) => item.id),
+    () => allTasks.filter((item) => item.peach_status === 'ready_to_ingest' && item.code && !item.peach_asset).map((item) => item.id),
     [allTasks],
   );
 
@@ -210,9 +219,9 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const diskRatio = summary.disk_total > 0 ? Math.min(100, (summary.disk_used / summary.disk_total) * 100) : 0;
 
   return (
-    <div className="peach-react mx-auto flex w-full max-w-[1180px] flex-col gap-5 px-4 py-6 sm:px-6">
+    <div className="peach-react mx-auto flex w-full max-w-295 flex-col gap-5 px-4 py-6 sm:px-6">
       {/* Header + 3 compact shadcn KPI cards */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight text-text-primary">
@@ -222,13 +231,13 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
               <span
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${
                   data.connected
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                    : 'border-red-500/30 bg-red-500/10 text-red-400'
+                    ? 'border-status-lime-text/30 bg-status-lime-background text-status-lime-text'
+                    : 'border-status-rose-text/30 bg-status-rose-background text-status-rose-text'
                 }`}
               >
                 <span
                   className={`size-1.5 rounded-full ${
-                    data.connected ? 'bg-emerald-400' : 'bg-red-400'
+                    data.connected ? 'bg-status-lime-text' : 'bg-status-rose-text'
                   }`}
                 />
                 {data.connected
@@ -237,7 +246,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
               </span>
             ) : null}
             {summary.mount_label ? (
-              <span className="whitespace-nowrap rounded-md border border-neutral-800 bg-neutral-900 px-2 py-0.5 font-mono text-xs text-text-secondary">
+              <span className="whitespace-nowrap rounded-md border border-separator-border bg-background-secondary-default px-2 py-0.5 font-mono text-xs text-text-secondary">
                 {summary.mount_label}
               </span>
             ) : null}
@@ -245,53 +254,56 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
           <p className="text-xs text-text-secondary">{t('manage:xunlei.subtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-stretch gap-2.5">
-          <div className="min-w-[132px] rounded-lg border border-neutral-800 bg-neutral-900 px-3.5 py-2.5">
-            <div className="text-[11px] text-text-secondary">{t('manage:xunlei.kpi.speed')}</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary">
+        <div className="inline-grid grid-cols-2 items-center gap-3 rounded-xl border border-separator-border bg-background-secondary-default p-4 md:grid-cols-3 xl:flex xl:justify-between">
+          <div className="min-w-0 px-1">
+            <div className="text-caption-2-regular text-text-secondary">{t('manage:xunlei.kpi.speed')}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-text-primary">
               {formatSpeed(summary.total_speed)}
             </div>
           </div>
-          <div className="min-w-[164px] rounded-lg border border-neutral-800 bg-neutral-900 px-3.5 py-2.5">
-            <div className="text-[11px] text-text-secondary">{t('manage:xunlei.kpi.diskFree')}</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary">
+          <div className="min-w-0 px-1 max-md:order-last max-md:col-span-2 max-md:border-t max-md:border-separator-border max-md:pt-2 md:border-x md:border-separator-border md:px-5 xl:flex-1">
+            <div className="text-caption-2-regular text-text-secondary">{t('manage:xunlei.kpi.diskFree')}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-text-primary">
               {summary.disk_total > 0
                 ? `${formatBytes(diskFree)} / ${formatBytes(summary.disk_total)}`
                 : '--'}
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-neutral-800">
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-background-tertiary-default">
               <div
-                className="h-full rounded-full bg-accent-500 transition-[width] duration-300 ease-out"
-                style={{ width: `${diskRatio}%` }}
+                className="h-full w-(--progress) rounded-full bg-accent-500 transition-all duration-300 ease-out"
+                style={{ '--progress': `${diskRatio}%` } as CSSProperties}
               />
             </div>
           </div>
-          <div className="min-w-[164px] rounded-lg border border-neutral-800 bg-neutral-900 px-3.5 py-2.5">
-            <div className="text-[11px] text-text-secondary">{t('manage:xunlei.kpi.overview')}</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary">
+          <div className="min-w-0 px-1">
+            <div className="text-caption-2-regular text-text-secondary">{t('manage:xunlei.kpi.overview')}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-text-primary">
               {t('manage:xunlei.kpi.overviewValue', {
                 running: summary.running,
                 ready: summary.ready_to_ingest,
               })}
             </div>
           </div>
+          <Button
+            className="max-xl:col-span-full"
+            type="button"
+            variant="primary"
+            size="small"
+            leadingIcon={RiAddLine}
+            disabled={!writable || !data?.configured}
+            onClick={() => setBatchModalOpen(true)}
+          >
+            {t('manage:xunlei.actions.batchAdd')}
+          </Button>
         </div>
       </div>
 
       {/* Top action toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
-          <RiSearchLine className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={t('manage:xunlei.searchPlaceholder')}
-            className="h-9 w-full rounded-md border border-neutral-800 bg-neutral-900 pr-3 pl-9 text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
-          />
+          <Input leadingIcon={RiSearchLine} value={search}
+            aria-label={t('manage:xunlei.searchPlaceholder')} placeholder={t('manage:xunlei.searchPlaceholder')}
+            onChange={value => { setSearch(value); setPage(1) }} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -301,7 +313,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
               variant="secondary"
               size="small"
               leadingIcon={RiBrushLine}
-              disabled={busyAction !== ''}
+              disabled={!writable || busyAction !== ''}
               onClick={() => void runBatch('clear_ingested')}
             >
               {t('manage:xunlei.actions.clearIngested', { count: summary.ingested })}
@@ -312,20 +324,10 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
             variant="secondary"
             size="small"
             leadingIcon={RiFolderDownloadLine}
-            disabled={!readyToIngestIds.length || busyAction !== ''}
+            disabled={!readyToIngestIds.length || !writable || busyAction !== ''}
             onClick={() => void runBatch('ingest', readyToIngestIds)}
           >
             {t('manage:xunlei.actions.ingestAllReady', { count: readyToIngestIds.length })}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="small"
-            leadingIcon={RiAddLine}
-            disabled={!data?.configured}
-            onClick={() => setBatchModalOpen(true)}
-          >
-            {t('manage:xunlei.actions.batchAdd')}
           </Button>
           <Button
             type="button"
@@ -340,9 +342,11 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
         </div>
       </div>
 
+      {permission.error ? <p role="alert">{permission.error.message}</p> :
+        permission.data && !writable ? <p role="status" className="text-sm text-status-yellow-text">{t('catalog:actressCatalog.readOnlyDownload')}</p> : null}
       {/* Unconfigured or error banner */}
       {!query.isLoading && !data?.configured ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900 px-6 py-14 text-center">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-separator-border bg-background-secondary-default px-6 py-14 text-center">
           <RiDownloadCloud2Line className="size-10 text-text-secondary" />
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-text-primary">
@@ -365,7 +369,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
       ) : (
         <>
           {data?.error ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-rose-text/30 bg-status-rose-background px-4 py-2.5 text-xs text-status-rose-text">
               <span>{data.error}</span>
               <Button type="button" variant="secondary" size="xs" onClick={() => setSettingsOpen(true)}>
                 {t('manage:xunlei.actions.settings')}
@@ -373,16 +377,21 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
             </div>
           ) : null}
 
+          {['pending', 'duplicates', 'upgrade', 'check'].includes(tab) && <p className="text-sm text-text-secondary">{t('catalog:organizer.reviewInfo')}</p>}
           {/* Tabs + Filters */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="tablist"
-              className="inline-flex items-center rounded-md border border-neutral-800 bg-neutral-900 p-1"
+              className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-separator-border bg-background-secondary-default p-1"
             >
               {(
                 [
                   ['all', summary.total],
                   ['running', summary.running],
+                  ['pending', summary.ready_to_ingest],
+                  ['upgrade', allTasks.filter(task => task.upgrade_reason).length],
+                  ['duplicates', allTasks.filter(task => task.peach_status === 'duplicate').length],
+                  ['check', allTasks.filter(task => task.status === 'completed' && task.peach_status === 'untracked').length],
                   ['completed', summary.completed],
                   ['paused', summary.paused],
                   ['error', summary.error],
@@ -390,7 +399,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
               ).map(([key, count]) => {
                 const active = tab === key;
                 return (
-                  <button
+                  <Button size="small" variant={active ? 'secondary' : 'ghost'}
                     key={key}
                     type="button"
                     role="tab"
@@ -398,42 +407,30 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                     onClick={() => {
                       setTab(key);
                       setPage(1);
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
-                      active
-                        ? 'bg-neutral-800 text-text-primary'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    <span>{t(`manage:xunlei.tabs.${key}`)}</span>
-                    <span className="tabular-nums text-[11px] opacity-75">{count}</span>
-                  </button>
+                    }}>
+                    <span>{t(['pending', 'upgrade', 'duplicates', 'check'].includes(key) ? `catalog:organizer.${key}` : `manage:xunlei.tabs.${key}`)}</span>
+                    <span className="tabular-nums text-caption-2-regular opacity-75">{count}</span>
+                  </Button>
                 );
               })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button size="small" variant={onlyUntracked ? 'secondary' : 'ghost'}
                 type="button"
                 aria-pressed={onlyUntracked}
                 onClick={() => {
                   setOnlyUntracked((prev) => !prev);
                   setPage(1);
-                }}
-                className={`h-8 rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 ${
-                  onlyUntracked
-                    ? 'border-accent-500 bg-accent-500/15 text-accent-400'
-                    : 'border-neutral-800 bg-neutral-900 text-text-secondary hover:text-text-primary'
-                }`}
-              >
+                }}>
                 {t('manage:xunlei.filters.onlyUntracked')}
-              </button>
+              </Button>
 
               <select
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
                 aria-label={t('manage:xunlei.filters.sortLabel')}
-                className="h-8 rounded-md border border-neutral-800 bg-neutral-900 px-2.5 text-xs text-text-primary outline-none focus:border-accent-500"
+                className="h-8 rounded-md border border-separator-border bg-background-secondary-default px-2.5 text-xs text-text-primary outline-none focus:border-accent-500"
               >
                 <option value="recent">{t('manage:xunlei.sort.recent')}</option>
                 <option value="progress">{t('manage:xunlei.sort.progress')}</option>
@@ -455,18 +452,16 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
 
           {/* Contextual Bulk Action Bar */}
           {selectedIds.size > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-500/40 bg-neutral-900 px-3.5 py-2 animate-[shadcn-slide-down_150ms_cubic-bezier(0.16,1,0.3,1)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-500/40 bg-background-secondary-default px-3.5 py-2">
               <div className="flex items-center gap-3 text-xs">
                 <span className="font-medium text-text-primary tabular-nums">
                   {t('manage:xunlei.bulk.selected', { count: selectedIds.size })}
                 </span>
-                <button
+                <Button size="xs" variant="ghost"
                   type="button"
-                  onClick={() => setSelectedIds(new Set())}
-                  className="text-text-secondary hover:text-text-primary"
-                >
+                  onClick={() => setSelectedIds(new Set())}>
                   {t('manage:xunlei.bulk.clearSelection')}
-                </button>
+                </Button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -474,7 +469,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                   variant="secondary"
                   size="xs"
                   leadingIcon={RiPauseLine}
-                  disabled={busyAction !== ''}
+                  disabled={!writable || busyAction !== ''}
                   onClick={() => void runBatch('pause', Array.from(selectedIds))}
                 >
                   {t('manage:xunlei.batch.pause')}
@@ -484,7 +479,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                   variant="secondary"
                   size="xs"
                   leadingIcon={RiPlayLine}
-                  disabled={busyAction !== ''}
+                  disabled={!writable || busyAction !== ''}
                   onClick={() => void runBatch('resume', Array.from(selectedIds))}
                 >
                   {t('manage:xunlei.batch.resume')}
@@ -494,7 +489,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                   variant="primary"
                   size="xs"
                   leadingIcon={RiFolderDownloadLine}
-                  disabled={busyAction !== ''}
+                  disabled={!writable || busyAction !== ''}
                   onClick={() => void runBatch('ingest', Array.from(selectedIds))}
                 >
                   {t('manage:xunlei.batch.ingest')}
@@ -504,7 +499,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                   variant="danger"
                   size="xs"
                   leadingIcon={RiDeleteBinLine}
-                  disabled={busyAction !== ''}
+                  disabled={!writable || busyAction !== ''}
                   onClick={() => void runBatch('delete', Array.from(selectedIds))}
                 >
                   {t('manage:xunlei.batch.delete')}
@@ -514,19 +509,17 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
           ) : null}
 
           {/* shadcn DataTable */}
-          <div className="overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900/70">
+          <div className="overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-neutral-800 text-[11px] font-medium text-text-secondary">
+              <table className="w-full border-collapse text-left text-xs max-lg:block">
+                <thead className="max-lg:block max-lg:[&_th:not(:first-child)]:hidden">
+                  <tr className="border-b border-separator-border text-caption-2-regular font-medium text-text-secondary">
                     <th className="w-10 px-3 py-2.5">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={t('manage:xunlei.table.selectAll')}
-                        checked={allOnPageSelected}
+                        isSelected={allOnPageSelected}
                         onChange={toggleSelectAllOnPage}
-                        className="size-4 accent-[var(--color-accent-500)]"
-                      />
+                        />
                     </th>
                     <th className="px-3 py-2.5">{t('manage:xunlei.table.task')}</th>
                     <th className="w-48 px-3 py-2.5">{t('manage:xunlei.table.peachStatus')}</th>
@@ -535,7 +528,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                     <th className="w-28 px-3 py-2.5 text-right">{t('manage:xunlei.table.actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-800">
+                <tbody className="divide-y divide-separator-border max-lg:block">
                   {query.isLoading ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-text-secondary">
@@ -554,7 +547,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                         key={task.id}
                         task={task}
                         selected={selectedIds.has(task.id)}
-                        busy={busyAction !== ''}
+                        busy={!writable || busyAction !== ''}
                         onToggle={() => toggleSelectOne(task.id)}
                         onOpenAsset={openItem}
                         onPause={() => void runBatch('pause', [task.id])}
@@ -570,7 +563,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
             </div>
 
             {/* Table Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 px-4 py-2.5 text-xs text-text-secondary tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator-border px-4 py-2.5 text-xs text-text-secondary tabular-nums">
               <span>
                 {t('manage:xunlei.table.footerSummary', {
                   total: filteredTasks.length,
@@ -581,24 +574,16 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                 <span>
                   {t('manage:xunlei.table.pageIndicator', { page: safePage, total: totalPages })}
                 </span>
-                <button
+                <IconButton size="small" icon={RiArrowLeftSLine}
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  aria-label={t('manage:xunlei.table.prevPage')}
-                  className="flex size-7 items-center justify-center rounded-md border border-neutral-800 hover:bg-neutral-800 disabled:opacity-40"
-                >
-                  <RiArrowLeftSLine className="size-4" />
-                </button>
-                <button
+                  aria-label={t('manage:xunlei.table.prevPage')} />
+                <IconButton size="small" icon={RiArrowRightSLine}
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  aria-label={t('manage:xunlei.table.nextPage')}
-                  className="flex size-7 items-center justify-center rounded-md border border-neutral-800 hover:bg-neutral-800 disabled:opacity-40"
-                >
-                  <RiArrowRightSLine className="size-4" />
-                </button>
+                  aria-label={t('manage:xunlei.table.nextPage')} />
               </div>
             </div>
           </div>
@@ -660,29 +645,27 @@ function TaskRow({
   const eta = formatEta(task.eta_seconds);
   const barColor =
     task.status === 'completed'
-      ? 'bg-emerald-500'
+      ? 'bg-status-lime-text'
       : task.status === 'running'
         ? 'bg-accent-500'
         : task.status === 'error'
-          ? 'bg-red-500'
-          : 'bg-neutral-500';
+          ? 'bg-status-rose-text'
+          : 'bg-text-secondary';
 
   return (
-    <tr className="transition-colors duration-150 hover:bg-background-tertiary-default/50">
-      <td className="px-3 py-3 align-middle">
-        <input
-          type="checkbox"
-          checked={selected}
+    <tr className="transition-colors duration-150 hover:bg-background-tertiary-default/50 max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:py-2 max-lg:[&_td]:py-1.5">
+      <td className="px-3 py-3 align-middle max-lg:order-first">
+        <Checkbox
+          isSelected={selected}
           onChange={onToggle}
           aria-label={task.name}
-          className="size-4 accent-[var(--color-accent-500)]"
-        />
+          />
       </td>
-      <td className="max-w-[340px] px-3 py-3 align-middle">
+      <td className="min-w-0 px-3 py-3 align-middle max-lg:order-first max-lg:flex-1 lg:max-w-xs">
         <div className="truncate font-medium text-text-primary" title={task.name}>
           {task.name || task.file_name || task.id}
         </div>
-        <div className="mt-0.5 flex items-center gap-2 truncate text-[11px] text-text-secondary">
+        <div className="mt-0.5 flex items-center gap-2 truncate text-caption-2-regular text-text-secondary">
           {task.code ? <span className="font-mono text-text-primary/80">{task.code}</span> : null}
           {task.performer ? (
             <span className="truncate text-text-primary/75">
@@ -700,91 +683,93 @@ function TaskRow({
         </div>
       </td>
 
-      <td className="px-3 py-3 align-middle">
+      <td className="px-3 py-3 align-middle max-lg:w-full">
         <div className="flex flex-wrap items-center gap-1.5">
+          {task.peach_asset && task.peach_status !== 'ingested' ? <details className="min-w-0 text-xs text-text-secondary">
+            <summary className="cursor-pointer text-accent-500">{t('catalog:organizer.compare')}</summary>
+            <div className="inline-grid w-full gap-2 whitespace-normal break-all py-2">
+              <span>{t('catalog:organizer.old')} · {task.peach_asset.resolution} · {task.peach_asset.path}</span>
+              <span>{t('catalog:organizer.new')} · {task.name} · {formatBytes(task.file_size)} · {task.upgrade_reason}</span>
+              <Button size="xs" variant="secondary" onClick={() => onOpenAsset(task.peach_asset!.id)}>{t('catalog:actressCatalog.play')}</Button>
+              {task.peach_status === 'duplicate' && task.status === 'completed' && task.local_path ?
+                <Button size="xs" disabled={busy} onClick={onIngest}>{t('catalog:organizer.keep')}</Button> : null}
+            </div>
+          </details> : null}
           {task.peach_status === 'ingested' ? (
             <>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
-                <span className="size-1.5 rounded-full bg-emerald-400" />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-status-lime-text/30 bg-status-lime-background px-2 py-0.5 text-caption-2-regular font-medium text-status-lime-text">
+                <span className="size-1.5 rounded-full bg-status-lime-text" />
                 {t('manage:xunlei.peach.ingested')}
               </span>
               {task.peach_asset ? (
-                <button
+                <Button size="xs" variant="ghost"
                   type="button"
-                  onClick={() => onOpenAsset(task.peach_asset!.id)}
-                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-accent-400 hover:underline"
-                >
+                  onClick={() => onOpenAsset(task.peach_asset!.id)}>
                   {t('manage:xunlei.actions.play')}
                   <RiArrowRightUpLine className="size-3" />
-                </button>
+                </Button>
               ) : null}
             </>
           ) : task.peach_status === 'upgrade' ? (
             <>
-              <span className="whitespace-nowrap rounded-md border border-accent-500/40 bg-accent-500/15 px-2 py-0.5 text-[11px] font-medium text-accent-400">
+              <span className="whitespace-nowrap rounded-md border border-accent-500/40 bg-accent-500/15 px-2 py-0.5 text-caption-2-regular font-medium text-accent-400">
                 {t('manage:xunlei.peach.upgrade', { reason: task.upgrade_reason || '' })}
               </span>
               {task.peach_asset ? (
-                <button
+                <Button size="xs" variant="ghost"
                   type="button"
-                  onClick={() => onOpenAsset(task.peach_asset!.id)}
-                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-text-secondary hover:text-text-primary"
-                >
+                  onClick={() => onOpenAsset(task.peach_asset!.id)}>
                   {t('manage:xunlei.actions.openDetail')}
                   <RiArrowRightUpLine className="size-3" />
-                </button>
+                </Button>
               ) : null}
             </>
           ) : task.peach_status === 'duplicate' ? (
             <>
-              <span className="whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+              <span className="whitespace-nowrap rounded-md border border-status-lime-text/30 bg-status-lime-background px-2 py-0.5 text-caption-2-regular font-medium text-status-lime-text">
                 {t('manage:xunlei.peach.duplicate')}
               </span>
               {task.peach_asset ? (
-                <button
+                <Button size="xs" variant="ghost"
                   type="button"
-                  onClick={() => onOpenAsset(task.peach_asset!.id)}
-                  className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] text-text-secondary hover:text-text-primary"
-                >
+                  onClick={() => onOpenAsset(task.peach_asset!.id)}>
                   {t('manage:xunlei.actions.openDetail')}
                   <RiArrowRightUpLine className="size-3" />
-                </button>
+                </Button>
               ) : null}
             </>
           ) : task.peach_status === 'ready_to_ingest' ? (
             <>
-              <span className="whitespace-nowrap rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-400">
+              <span className="whitespace-nowrap rounded-md border border-status-yellow-text/30 bg-status-yellow-background px-2 py-0.5 text-caption-2-regular font-medium text-status-yellow-text">
                 {t('manage:xunlei.peach.readyToIngest')}
               </span>
-              <button
+              <Button size="xs" variant="ghost"
                 type="button"
                 disabled={busy}
-                onClick={onIngest}
-                className="whitespace-nowrap rounded-md border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[11px] text-text-primary hover:bg-neutral-800 disabled:opacity-40"
-              >
+                onClick={onIngest}>
                 {t('manage:xunlei.actions.ingestNow')}
-              </button>
+              </Button>
             </>
           ) : task.peach_status === 'error' ? (
-            <span className="whitespace-nowrap rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-400">
+            <span className="whitespace-nowrap rounded-md border border-status-rose-text/30 bg-status-rose-background px-2 py-0.5 text-caption-2-regular font-medium text-status-rose-text">
               {t('manage:xunlei.peach.error')}
             </span>
           ) : (
-            <span className="whitespace-nowrap rounded-md border border-neutral-800 px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+            <span className="whitespace-nowrap rounded-md border border-separator-border px-2 py-0.5 text-caption-2-regular font-medium text-text-secondary">
               {t('manage:xunlei.peach.untracked')}
             </span>
           )}
         </div>
       </td>
 
-      <td className="px-3 py-3 align-middle">
+      <td className="px-3 py-3 align-middle max-lg:w-full">
         {task.status === 'error' ? (
-          <div className="truncate text-red-400" title={task.message}>
+          <div className="truncate text-status-rose-text" title={task.message}>
             {task.message || t('manage:xunlei.status.error')}
           </div>
         ) : (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+            <div className="flex items-center justify-between gap-2 text-caption-2-regular tabular-nums">
               <span className="font-medium text-text-primary">
                 {task.status === 'completed'
                   ? `${t('manage:xunlei.status.completed')} · 100%`
@@ -800,8 +785,8 @@ function TaskRow({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-background-tertiary-default">
               <div
-                className={`h-full rounded-full transition-[width] duration-300 ease-out ${barColor}`}
-                style={{ width: `${Math.max(0, Math.min(100, task.progress))}%` }}
+                className={`h-full w-(--progress) rounded-full transition-all duration-300 ease-out ${barColor}`}
+                style={{ '--progress': `${Math.max(0, Math.min(100, task.progress))}%` } as CSSProperties}
               />
             </div>
           </div>
@@ -811,73 +796,53 @@ function TaskRow({
       <td className="px-3 py-3 align-middle tabular-nums">
         <div className="font-medium text-text-primary">{formatBytes(task.file_size)}</div>
         <div
-          className="mt-0.5 max-w-[160px] truncate font-mono text-[11px] text-text-secondary"
+          className="mt-0.5 max-w-40 truncate font-mono text-caption-2-regular text-text-secondary"
           title={task.local_path || task.nas_path}
         >
           {task.local_path || task.nas_path || '--'}
         </div>
       </td>
 
-      <td className="px-3 py-3 text-right align-middle">
+      <td className="px-3 py-3 text-right align-middle max-lg:ml-auto max-lg:order-first">
         <div className="inline-flex items-center justify-end gap-1">
           {task.status === 'running' || task.status === 'pending' ? (
-            <button
+            <IconButton size="small" icon={RiPauseLine}
               type="button"
               disabled={busy}
               onClick={onPause}
               title={t('manage:xunlei.actions.pause')}
-              aria-label={t('manage:xunlei.actions.pause')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
-            >
-              <RiPauseLine className="size-4" />
-            </button>
+              aria-label={t('manage:xunlei.actions.pause')} />
           ) : task.status === 'paused' || task.status === 'error' ? (
-            <button
+            <IconButton size="small" icon={RiPlayLine}
               type="button"
               disabled={busy}
               onClick={onResume}
               title={t('manage:xunlei.actions.resume')}
-              aria-label={t('manage:xunlei.actions.resume')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
-            >
-              <RiPlayLine className="size-4" />
-            </button>
+              aria-label={t('manage:xunlei.actions.resume')} />
           ) : task.peach_status === 'ready_to_ingest' ? (
-            <button
+            <IconButton size="small" icon={RiFolderDownloadLine}
               type="button"
               disabled={busy}
               onClick={onIngest}
               title={t('manage:xunlei.actions.ingestNow')}
-              aria-label={t('manage:xunlei.actions.ingestNow')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
-            >
-              <RiFolderDownloadLine className="size-4" />
-            </button>
+              aria-label={t('manage:xunlei.actions.ingestNow')} />
           ) : null}
 
           {task.local_path ? (
-            <button
+            <IconButton size="small" icon={RiFolderOpenLine}
               type="button"
               disabled={busy}
               onClick={onReveal}
               title={t('manage:xunlei.actions.reveal')}
-              aria-label={t('manage:xunlei.actions.reveal')}
-              className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-text-primary disabled:opacity-40"
-            >
-              <RiFolderOpenLine className="size-4" />
-            </button>
+              aria-label={t('manage:xunlei.actions.reveal')} />
           ) : null}
 
-          <button
+          <IconButton size="small" icon={RiDeleteBinLine}
             type="button"
             disabled={busy}
             onClick={onDelete}
             title={t('manage:xunlei.actions.delete')}
-            aria-label={t('manage:xunlei.actions.delete')}
-            className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-background-tertiary-default hover:text-red-400 disabled:opacity-40"
-          >
-            <RiDeleteBinLine className="size-4" />
-          </button>
+            aria-label={t('manage:xunlei.actions.delete')} />
         </div>
       </td>
     </tr>

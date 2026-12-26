@@ -58,6 +58,10 @@ export function readPlayerMemory(identity: string, signal?: AbortSignal): Promis
     if (memoryReadCache.get(url)?.promise === promise) memoryReadCache.delete(url);
     throw error;
   });
+  // Map 不会随 TTL 自动淘汰。连续切片时释放过期的字幕清单和进度。
+  for (const [key, entry] of memoryReadCache) {
+    if (now - entry.at >= MEMORY_CACHE_TTL_MS) memoryReadCache.delete(key);
+  }
   memoryReadCache.set(url, { at: now, promise });
   if (!signal) return promise;
   return new Promise<PlayerMemoryValue>((resolve, reject) => {
@@ -91,7 +95,7 @@ class PlayerMemory {
   constructor(player: VjsPlayer) {
     this.identity = player.peachPlaybackKey || (player.peachItem?.id ? `item:${player.peachItem.id}` : '');
     this.url = this.identity ? `/api/player/memory?video=${encodeURIComponent(this.identity)}` : '';
-    player.on('dispose', () => { this.cleanup.abort(); this.listeners.clear(); this.restorers.clear() });
+    player.on('dispose', () => { sessions.delete(player); this.cleanup.abort(); this.listeners.clear(); this.restorers.clear() });
   }
   subscribe(listener: () => void) {
     this.listeners.add(listener);

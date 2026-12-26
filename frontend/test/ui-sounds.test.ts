@@ -87,7 +87,7 @@ describe('开关', () => {
   it('关着时不出声也不建 AudioContext', () => {
     setUiSoundsEnabled(false);
     expect(uiSoundsEnabled()).toBe(false);
-    expect(playUiSound('click')).toBe(false);
+    expect(playUiSound('whoosh')).toBe(false);
     expect(FakeContext.created).toBe(0);
   });
   it('不认识的名字直接抛，别把拼错的音效名当成静音', () => {
@@ -98,7 +98,7 @@ describe('开关', () => {
 describe('配方', () => {
   it('全部音效共用一个 AudioContext，音量不越过 0.8，尾音都收在 0.001', () => {
     setUiSoundsEnabled(true);
-    expect(UI_SOUNDS).toEqual(['click', 'toggle-on', 'toggle-off', 'success', 'warning', 'error', 'whoosh', 'pop']);
+    expect(UI_SOUNDS).toEqual(['toggle-on', 'toggle-off', 'success', 'warning', 'error', 'whoosh', 'pop']);
     for (const name of UI_SOUNDS) expect(playUiSound(name)).toBe(true);
     expect(FakeContext.created).toBe(1);
     const gains = kind('gain');
@@ -123,7 +123,7 @@ describe('配方', () => {
   });
   it('噪声源放完把整条链拆掉', () => {
     setUiSoundsEnabled(true);
-    playUiSound('click');
+    playUiSound('whoosh');
     const source = kind('source')[0]!;
     expect(source.connected).toHaveLength(1);
     source.onended!();
@@ -132,7 +132,7 @@ describe('配方', () => {
 });
 
 describe('document 监听', () => {
-  it('按钮点一下响一声，禁用的不响，开关走 change 而不是 click', () => {
+  it('按钮点击静音，开关仍响应状态变化', () => {
     setUiSoundsEnabled(true);
     const root = document.createElement('div');
     document.body.append(root);
@@ -150,8 +150,7 @@ describe('document 监听', () => {
     root.append(button, disabled, busy, label);
 
     button.click();
-    expect(kind('source')).toHaveLength(1);
-    nodes().splice(0);
+    expect(nodes()).toHaveLength(0);
     disabled.click();
     busy.click();
     expect(nodes()).toHaveLength(0);
@@ -200,16 +199,13 @@ describe('document 监听', () => {
     expect(native.input.checked).toBe(true);
     expect(kind('oscillator')).toHaveLength(1);
   });
-  it('页面在自己那层 stopPropagation 也拦不住这一声', () => {
+  it('标签页、选项、菜单项和链接点击不播放音效', () => {
     setUiSoundsEnabled(true);
     const root = document.createElement('div');
     document.body.append(root);
     wireUiSounds(root);
-    const button = document.createElement('button');
-    button.addEventListener('click', (event) => event.stopPropagation());
-    root.append(button);
-    button.click();
-    expect(kind('source')).toHaveLength(1);
-    expect(FakeContext.created).toBe(1);
+    root.innerHTML = '<button role="tab">Tab</button><div role="option"></div><div role="menuitem"></div><a href="#test">Link</a>';
+    for (const control of root.querySelectorAll<HTMLElement>('*')) control.click();
+    expect(nodes()).toHaveLength(0);
   });
 });

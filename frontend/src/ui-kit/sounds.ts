@@ -1,8 +1,8 @@
-/* 界面音效：按钮、开关、菜单、弹层和操作回执各配一声轻响。
+/* 界面音效：开关、菜单、弹层和操作回执各配一声轻响。
 
    声音全部由 Web Audio 当场合成，不带音频文件，也不多一个网络请求。配方取自
    dannyjpwilliams/ui-sound-design-skill 的 `references/sound-recipes.md`（MIT）：
-   点击是带通滤过的噪声、开关是一段正弦扫频、成功是升一个大三度、出错是压暗的下行
+   开关是一段正弦扫频、成功是升一个大三度、出错是压暗的下行
    锯齿波、警告是中频的两下短脉冲、菜单是滤波噪声扫过、弹层是一记音高骤降的正弦。
    音量按这个库的口径调到
    配方给的下限附近：它们一天里要响几百次，只能是陪衬。
@@ -94,8 +94,6 @@ function noise(ctx:AudioContext,now:number,{duration,volume,filter,sweepTo=null,
 
 /** 名字对应界面上的一类动作，不对应某个控件；同一类动作在哪一页都是同一声。 */
 const RECIPES:Record<string,Recipe>={
-  /* 软点击：配方的 Soft click 变体，再往低压一档音量。 */
-  click:(ctx,now)=>noise(ctx,now,{duration:0.06,volume:0.12,filter:{frequency:1200,Q:1}}),
   /* 开关：升是开、降是关，配方的 Minimal toggle 变体，两头音量一致。 */
   'toggle-on':(ctx,now)=>tone(ctx,now,{from:550,to:650,duration:0.08,volume:0.15}),
   'toggle-off':(ctx,now)=>tone(ctx,now,{from:650,to:550,duration:0.08,volume:0.15}),
@@ -135,11 +133,6 @@ export function playUiSound(name:string):boolean{
   return true;
 }
 
-/* 会响的控件按角色认，不按类名：React 子树的按钮和旧壳的按钮长得不一样，但都是
-   `button`。开关走 change 而不是 click：一次点击只该响一声，而且响的是开还是关要看
-   点完的状态。禁用中的（`disabled`、`aria-disabled`）不响——它没有发生任何事。 */
-const CLICKABLE='button,[role="button"],[role="tab"],[role="menuitem"],[role="menuitemradio"],'
-  +'[role="menuitemcheckbox"],[role="option"],summary,a[href]';
 const SWITCH='input[type="checkbox"][role="switch"]';
 
 function inert(control:Element){
@@ -168,11 +161,7 @@ export function wireUiSounds(root:Document|Element=document):void{
     });
   };
   root.addEventListener('click',event=>{
-    const target=event.target as Element|null;
-    pressSwitch(target);
-    const control=target?.closest?.(CLICKABLE);
-    if(!control||inert(control))return;
-    playUiSound('click');
+    pressSwitch(event.target as Element|null);
   },{capture:true});
   root.addEventListener('change',event=>{
     const control=event.target as HTMLInputElement|null;

@@ -3,6 +3,7 @@ import { realDuration } from '@peach/legacy/core';
 import { toast } from 'sonner';
 import { ApiError, errorMessage } from '../api';
 import { invalidatePlayerMemory, readPlayerMemory } from './memory';
+import { reportSlowLoad } from '../slow-load';
 import { serverText } from '../core/server-text';
 import { t } from '../i18n';
 
@@ -104,6 +105,7 @@ export function playbackPosition(key: string, item: PlayerItem, restartPercent =
 }
 
 export async function resolvePlaybackPosition(key: string, item: PlayerItem, restartPercent = 0, signal?: AbortSignal): Promise<number> {
+  const started = performance.now();
   try {
     const limit = AbortSignal.timeout(1500);
     const memory = await readPlayerMemory(key, signal ? AbortSignal.any([signal, limit]) : limit);
@@ -115,6 +117,11 @@ export async function resolvePlaybackPosition(key: string, item: PlayerItem, res
     }
     if (local) syncPosition(key, local);
   } catch { /* 实例暂不可达时，现有缓存仍可续播。 */ }
+  finally {
+    if (!signal?.aborted && key.startsWith('item:')) {
+      reportSlowLoad('playback-resume', performance.now() - started, { asset_id: item.id });
+    }
+  }
   return playbackPosition(key, item, restartPercent);
 }
 

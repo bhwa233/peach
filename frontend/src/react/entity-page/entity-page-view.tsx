@@ -76,7 +76,7 @@ export function EntityPage(props: EntityPageProps) {
   }, [actions, redirect?.kind, redirect?.name]);
   if (entity.isError) return <RetryNote message={errorMessage(entity.error)} onRetry={() => { void entity.refetch() }} />;
   if (!entity.data || missing || redirect) return null;
-  return <EntityLoaded {...props} entity={entity.data} />;
+  return <EntityLoaded key={entity.data.canonical_name || name} {...props} entity={entity.data} />;
 }
 
 /** 键一变就加一的代次：作品网格与照片墙按它换键，骨架与续页都从头开始。 */
@@ -418,21 +418,26 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
 
   /* ── 女优全集视图（默认只看已有，零额外请求；切换未下载/全部或规格快筛时加载全集） ── */
   const isJavPerformer = kind === 'performer' && javPage;
-  const [catalogScope, setCatalogScope] = useState<CatalogScope>('owned');
-  const [editionFilter, setEditionFilter] = useState<EditionFilter>('all');
-  const [catalogSearch, setCatalogSearch] = useState('');
-  const [catalogSort, setCatalogSort] = useState<'ingested' | 'release'>('ingested');
-  useEffect(() => {
-    setCatalogScope('owned');
-    setEditionFilter('all');
-    setCatalogSearch('');
-  }, [entity.canonical_name]);
-  const useCustomCatalog = isJavPerformer && view === 'videos' && (catalogScope !== 'owned' || editionFilter !== 'all');
+  const [libraryView, setLibraryView] = useState(filtered);
+  const viewKey = 'peach.works.' + (entity.canonical_name || name);
+  const [savedView] = useState(() => JSON.parse(sessionStorage.getItem(viewKey) ?? '{}'));
+  const [catalogScope, setCatalogScope] = useState<CatalogScope>(savedView.scope ?? 'owned');
+  const [editionFilter, setEditionFilter] = useState<EditionFilter>(savedView.edition ?? 'all');
+  const [catalogSearch, setCatalogSearch] = useState<string>(savedView.query ?? '');
+  const [catalogSort, setCatalogSort] = useState<'ingested' | 'release'>(savedView.sort ?? 'ingested');
+  const useCustomCatalog = isJavPerformer && view === 'videos' && !libraryView;
   const actressCatalogMeta = useActressCatalogQuery(
     entity.canonical_name || name,
     useCustomCatalog,
     catalogScope !== 'owned',
   );
+
+  useEffect(() => {
+    if (useCustomCatalog) sessionStorage.setItem(viewKey, JSON.stringify({
+      scope: catalogScope, edition: editionFilter, query: catalogSearch, sort: catalogSort,
+      source: actressCatalogMeta.source, filters: actressCatalogMeta.filters,
+    }));
+  }, [viewKey, useCustomCatalog, catalogScope, editionFilter, catalogSearch, catalogSort, actressCatalogMeta.source, actressCatalogMeta.filters]);
 
   return (
     <>
@@ -443,20 +448,23 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
         saved={() => helpers.receipt(t('catalog:seedName.saved'))} /> : null}
       {createPortal(
         <>
-          {isJavPerformer && view === 'videos' ? (
+          {isJavPerformer && view === 'videos' && libraryView ? <Button size="small" variant="secondary"
+            onClick={() => setLibraryView(false)}>{t('catalog:actressCatalog.catalogView')}</Button> : null}
+          {useCustomCatalog ? (
             <ActressCatalogToolbar
-              performer={entity.canonical_name || name}
+              openLibrary={() => setLibraryView(true)}
               ownedCount={entity.asset_count || 0}
               scope={catalogScope}
               edition={editionFilter}
               query={catalogSearch}
               sort={catalogSort}
-              onlineLoaded={Boolean(actressCatalogMeta.data?.online_loaded)}
-              counts={actressCatalogMeta.data?.counts}
+              onlineLoaded={Boolean(actressCatalogMeta.data?.pages[0]?.online_loaded)}
+              catalog={actressCatalogMeta}
               isFetchingOnline={actressCatalogMeta.isFetching && catalogScope !== 'owned'}
               onScopeChange={(next) => {
                 setCatalogScope(next);
-                if (next === 'unowned') setEditionFilter('all');
+                if (next === 'unowned' || next === 'upcoming') setEditionFilter('all');
+                setCatalogSort(next === 'owned' ? 'ingested' : 'release');
               }}
               onEditionChange={setEditionFilter}
               onQueryChange={setCatalogSearch}
@@ -475,15 +483,17 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
         <EntityFolderWorkspace enabled={view === 'videos' && !useCustomCatalog}>
           {useCustomCatalog ? (
             <ActressCatalogGrid
+              key={entity.canonical_name || name}
+              catalog={actressCatalogMeta}
               performer={entity.canonical_name || name}
-              layout={layout}
+              layout={{ ...layout, size: 'small' }}
               scope={catalogScope}
               edition={editionFilter}
               query={catalogSearch}
               sort={catalogSort}
-              onOpenAsset={(assetId, code, title, anchor) => {
-                props.card.actions.open({ id: assetId, code, name: title, is_jav: true }, anchor);
-              }}
+              firstPage={items.data} fetchPage={fetchPage} revision={itemsRevision}
+              performerRef={entity} helpers={props.card.helpers} actions={bodyActions}
+              selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
               receipt={helpers.receipt}
             />
           ) : (

@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { isOverlayPath, peachHistory } from '@peach/history';
 import { apiGet, apiSend } from '../../api';
 import { queryClient } from '../query';
 
@@ -161,8 +164,29 @@ export interface XunleiCreateResponse {
 
 export const XUNLEI_TASKS_KEY = ['xunlei', 'tasks'] as const;
 
+// 任务页和作品卡片共用刷新节奏，下载进行中及时更新进度，空闲时减少 NAS 请求。
+export function xunleiInterval(query: { state: { data?: XunleiTasksResponse } }) {
+  const data = query.state.data;
+  if (!data?.configured || !data.connected) return false;
+  return data.summary.running > 0 ? 4_000 : 15_000;
+}
+
 export const fetchXunleiTasks = (signal?: AbortSignal): Promise<XunleiTasksResponse> =>
   apiGet<XunleiTasksResponse>('/api/xunlei/tasks', signal);
+
+const listenCovered = (notify: () => void) => peachHistory.listen(notify);
+const readCovered = () => isOverlayPath(peachHistory.navigation.location.pathname);
+
+export function useXunleiTasks(enabled = true) {
+  const covered = useSyncExternalStore(listenCovered, readCovered);
+  return useQuery({
+    queryKey: XUNLEI_TASKS_KEY,
+    queryFn: ({ signal }) => fetchXunleiTasks(signal),
+    enabled: enabled && !covered,
+    refetchInterval: xunleiInterval,
+    refetchIntervalInBackground: false,
+  });
+}
 
 export const prefetchXunleiTasks = (signal?: AbortSignal): Promise<void> =>
   queryClient.prefetchQuery({
@@ -270,7 +294,9 @@ export interface ActressCatalogItem {
   cover_url: string;
   javdb_url: string;
   dmm_url: string;
+  has_magnet?: boolean | null;
   pre_order: boolean;
+  release_state: 'released' | 'upcoming' | 'unknown';
   xunlei: {
     task_id: string;
     progress: number;
@@ -283,8 +309,10 @@ export interface ActressCatalogItem {
 export interface ActressCatalogResponse {
   ok: boolean;
   performer: string;
+  page: number;
+  pages: number | null;
   online_loaded: boolean;
-  online_total: number;
+  online_total: number | null;
   online_error: string;
   counts: {
     owned: number;
@@ -302,10 +330,13 @@ export interface ActressCatalogResponse {
 export const fetchActressCatalog = (
   name: string,
   includeOnline: boolean,
+  source: 'javdb' | 'dmm',
+  filters: string,
+  page: number,
   signal?: AbortSignal,
 ) =>
   apiGet<ActressCatalogResponse>(
-    `/api/xunlei/actress-catalog?name=${encodeURIComponent(name)}&include_online=${includeOnline ? '1' : '0'}`,
+    `/api/xunlei/actress-catalog?name=${encodeURIComponent(name)}&include_online=${includeOnline ? '1' : '0'}&page=${page}${includeOnline ? `&source=${source}` : ''}${filters ? `&filters=${encodeURIComponent(filters)}` : ''}`,
     signal,
   );
 

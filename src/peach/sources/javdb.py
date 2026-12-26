@@ -357,7 +357,7 @@ def parse_magnets(page: Page) -> list[dict]:
     return list(found.values())
 
 
-def parse_comment_links(page: Page) -> list[dict]:
+def parse_comment_links(page: Page, reviews=None) -> list[dict]:
     """只取评论正文的资源链接，保留原评论定位。"""
     found = []
     for row in BeautifulSoup(page.text, 'html.parser').select('.review-item'):
@@ -368,14 +368,22 @@ def parse_comment_links(page: Page) -> list[dict]:
         links.extend(_COMMENT_LINK.findall(content.get_text(' ', strip=True)))
         date = row.select_one('.time')
         origin = page.url + ('#' + str(row['id']) if row.get('id') else '')
-        found.extend(comment_resources(links, origin, date.get_text(' ', strip=True) if date else ''))
+        created = date.get_text(' ', strip=True) if date else ''
+        resources = comment_resources(links, origin, created)
+        if reviews is not None:
+            votes = row.select_one('[data-likes], .like-count, .likes-count')
+            count = str(votes.get('data-likes', votes.get_text(strip=True))) if votes else ''
+            reviews.append({'content': content.get_text(' ', strip=True), 'date': created,
+                            **({'likes': int(count)} if count.isdecimal() else {}),
+                            'links': [item for item in resources if item['protocol'] in ('magnet', 'ed2k')]})
+        found.extend(resources)
     return merge_resources(found)
 
 
-def page_resources(code: str, movie: dict, read, *, review_pages: int) -> dict:
+def page_resources(code: str, movie: dict, read, *, review_pages: int, page=None) -> dict:
     """接口要求登录时从已核对的作品页读取磁链和有界评论。"""
     source_url = JAVDB.base_url + '/v/' + movie['id']
-    page = Page(source_url, read('/v/' + movie['id'] + '?locale=zh').encode('utf-8'))
+    page = page or Page(source_url, read('/v/' + movie['id'] + '?locale=zh').encode('utf-8'))
     current = page_movie(page.text, movie['id'])
     if not same_release_code(current['number'], code):
         raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.identityMismatch')
@@ -387,11 +395,13 @@ def page_resources(code: str, movie: dict, read, *, review_pages: int) -> dict:
         magnet_failed = True
         warnings.append(Said('labels.javdbPublic.magnetsUnfetched', error=nested_message(error)))
     body = BeautifulSoup(page.text, 'html.parser')
-    items.extend(parse_comment_links(page))
+    reviews = []
+    login_required = False
+    items.extend(parse_comment_links(page, reviews))
     entry = body.select_one('.review-tab[data-url]')
     next_url = str(entry.get('data-url') or '') if entry else ''
     seen = set()
-    if current.get('comments_count'):
+    if review_pages and current.get('comments_count'):
         try:
             if not next_url:
                 raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.unrecognizedFormat')
@@ -405,19 +415,23 @@ def page_resources(code: str, movie: dict, read, *, review_pages: int) -> dict:
                     raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.unrecognizedFormat')
                 seen.add(url)
                 comments = Page(url, read(parts.path + ('?' + parts.query if parts.query else '')).encode('utf-8'))
+                if "openAuthModal('signin')" in comments.text and '/login' in comments.text:
+                    raise SourceFailure(FailureReason.AUTH_REQUIRED, 'errors.javdb.loginRequired')
                 body = BeautifulSoup(comments.text, 'html.parser')
                 if body.select_one('.review-items') is None:
                     raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.unrecognizedFormat')
-                items.extend(parse_comment_links(comments))
+                items.extend(parse_comment_links(comments, reviews))
                 following = body.select_one('a[rel="next"], .pagination-next:not([disabled])')
                 next_url = str(following.get('href') or '') if following else ''
             else:
                 if next_url:
                     warnings.append(Said('labels.javdbPublic.reviewPagesQueried', pages=review_pages))
         except SourceFailure as error:
+            login_required = error.reason == FailureReason.AUTH_REQUIRED
             comments_failed = True
             warnings.append(Said('labels.javdbPublic.commentsUnfetched', error=nested_message(error)))
     return {'items': merge_resources(items), 'warnings': warnings, **parallel('warning', warnings),
+            'reviews': reviews, 'review_count': current['comments_count'], 'login_required': login_required,
             'source_url': source_url, 'magnet_failed': magnet_failed, 'comments_failed': comments_failed}
 
 

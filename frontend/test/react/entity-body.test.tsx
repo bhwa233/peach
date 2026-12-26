@@ -34,10 +34,9 @@ function helpers(): EntityBodyHelpers {
 
 function actions(): EntityBodyActions {
   return {
-    open: vi.fn(), openResource: vi.fn(), openMix: vi.fn(),
+    open: vi.fn(), openResource: vi.fn(),
     openEntity: vi.fn(), openUnowned: vi.fn(), toggleTag: vi.fn(), toggleSelection: vi.fn(),
-    watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}), mixRelated: vi.fn(async () => []),
-    canFlip: () => true, revealSource: vi.fn(async () => ''), loadMorePhotos: vi.fn(async () => {}),
+    watchLater: vi.fn(async () => {}), rate: vi.fn(async () => {}), resourceOperation: vi.fn(async () => {}), revealSource: vi.fn(async () => ''), loadMorePhotos: vi.fn(async () => {}),
   };
 }
 

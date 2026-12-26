@@ -123,6 +123,7 @@ const organizeIdle: OrganizeData = {
 /** 整页首屏要的每一条端点。 */
 const pageRoutes = (sources: MediaSourcesData): Record<string, Route> => ({
   '/api/review?counts=1': { counts: { metadata_fields: 12, performer_avatars: 3, studio_logos: 2, creator_tags: 1 } },
+  '/api/xunlei/tasks': { summary: { ready_to_ingest: 2, disk_total: 0 }, tasks: [] },
   '/api/quality-goals?limit=200': { total: 7, items: [] },
   '/api/duplicates?limit=120': { total: 3, files: 8, reclaimable: 2 * 1073741824, groups: [] },
   '/api/ads?limit=1': { pending_total: 5, dismissed_total: 2, counts: { video: 4, url: 1 } },
@@ -185,6 +186,7 @@ describe('读数卡', () => {
 
   it('五张卡各读各的；点一张就换到那一页', async () => {
     const { host, open, server } = await openPage();
+    expect(host.querySelector('a[href="/xunlei?view=pending"]')?.textContent).toContain('待入库 · 2');
     expect(entry(host, 'review')?.textContent).toContain('18 条');
     expect(entry(host, 'quality')?.textContent).toContain('7 个');
     expect(entry(host, 'duplicates')?.textContent).toContain('3 组');

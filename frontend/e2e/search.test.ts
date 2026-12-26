@@ -339,7 +339,7 @@ describe('顶栏搜索', () => {
         searched, { timeout: 5_000 });
       await page.locator('[data-nav][aria-label="首页"]').first().click();
       await page.waitForFunction(() => !new URLSearchParams(location.search).has('q'), undefined, { timeout: 5_000 });
-      assert.equal(await title.textContent(), '首页');
+      assert.equal(await title.isVisible(), false);
       assert.equal(await page.locator('#q').inputValue(), '', '回到首页后搜索框里还留着词');
     } finally {
       await opened.close();

@@ -5,7 +5,7 @@ import hashlib
 import json
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import httpx
@@ -37,6 +37,7 @@ from peach.user_messages import UserValueError
 from peach.web_state import WebContract
 from peach.web_xunlei import (
     XunleiAutoIngestWatcher,
+    _ingest_local_target,
     check_xunlei_connection,
     classify_video_editions,
     detect_upgrade_reason,
@@ -105,6 +106,14 @@ def _mock_transport(tasks_state: list[dict], *, expected_token: str = "secret-to
             if request.url.params.get("type") == "user#runner":
                 return httpx.Response(200, json={"tasks": [{"name": "威联通-NAS51B303", "type": "user#runner"}]})
             return httpx.Response(200, json={"tasks": list(tasks_state)})
+        if path == "/drive/v1/files" and request.method == "GET":
+            parent = request.url.params["parent_id"]
+            base = "/share/CACHEDEV2_DATA/movie/迅雷下载/"
+            if not parent:
+                return httpx.Response(200, json={"files": [{"id": "root", "params": {"RealPath": base}}]})
+            if parent == "root" and not request.url.params["page_token"]:
+                return httpx.Response(200, json={"files": [], "next_page_token": "more"})
+            return httpx.Response(200, json={"files": [{"id": "nested", "params": {"RealPath": base + "sample"}}]})
         if path == "/drive/v1/resource/list" and request.method == "POST":
             body = json.loads(request.content.decode("utf-8"))
             url = body.get("urls", "")
@@ -262,6 +271,17 @@ class XunleiCoreTests(unittest.TestCase):
             self.assertTrue(has_xunlei_token(creds))
             self.assertEqual(load_xunlei_token(creds), "super-secret-token")
 
+    def test_target_folder_is_resolved_before_submission(self):
+        created = []
+        client = XunleiClient("http://192.168.50.32:21067", "secret-tok",
+                              transport=_mock_transport([], created_log=created))
+        base = "/share/CACHEDEV2_DATA/movie/迅雷下载/"
+        client.create_task(url="https://example.org/sample.mp4", name="sample.mp4", target_dir=base + "sample/")
+        self.assertEqual(created[0]["params"]["parent_folder_id"], "nested")
+        with self.assertRaises(DownloadError):
+            client.create_task(url="https://example.org/sample.mp4", name="sample.mp4", target_dir=base + "missing")
+        self.assertEqual(len(created), 1)
+
     def test_client_and_provider_end_to_end(self) -> None:
         tasks_state = [
             {
@@ -342,6 +362,17 @@ class XunleiWebEndpointsTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def test_ingest_uses_download_landing_and_counts_confirmed_file(self):
+        path = self.root / "flower.mp4"
+        path.write_bytes(b"sample")
+        discovery = mock.Mock()
+        discovery.ingest_now.return_value = True
+        self.contract.downloads = mock.Mock(landing=Landing(discovery, declared_roots={"local": (str(self.root),)}))
+        result = _ingest_local_target(self.contract, str(path))
+        discovery.ingest_now.assert_called_once_with("local", str(PureWindowsPath(path)))
+        self.assertEqual(result["ingested"], 1)
+        self.assertEqual(result["error"], "")
 
     def test_web_config_tasks_resolve_create_and_batch(self) -> None:
         saved = save_xunlei_settings(
@@ -535,6 +566,9 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             # Auto-ingest watcher: first poll bootstraps without ingesting, second poll ingests newly completed task
             watcher = XunleiAutoIngestWatcher(self.contract, available=True, interval=30.0)
             self.assertEqual(watcher.poll_once(), 0)
+            running = w_xunlei_batch(self.contract, {"action": "ingest", "task_ids": ["t-running"]})
+            self.assertEqual(running["affected"], 0)
+            self.assertTrue(running["errors"])
             tasks_state[1]["phase"] = "PHASE_TYPE_COMPLETE"
             tasks_state[1]["progress"] = 100
             with mock.patch("peach.web_xunlei._ingest_local_target", return_value={"ok": True, "ingested": 1}) as mock_ing:
@@ -621,20 +655,12 @@ class XunleiWebEndpointsTests(unittest.TestCase):
                 "path_mappings": [{"nas_prefix": "/share/CACHEDEV2_DATA/movie/迅雷下载", "local_prefix": r"V:\迅雷下载"}],
             },
         )
-        from peach.downloads import DownloadConfig
+        from peach.downloads import DownloadService
 
-        class _StubLanding:
-            declared_roots = {"local": (r"V:\迅雷下载",)}
-            mounts = {}
-            push_discovery = None
-
-        class _StubService:
-            config = DownloadConfig()
-            landing = _StubLanding()
-            credentials = CredentialStore(self.root / "secrets")
-            state_root = self.root / "state"
-
-        channels = LibraryChannels(_StubService(), lambda: {r"V:\迅雷下载": "迅雷媒体库"})
+        service = DownloadService(database=self.contract.database, state_root=self.root / "state",
+                                  credentials=CredentialStore(self.root / "secrets"), providers=mock.Mock(),
+                                  landing=Landing(None, declared_roots={"local": (r"V:\迅雷下载",)}))
+        channels = LibraryChannels(service, lambda: {r"V:\迅雷下载": "迅雷媒体库"})
         snap = channels(probe=False)
         xunlei_rows = [row for row in snap["providers"] if row["key"] == "xunlei"]
         self.assertEqual(len(xunlei_rows), 1)
@@ -657,9 +683,82 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             remote_name="MIDV-842.4K.HEVC.mkv",
         )
         self.assertEqual(
-            landing.ledger_path(task, DownloadConfig()),
+            landing.ledger_path(task, service.config),
             ("local", r"V:\迅雷下载\MIDV-842.4K.HEVC.mkv"),
         )
+
+    def test_javdb_catalog_reads_bound_actor_page_once_and_keeps_dates(self):
+        from peach.web_jav_catalog import catalog_cover_target
+        from urllib.parse import parse_qs, urlsplit
+        from contextlib import nullcontext
+        with self.contract.write_transaction() as conn:
+            entity_id = conn.execute(
+                "INSERT INTO entity (kind, canonical_name, normalized_name, created_at, updated_at) "
+                "VALUES ('performer', '演员', '演员', '2026-01-01', '2026-01-01')").lastrowid
+            conn.execute("INSERT INTO entity_external_ref "
+                         "(entity_id, provider, external_kind, external_id, metadata_json, last_synced_at) "
+                         "VALUES (?, 'javdb', 'performer', 'Actor1', '{}', '2026-01-01')", (entity_id,))
+        card = ('<a href="/v/Work1" class="box"><div class="cover">'
+                '<img src="https://c1.jdbstatic.com/covers/wo/Work1.jpg"></div>'
+                '<div class="video-title"><strong>EXM-001</strong> Sample</div>'
+                '<div class="meta">2099-01-02</div></a>')
+        read = mock.Mock(side_effect=[card + '<a rel="next" href="?page=2">Next</a>',
+                                      card.replace('2099', '2000').replace('001', '002')])
+        args = {"name": "演员", "source": "javdb", "include_online": "1", "page": "1"}
+        with mock.patch("peach.sources.javdb.page_reader", return_value=nullcontext(read)), \
+                mock.patch("peach.web_jav_catalog.q_jav_catalog") as dmm:
+            result = q_xunlei_actress_catalog(self.contract, args)
+            self.assertIsNone(result["pages"])
+            row = result["items"][0]
+            self.assertEqual(row["release_state"], "upcoming")
+            self.assertEqual(row["javdb_url"], "https://javdb.com/v/Work1")
+            self.assertFalse(row["dmm_url"])
+            self.assertFalse(row["has_magnet"])
+            token = parse_qs(urlsplit(row["cover_url"]).query)["catalog"][0]
+            self.assertTrue(catalog_cover_target(token).endswith("/covers/wo/Work1.jpg"))
+            q_xunlei_actress_catalog(self.contract, args)
+            last = q_xunlei_actress_catalog(self.contract, {**args, "page": "2"})
+            self.assertEqual(last["items"][0]["release_state"], "released")
+            self.assertEqual(last["pages"], 2)
+            self.assertEqual(read.call_args_list, [mock.call("/actors/Actor1"), mock.call("/actors/Actor1?page=2")])
+            dmm.assert_not_called()
+            tagged = card.replace('</a>', '<span class="tag is-warning">含中字磁鏈</span></a>')
+            read.side_effect = [tagged, tagged, '<span class="actor-section-name">演员</span><div class="empty-message"></div>']
+            filtered = q_xunlei_actress_catalog(self.contract, {**args, "filters": "s,d"})
+            self.assertTrue(filtered["items"][0]["has_magnet"])
+            self.assertEqual(read.call_args.args[0], "/actors/Actor1?t=s,d&sort_type=0")
+            q_xunlei_actress_catalog(self.contract, {**args, "filters": "s,d", "page": "2"})
+            self.assertEqual(read.call_args.args[0], "/actors/Actor1?page=2&t=s,d&sort_type=0")
+            self.assertEqual(q_xunlei_actress_catalog(self.contract, {**args, "filters": "s,l,c"})["items"], [])
+            self.assertEqual(read.call_args.args[0], "/actors/Actor1?t=s,l,c&sort_type=0")
+            q_xunlei_actress_catalog(self.contract, {**args, "filters": "s,d"})
+            self.assertEqual(read.call_count, 5)
+
+    def test_javdb_catalog_rejects_ambiguous_names(self):
+        from contextlib import nullcontext
+        from peach.user_messages import UserValueError
+        read = mock.Mock(return_value=''.join(f'<div class="box actor-box"><a href="/actors/{i}" title="演员"></a></div>'
+                                             for i in (1, 2)))
+        with mock.patch("peach.sources.javdb.page_reader", return_value=nullcontext(read)):
+            with self.assertRaises(UserValueError):
+                q_xunlei_actress_catalog(self.contract, {"name": "演员", "source": "javdb", "include_online": "1", "page": "1"})
+        self.assertEqual(read.call_count, 1)
+
+    def test_actress_page_uses_requested_page_and_separates_release_states(self) -> None:
+        page = {"total": 125, "page": 5, "pages": 6, "items": [
+            {"code": "EXM-001", "date": "2001-01-01"},
+            {"code": "EXM-002", "date": "2099-01-01"},
+            {"code": "EXM-003", "pre_order": True},
+            {"code": "EXM-004"},
+        ]}
+        with mock.patch("peach.web_jav_catalog.q_jav_catalog", return_value=page) as fetch, \
+                mock.patch("peach.web_xunlei._load_actress_xunlei_map") as tasks:
+            result = q_xunlei_actress_catalog(self.contract, {"name": "演员", "include_online": "1", "page": "5"})
+        fetch.assert_called_once_with(self.contract, {"performer": "演员", "page": "5"})
+        tasks.assert_not_called()
+        self.assertEqual((result["page"], result["pages"]), (5, 6))
+        self.assertEqual([row["release_state"] for row in result["items"]],
+                         ["released", "upcoming", "upcoming", "unknown"])
 
     def test_classify_video_editions_actress_catalog_and_jav_browser_xunlei(self) -> None:
         self.assertEqual(classify_video_editions("SONE-319-LTX-4K.mp4", "", 3840, 2160, "SONE-319"), ["ltx", "4k"])

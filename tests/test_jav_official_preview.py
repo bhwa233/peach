@@ -96,6 +96,65 @@ class OfficialPreviewTests(unittest.TestCase):
         with self.assertRaises(PublicSourceUnavailable):
             javdb_preview('RCTD-765', 'ZN9Ad6', Path('unused'), transport=transport)
 
+    def test_javdb_session_preview_is_bound_to_the_verified_detail(self):
+        html = ('<div class="panel-block"><strong>番號:</strong><span class="value">RCTD-764</span></div>'
+                '<video data-url="/v/ZN9Ad6/preview_url?pt=sample"></video>')
+        playlist = '/movies/ttm3u8/preview/sample/720p.m3u8?sign=example'
+        for value in (playlist, 'https://private.invalid' + playlist, '/account/profile'):
+            transport = Mock(side_effect=[HttpResponse(200, {}, html.encode()),
+                                          HttpResponse(200, {}, json.dumps({'url': value}).encode())])
+            actual = javdb_preview('RCTD-764', 'ZN9Ad6', Path('unused'), transport=transport)
+            self.assertEqual(actual, 'https://javdb.com' + playlist if value == playlist else '')
+            self.assertEqual(transport.call_args.args[0].url, 'https://javdb.com/v/ZN9Ad6/preview_url?pt=sample')
+        wrong = html.replace('/v/ZN9Ad6/', '/v/Other/')
+        transport = Mock(return_value=HttpResponse(200, {}, wrong.encode()))
+        self.assertEqual(javdb_preview('RCTD-764', 'ZN9Ad6', Path('unused'), transport=transport), '')
+        transport.assert_called_once()
+
+    def test_javdb_login_prompt_is_not_a_missing_trailer(self):
+        html = ('<div class="panel-block"><strong>番號:</strong><span class="value">RCTD-764</span></div>'
+                '<a class="preview-video-container" data-auth-open="signin" href="/login"></a>')
+        transport = Mock(return_value=HttpResponse(200, {}, html.encode()))
+        with self.assertRaises(PublicSourceUnavailable) as raised:
+            javdb_preview('RCTD-764', 'ZN9Ad6', Path('unused'), transport=transport)
+        self.assertEqual(raised.exception.code, 'api.feeds.javdbLoginRequired')
+
+    def test_javdb_prefers_verified_hls_over_repeated_dmm_video(self):
+        hls = 'https://jdforrepam.com/api/v1/movies/ttm3u8/preview/sample/720p.m3u8'
+        html = ('<div class="panel-block"><strong>番號:</strong><span class="value">RCTD-764</span></div>'
+                f'<video src="{DMM_VIDEO}"></video><video src="{hls}"></video>')
+        transport = Mock(return_value=HttpResponse(200, {}, html.encode()))
+        self.assertEqual(javdb_preview('RCTD-764', 'ZN9Ad6', Path('unused'), transport=transport), hls)
+
+    def test_javdb_selection_uses_public_hls_before_opening_web_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            contract = WebContract(fresh_ledger(root), cover_root=root / 'covers')
+            self.addCleanup(contract.stop_background_jobs)
+            api = PublicAPI()
+            api.movie = Mock(return_value={'id': 'Exact', 'number': 'RCTD-764',
+                'preview_video_url': 'https://jdforrepam.com/api/v1/movies/ttm3u8/preview/sample/720p.m3u8'})
+            with patch('peach.web_jav_detail.PUBLIC_API', api), patch('peach.jav_official_preview.javdb_preview') as web:
+                result = q_jav_detail(contract, {'code': 'RCTD-764', 'part': 'preview', 'preview_source': 'javdb'})
+            web.assert_not_called()
+            self.assertEqual(result['preview_provider'], 'javdb')
+            self.assertTrue(result['preview_video_url'].endswith('.m3u8'))
+
+    def test_javdb_selection_does_not_contact_dmm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            contract = WebContract(fresh_ledger(root), cover_root=root / 'covers')
+            self.addCleanup(contract.stop_background_jobs)
+            api = PublicAPI()
+            api.movie = Mock(return_value={'id': 'Exact', 'number': 'RCTD-764'})
+            with patch('peach.web_jav_detail.PUBLIC_API', api), \
+                    patch('peach.jav_official_preview.dmm_preview') as dmm, \
+                    patch('peach.jav_official_preview.javdb_preview', return_value=DMM_VIDEO):
+                result = q_jav_detail(contract, {'code': 'RCTD-764', 'part': 'preview', 'preview_source': 'javdb'})
+            dmm.assert_not_called()
+            self.assertEqual(result['preview_provider'], 'javdb')
+            self.assertEqual(result['preview_state'], 'ready')
+
     def test_javdb_can_identify_the_work_without_webui_identity(self):
         search = '<a href="/v/ZN9Ad6" class="box" title="来源作品"><strong>RCTD-764</strong></a>'
         detail = ('<div class="panel-block"><strong>番號:</strong><span class="value">RCTD-764</span></div>'
@@ -174,6 +233,17 @@ class OfficialPreviewTests(unittest.TestCase):
             self.assertEqual(payload['state'], 'partial')
             self.assertEqual(payload['preview_state'], 'ready')
             self.assertTrue(payload['preview_video_url'].startswith('/jav-preview/RCTD-764/'))
+
+    def test_preview_from_catalog_routes_prestige_before_opening_detail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            contract = WebContract(fresh_ledger(root), cover_root=root / 'covers')
+            self.addCleanup(contract.stop_background_jobs)
+            with patch('peach.web_jav_detail.PUBLIC_API', PublicAPI()), \
+                    patch('peach.jav_official_preview.prestige_preview', return_value=VIDEO) as official:
+                result = q_jav_detail(contract, {'code': 'ABF-303', 'part': 'preview'})
+            official.assert_called_once_with('ABF-303', contract.follow_secrets_root)
+            self.assertEqual(result['preview_state'], 'ready')
 
     def test_dmm_preview_precedes_webui(self):
         with tempfile.TemporaryDirectory() as directory:

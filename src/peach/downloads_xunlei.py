@@ -653,6 +653,36 @@ class XunleiClient:
             "error": "" if name else "未获取到资源文件名",
         }
 
+    def _folder_id(self, space: str, target_dir: str) -> str:
+        """迅雷接收目录 ID；首层的 RealPath 可以是一个完整共享目录。"""
+        target = PurePosixPath(target_dir)
+        parent_id = ""
+        parent = None
+        while True:
+            page_token = ""
+            descendants = {}
+            while True:
+                result = self._request_json("GET", "/drive/v1/files", params={
+                    "space": space, "parent_id": parent_id, "page_token": page_token,
+                    "filters": json.dumps({"kind": {"eq": "drive#folder"}}),
+                })
+                for folder in result.get("files", []):
+                    raw = folder.get("params", {}).get("RealPath")
+                    if not raw or not folder.get("id"):
+                        continue
+                    path = PurePosixPath(raw)
+                    if path == target and ".." not in target.parts:
+                        return folder["id"]
+                    if path in target.parents and (parent is None or parent in path.parents):
+                        descendants[path] = folder["id"]
+                page_token = result.get("next_page_token")
+                if not page_token:
+                    break
+            if not descendants:
+                raise DownloadError("config", "errors.xunlei.folderMissing", {"path": target_dir})
+            parent = max(descendants, key=lambda path: len(path.parts))
+            parent_id = descendants[parent]
+
     def create_task(
         self,
         *,
@@ -671,12 +701,10 @@ class XunleiClient:
             "target": space,
             "url": str(url).strip(),
             "total_file_count": str(max(1, int(total_file_count or 1))),
-            "parent_folder_id": "",
+            "parent_folder_id": self._folder_id(space, target_dir) if target_dir else "",
         }
         if sub_file_index:
             params["sub_file_index"] = str(sub_file_index).strip()
-        if target_dir:
-            params["parent_folder_id"] = ""
         payload = {
             "type": "user#download-url",
             "name": final_name,

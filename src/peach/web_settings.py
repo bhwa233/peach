@@ -32,7 +32,7 @@ from .profiles import DEFAULT_PROFILE_ID
 
 #: 默认侧栏顺序。首页和 AI 助手是跨馆藏入口。
 DEFAULT_SIDEBAR_ORDER = (
-    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "xunlei", "manage",
+    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "xunlei", "data-cleanup", "trash", "manage",
 )
 _SIDEBAR_ORDER_BEFORE_AI = (
     "", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
@@ -45,7 +45,7 @@ _SIDEBAR_ORDER_BEFORE_XUNLEI = (
 OPTIONAL_SIDEBAR_KEYS = (
     "series", "agencies",
     "playlists", "immerse",
-    "stats", "review", "data-cleanup", "trash", "follow-manage", "quality",
+    "stats", "review", "follow-manage", "quality",
 )
 ALL_SIDEBAR_KEYS = frozenset(DEFAULT_SIDEBAR_ORDER) | frozenset(OPTIONAL_SIDEBAR_KEYS)
 SIDEBAR_KEY_ALIASES = {"ads": "data-cleanup", "dupes": "data-cleanup"}

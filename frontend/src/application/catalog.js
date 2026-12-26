@@ -5,14 +5,14 @@ import { catalogListScope, entityWorksListKey } from '../react/catalog-grid/cata
 import { completeReveal } from '../react/components/server-path-dialog';
 import { nextRating, ratingStars } from '../react/components/rating-values';
 /* catalog 域控制器：本域状态与动作，启动由 Application 的生命周期统一安装。 */
-import { censorOn, preferencesState, refreshAll, replaceCatalogAddress, sidebarFacets, wireDrag } from './preferences.js';
+import { preferencesState, refreshAll, replaceCatalogAddress, sidebarFacets, wireDrag } from './preferences.js';
 import { $, STATE_ROUTES, api, isCatalogPath, leadingGraphemes } from '../core';
 import { barsContext, detailReturnBarsContext, notifyShell, pageOpens, selectMode, selected, state, writeShell } from './../shell/index';
 import { receiptsState } from './receipts.js';
 import { fetchBars, fetchTopsPage, onBarsRefreshed } from './../catalog-bars';
 import { confirmModal, dissolveValue, fitSkeleton, wireHorizontalScroller } from '../ui-kit';
 import { navigationState, paintSidebar, syncNavigation } from './navigation.js';
-import { disposeStage, mediaState, openEditions, openItem, openMix, openParts, prepareItemOpen } from './media.js';
+import { disposeStage, mediaState, openEditions, openItem, openParts, prepareItemOpen } from './media.js';
 import { cardLayout, homeLayoutActive, javActive, layoutState, setHomeLayout, setJavLayout, showHomeSurfaces } from './layout.js';
 import { selectCardRectangle, selectionState, setSelectMode, toggleSelection } from './selection.js';
 import { javDisplayName, javTitleHtml } from '../core/jav-title';
@@ -541,7 +541,7 @@ export function repaintCatalogGrid(){
 }
 
 export function catalogGridProps(){
-  const path=decodeURIComponent(location.pathname),home=isCatalogPath(path),trash=state.state==='trash';
+  const path=decodeURIComponent(location.pathname);
   return {
     mode:'catalog',helpers:catalogState.gridHelpers,actions:catalogState.gridActions,layout:catalogGridLayout(),
     wall:path==='/wall',
@@ -552,7 +552,6 @@ export function catalogGridProps(){
     filters:{...state},batchSize:preferencesState.appSettings.batchSize,groupCollapse:preferencesState.appSettings.groupCollapse,
     /* JAV 模式恒不含竖屏：番号发行物本身就是横版；首页主网格包含全部视频，不单独抽竖屏带。 */
     excludeVertical:state.jav==='1',
-    mix:home&&path!=='/wall'&&!trash&&state.browse!=='folders',
     countRow:$('#count'),onCount:paintCatalogCount,onCountFailed:()=>paintCatalogFilter({count:false}),
     empty:({trash:inTrash,libraryEmpty})=>inTrash
       ?{icon:'trash',title:tr('shell:trash.emptyTitle'),hint:tr('shell:trash.emptyHint')}
@@ -669,7 +668,6 @@ catalogState.gridActions = {
   open:(it,anchor)=>openGridCard(it,anchor),
   prepare:(it,anchor)=>prepareItemOpen(it,anchor),
   openResource:(it,anchor)=>stageApi()?.miniplayerTakesCard(it)?stageApi().miniplayerPlay(it.id):openResourceCard(it,anchor),
-  openMix:(seedId,anchor)=>openMix(seedId,seedId,true,anchor),
   openEntity:(kind,name)=>openEntity(kind,name),
   openUnowned:()=>goHome({owner:'none'}),
   /* 卡片上的标签是「只看这个标签」，已经在筛它就取消。在哪一屏点就在哪一屏生效。 */
@@ -681,8 +679,6 @@ catalogState.gridActions = {
   watchLater:(it,onChange)=>toggleWatchLater(it,onChange),
   rate:(it,star,onChange,signal)=>rateCatalogItem(it,star,onChange,signal),
   resourceOperation:(it,operation)=>runResourceOperation(it,operation),
-  mixRelated:seedId=>mixRelated(seedId),
-  canFlip:()=>!selectMode&&!censorOn()&&!window.__scrolling&&!catalogState.reduceMotion(),
 };
 catalogState.topsQueryParams = (context,page=0)=>{
   const params=new URLSearchParams({n:'60',seed:state.seed||''});

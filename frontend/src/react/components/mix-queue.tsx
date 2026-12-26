@@ -10,7 +10,7 @@ import { useWorkContextMenu, type WorkContextOperation } from './work-context-me
 
 type QueueDivProps = HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | number | undefined>;
 
-export function MixQueue({ kind, title, summary, onClose, actions, listRef, listProps, children, ...data }: {
+export function MixQueue({ kind, title, summary, onClose, actions, listRef, listProps, beforeList, children, ...data }: {
   kind: string;
   title: string;
   summary: string;
@@ -19,6 +19,7 @@ export function MixQueue({ kind, title, summary, onClose, actions, listRef, list
   actions?: ReactNode;
   listRef?: Ref<HTMLDivElement>;
   listProps?: QueueDivProps;
+  beforeList?: ReactNode;
   children: ReactNode;
 } & Record<`data-${string}`, string>) {
   const list = useRef<HTMLDivElement | null>(null);
@@ -50,6 +51,7 @@ export function MixQueue({ kind, title, summary, onClose, actions, listRef, list
             dangerouslySetInnerHTML={{ __html: icon('x') }} />
         </div>
       </div>
+      {beforeList}
       <div data-mix-list="" ref={attach} {...listProps}>{children}</div>
     </aside>
   );

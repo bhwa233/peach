@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { CloudDownloadDialog, type DownloadPrefill } from '../../src/react/activity/cloud-download-dialog';
 import type { DownloadsSnapshot, DownloadSubmitResult, DownloadTask } from '../../src/react/bundle';
 import { queryClient } from '../../src/react/query';
-import { buttonNamed, choose, mount, section, settle, submit, type } from './render';
+import { buttonNamed, choose, click, mount, section, settle, submit, type } from './render';
 
 afterEach(() => queryClient.clear());
 
@@ -65,6 +65,49 @@ const field = (root: HTMLElement, label: string) =>
     ?.closest('[data-input-size]')?.querySelector('input') ?? null;
 
 const MAGNET = 'magnet:?xt=urn:btih:' + 'b'.repeat(40);
+
+it('演员作品打开即搜索，点击迅雷下载才提交所选资源', async () => {
+  const posts: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') posts.push(JSON.parse(String(init.body)));
+    return { ok: true, status: 200, json: async () => init?.method === 'POST'
+      ? { ok: true, outcome: 'submitted', task: task() }
+      : url.startsWith('/api/items') ? { items: [] }
+      : url.startsWith('/api/resources/search?code=ABC-123') && url.includes('source=javdb') ? {
+        state: 'ready', review_count: 1, reviews: [{ content: 'No links', date: '', links: [] }, { content: 'ABC-123 review', date: '2026-12-20',
+          links: [{ id: 'link', name: 'ABC-123', protocol: 'ed2k', uri: 'ed2k://|file|ABC-123|100|' + 'a'.repeat(32) + '|/' }] }], items: [
+        { id: 'a', name: 'ABC-123 LTX', uri: MAGNET, size: 1024 ** 3, seeders: 2, origins: [] },
+      ] } : snapshot({ providers: [{ key: 'xunlei', configured: true, label: 'NAS', target: '/video' }] }) };
+  }));
+  const { page, close } = await open({ code: 'ABC-123', origin: 'performer:ABC-123' }, 'xunlei');
+  await settle();
+  expect(posts).toEqual([]);
+  await click(buttonNamed('短评 (2)', page));
+  expect(page.textContent).toContain('已读取 2 条，JavDB 标注 1 条');
+  expect(page.textContent).toContain('No links');
+  await click(buttonNamed('只看含链接短评 (1)', page));
+  expect(page.textContent).not.toContain('No links');
+  expect(page.textContent).toContain('ABC-123 review');
+  expect(page.textContent).toContain('1 个附件');
+  await click(page.querySelector<HTMLElement>('[data-resource-choice]')!);
+  expect(page.querySelector('[data-selection-summary]')?.textContent).toContain('ED2K');
+  expect(page.querySelector('input[value^="ed2k:"]')).toBeNull();
+  await click(buttonNamed('+ 修改链接', page));
+  expect(page.querySelector<HTMLInputElement>('input[value^="ed2k:"]')?.value).toMatch(/^ed2k:/);
+  expect(posts).toEqual([]);
+  await click(buttonNamed('JavDB 磁链 (1)', page));
+  await click(buttonNamed('4K', page));
+  expect(page.textContent).not.toContain('ABC-123 LTX');
+  await click(buttonNamed('LTX', page));
+  await click(page.querySelector<HTMLElement>('[data-resource-choice]')!);
+  expect(page.querySelector('[data-selection-summary]')?.textContent).toContain('1.00 GiB');
+  expect(page.querySelector('input[value^="magnet:"]')).toBeNull();
+  expect(posts).toEqual([]);
+  await click(buttonNamed('迅雷下载', page));
+  await settle();
+  expect(posts).toEqual([{ provider: 'xunlei', code: 'ABC-123', origin: 'performer:ABC-123', target: '/video', magnet: MAGNET }]);
+  expect(close).toHaveBeenCalledOnce();
+});
 
 it('体积条件的回车只查找，下载表单的按钮单独提交磁链', async () => {
   const requests: { url: string; method?: string }[] = [];

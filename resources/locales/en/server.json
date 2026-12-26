@@ -175,7 +175,7 @@
         },
         "startup-sync": {
           "title": "Sync new files on startup with push discovery",
-          "body": "After the service starts and the ledger is ready, Peach runs one incremental sync for new files and skips it if a task is running"
+          "body": "After the service starts and the database is ready, Peach runs one incremental sync for new files and skips it if a task is running"
         }
       }
     },
@@ -1351,6 +1351,7 @@
       "noSourceIds": "This person has no ID on JavDB or DMM.",
       "performerMissing": "This actress can't be found.",
       "nameRequired": "Enter an actress name first.",
+      "javdbActorMatch": "Could not match a single JavDB performer. Check the performer profile or switch to DMM.",
       "javdbSearchFailed": "JavDB search failed: {{error}}",
       "javdbHttpStatus": "JavDB returned HTTP {{status}}.",
       "javdbSearchLogin": "JavDB returned its sign-in page, so this search can't run. Try again later.",
@@ -3268,6 +3269,7 @@
       "http": "Xunlei API returned HTTP {{status}}.",
       "invalidReply": "Xunlei API returned an invalid JSON response.",
       "deviceSpaceMissing": "Could not detect NAS Xunlei device space.",
+      "folderMissing": "Xunlei could not find {{path}}. Check the NAS directory and path mapping.",
       "resolveFailed": "Failed to resolve download link: {{reason}}",
       "revealOutsideMapping": "Path is outside configured Xunlei mount mappings.",
       "revealMissing": "File not found at the mapped local path.",

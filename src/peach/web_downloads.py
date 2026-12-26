@@ -66,7 +66,7 @@ def build_download_service(*, database: LedgerDatabase, state_root: Path,
                                        str(values.get("password", "")))
         if key == "xunlei":
             xunlei_cfg = load_xunlei_config(holder["service"].state_root)
-            xunlei_token = load_xunlei_token(credentials)
+            xunlei_token = load_xunlei_token(holder["service"].credentials)
             return XunleiProvider(
                 XunleiClient(xunlei_cfg.address, xunlei_token, device_space=xunlei_cfg.device_space),
                 mappings=xunlei_cfg.path_mappings,

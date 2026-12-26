@@ -348,14 +348,17 @@ describe('画出什么', () => {
       .map(field => field.value)).toEqual(['旧写法', '自建档案']);
   });
 
-  it('外链与同台艺人那两行交给壳接拖动与滚轮', async () => {
+  it('人物页外链保留横滚，同台艺人换行展示', async () => {
     const help = helpers();
     const host = await open(props({ helpers: help, entity: performer({ links: [
       { link_id: 4, link_kind: 'social', clickable: true, label: 'X', url: 'https://x.com/aoi' },
     ] }) }));
     const wired = vi.mocked(help.wireScroller).mock.calls.map(([row]) => row);
     expect(wired).toContain(host.querySelector('[data-entity-links]'));
-    expect(wired).toContain(host.querySelector('[data-related-people]'));
+    expect(wired).not.toContain(host.querySelector('[data-related-people]'));
+    expect(host.querySelector('[data-cast-heading] button')).toBeNull();
+    expect(host.querySelector('[data-entity-profile] [data-cast-heading]')).not.toBeNull();
+    expect(host.querySelector('[data-entity-card] > [data-entity-foot]')).toBeNull();
   });
 
   it('同台艺人装了实体图才出图，地址带上换图版本；没装的只有首字母', async () => {

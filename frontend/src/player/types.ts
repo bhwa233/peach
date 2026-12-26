@@ -34,6 +34,8 @@ export interface VjsPlayer {
   ready(handler: () => void): void;
   el(): HTMLElement;
   isDisposed(): boolean;
+  /** 结束当前作品，保留播放器、音频图和媒体元素供同一舞台换片。 */
+  resetItem?(): void;
   dispose(): void;
   trigger(event: string): void;
   paused(): boolean;

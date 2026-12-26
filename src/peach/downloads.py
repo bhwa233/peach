@@ -1103,6 +1103,7 @@ class DownloadService:
         channel_catalog: Callable[[], dict] | None = None,
     ):
         self.store = DownloadStore(database)
+        self.state_root = Path(state_root)
         self.settings = DownloadSettings(state_root)
         self.credentials = credentials
         self.providers = providers

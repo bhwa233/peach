@@ -5,7 +5,7 @@ import { followState, followViewPath, openFollowDetail } from './follow.js';
 import { immerseApi, loadImmerse, loadStage, stageApi } from '../react/application-residents';
 import { cancelQueueRequest, navigationState, openRoutedPage, requestOverlay } from './navigation.js';
 import { activeQueue, barsContext, detailOriginAbove, detailOriginAnchor, detailReturnBarsContext, detailReturnNeedsRestore, detailReturnPath, pageOpens, pendingQueueRoute, presentedItem, queueOpens, selectMode, selected, state, writeShell } from './../shell/index';
-import { scheduleStickySurfaces } from './layout.js';
+import { reloadCurrentSurface, scheduleStickySurfaces } from './layout.js';
 import { clearOverlayBackground, holdOverlayBackground, overlayState, takeOverlayReturn } from './../history/overlay';
 import { peachHistory, shellNavigate } from './../history/index';
 import { $, DURATION_TAGS } from '../core';
@@ -13,7 +13,8 @@ import { apiGet } from '../api';
 import { javDisplayName, javTitleHtml } from '../core/jav-title';
 import { tagLabel } from '../core/tags';
 import { pageSkeletonHtml } from './../management-placeholder';
-import { buildBars, catalogGridLayout, catalogState, commitContextFilter, goHome, loadCatalog, mixRelated, pagePlaybackFilters } from './catalog.js';
+import { buildBars, catalogGridLayout, catalogState, commitContextFilter, goHome, mixRelated, pagePlaybackFilters } from './catalog.js';
+import { playbackSources } from '../react/item-detail/playback-source';
 import { pagePlaybackParams } from '../react/video-wall/wall-route';
 import { currentBarsContext, entityState, openEntity, revealForIsland, syncForIsland } from './entity.js';
 import { openAddToPlaylist, rereadPlaylists, saveMixAsPlaylist } from './playlists.js';
@@ -55,7 +56,7 @@ export function openQueue(kind,key,itemId,push,anchor=null,options={}){
   if(push)holdOverlayBackground();
   const queue=kind==='playlist'?{kind,playlistId:key,fresh:true}:kind==='filter'
     ?{kind,filterId:key,fresh:!same}:{kind,seedId:key,fresh:!same};
-  if(options.autoplay)queue.autoplay=true;
+  if(options.autoplay!==undefined)queue.autoplay=options.autoplay;
   if(push){
     cancelQueueRequest();
     const request=navigationState.queueOpenRequest={seq:peachHistory.navigation.seq,cancelled:false};
@@ -66,8 +67,6 @@ export function openQueue(kind,key,itemId,push,anchor=null,options={}){
   return openItem(itemId==null?null:+itemId,false,queue,anchor,push);
 }
 
-export function openMix(seedId,itemId=seedId,push=true,anchor=null){return openQueue('mix',seedId,itemId,push,anchor)}
-
 export function openEditions(seedId,itemId=seedId,push=true,anchor=null){return openQueue('editions',seedId,itemId,push,anchor)}
 
 export function openParts(seedId,itemId=seedId,push=true,anchor=null){return openQueue('parts',seedId,itemId,push,anchor)}
@@ -75,7 +74,7 @@ export function openParts(seedId,itemId=seedId,push=true,anchor=null){return ope
 export function openPlaylist(playlistId,itemId=null,push=true){return openQueue('playlist',playlistId,itemId,push)}
 
 export function hasReturnSurface(){
-  return !!$('#grid').querySelector('[data-id],[data-mix-seed]')
+  return !!$('#grid').querySelector('[data-id]')
     ||!!document.querySelector('[data-video-wall]')
     ||!$('#index').hidden||!$('#stats').hidden;
 }
@@ -104,7 +103,7 @@ export function prepareItemOpen(item,anchor=null){
   void anchor;
 }
 
-export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null,resume=null){
+export async function openItem(id,push=true,queue=null,anchor=null,queuePush=false,queueRequest=null,returnPosition=null,resume=null,source=null){
   if(queueRequest?.cancelled)return;
   if(!queueRequest)cancelQueueRequest();
   if(id!=null){
@@ -122,13 +121,12 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
     const position=opener instanceof HTMLElement&&opener!==document.body
       ? {left:window.scrollX,top:window.scrollY,anchor:opener}:null;
     writeShell({detailReturnPath:location.pathname+location.search});
-    requestOverlay('/assets/'+(+id),'item',()=>openItem(id,false,null,anchor,false,null,position,resume));
+    requestOverlay('/assets/'+(+id),'item',()=>openItem(id,false,null,anchor,false,null,position,resume,source));
     return;
   }
   releaseHoverPreviews();
   id=id==null?null:+id;
-  if(id!=null&&!queue)warmItemDetail(id);
-  void ensureVideojs().catch(()=>{});
+  if(id==null)void ensureVideojs().catch(()=>{});
   const origin=anchor?.isConnected?anchor:(detailOriginAnchor?.isConnected?detailOriginAnchor:null);
   const cardPoster=captureCardPoster(origin);
   const above=anchor?.isConnected
@@ -159,7 +157,7 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
     redirect:to=>{if(!queueRequest.cancelled)mediaState.itemDetailActions.redirect(to)},
   }:mediaState.itemDetailActions;
   await stage.open({kind:'item',
-    id,queue,relatedLimit:preferencesState.appSettings.relatedLimit>0?+preferencesState.appSettings.relatedLimit:0,
+    id,queue,source:source??(anchor ? playbackSources.get(anchor) : undefined),relatedLimit:preferencesState.appSettings.relatedLimit>0?+preferencesState.appSettings.relatedLimit:0,
     helpers:mediaState.itemDetailHelpers,actions,
     grid:{helpers:catalogState.gridHelpers,actions:catalogState.gridActions},
     layout:catalogGridLayout(),selectMode,selected:new Set(selected),seekSeconds:preferencesState.appSettings.seekSeconds,
@@ -310,13 +308,14 @@ mediaState.itemDetailActions = {
   openPlaylists:()=>openRoutedPage('/playlists'),
   reveal:id=>revealForIsland(id),
   sync:id=>syncForIsland(id),
-  /* 「垃圾文件」那一档（`state=ads`）按回收站状态列：移进回收站的这一条要从列表里消失，撤销
-     任何一次反馈之后列表也重读一遍。别的列表不受影响。 */
-  trashChanged:async(disposal,undo)=>{
-    if(state.state!=='ads')return;
-    if(!undo&&disposal!=='trash')return;
-    if(!undo){clearOverlayBackground();disposeStage(true,false,{miniplayer:false});}
-    await loadCatalog();
+  switchItem:(id,autoplay,time=0)=>{
+    navigationState.route('/assets/'+id,true,overlayState('item'));
+    void openItem(id,false,null,null,false,null,null,{time,autoplay});
+  },
+  readOnly:signal=>apiGet('/healthz',signal),
+  trashChanged:async(disposal,undo,id)=>{
+    if(!undo&&presentedItem?.id===id)await closeItemDetail();
+    if(!mediaState.stageOpen())await reloadCurrentSurface();
   },
   toast:(message,{undo}={})=>receiptsState.actionReceipt(message,{undo}),
   failure:(action,error)=>receiptsState.actionFailure(action,error),

@@ -160,9 +160,10 @@ export function openPlayerMenu(player: VjsPlayer, x: number, y: number): void {
 }
 
 export function wirePlayerContextMenu(player: VjsPlayer): void {
-  player.el().addEventListener('contextmenu', (event) => {
+  const open = (event: MouseEvent) => {
     if ((event.target as Element).closest('.vjs-peach-settings-menu')) return;
     event.preventDefault(); openPlayerMenu(player, event.clientX, event.clientY);
-  });
-  player.on('dispose', closePlayerMenu);
+  };
+  player.el().addEventListener('contextmenu', open);
+  player.on('dispose', () => { player.el().removeEventListener('contextmenu', open); closePlayerMenu() });
 }

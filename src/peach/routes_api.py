@@ -492,7 +492,7 @@ def _own_data_path(raw: str) -> Path | None:
 
 @router.get("/api/xunlei/actress-catalog")
 def xunlei_actress_catalog(request: Request, _args=Depends(require_auth)):
-    """女优全集视图（本地已有 + 迅雷下载中 + DMM 在线全集）。"""
+    """女优全集视图（本地已有 + 迅雷下载中 + 在线作品目录）。"""
     from . import web_xunlei
     try:
         return web_xunlei.q_xunlei_actress_catalog(request.app.state.web_contract, dict(request.query_params))

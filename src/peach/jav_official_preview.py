@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 
 from .catalog_rules import normalise_code_key
 from .jav_cover_fetch import HostLimitedTransport, PRESTIGE_MEDIA, PRESTIGE_PRODUCT, _fetch
-from .javdb_public import PublicSourceUnavailable
+from .javdb_public import PublicSourceUnavailable, preview_video_url
 from .scraping_access import SourceTransport
 from .sources.base import FailureReason, Session, SourceFailure
 from .sources.dmm import DmmSource, code_parts, matching_cids
@@ -110,8 +110,14 @@ def dmm_preview(code, secrets_root, *, transport=None):
             transport.close()
 
 
+def javdb_playlist(url: str) -> bool:
+    parts = urlsplit(url)
+    return (parts.scheme == 'https' and parts.netloc == 'javdb.com' and not parts.fragment
+            and bool(re.fullmatch(r'/movies/ttm3u8/preview/[A-Za-z0-9/_-]+\.m3u8', parts.path)))
+
+
 def javdb_preview(code, movie_id, secrets_root, *, transport=None):
-    """从同一番号的 JavDB 详情读取页面声明的 DMM 预告。
+    """从同一番号的 JavDB 详情读取已核对主机与路径的公开预告。
 
     详情页在 javdb.com 上，等的是进程共用的 `SOURCE_LIMITER`：资料处理同时在取页时，这一页排在它们中间，
     合计不超过用户定的每分钟 20 页。
@@ -131,13 +137,33 @@ def javdb_preview(code, movie_id, secrets_root, *, transport=None):
             page = (source._page(f'https://javdb.com/v/{movie_id}?locale=zh', session=session) if movie_id
                     else source.fetch(code, session=session))
             source.parse(page, code)
-        soup = BeautifulSoup(page.text, 'html.parser')
-        for node in soup.select('video[src], video source[src], [data-video-url], a[data-fancybox][href]'):
+            soup = BeautifulSoup(page.text, 'html.parser')
+            player = soup.select_one('video[data-url]')
+            if player:
+                # 登录后的入口绑定已核对的作品 ID，禁止把会话发给页面指定的其他站点。
+                path = player['data-url']
+                detail = urlsplit(page.url).path.rstrip('/')
+                if re.fullmatch(r'/v/[A-Za-z0-9]+', detail) and path.partition('?')[0] == detail + '/preview_url':
+                    response = session.get('https://javdb.com' + path, config=JAVDB,
+                                           referer=page.url, headers={'Accept': 'application/json'})
+                    declared = json.loads(response.body).get('url')
+                    if isinstance(declared, str):
+                        playlist = urljoin(page.url, declared)
+                        if javdb_playlist(playlist):
+                            return playlist
+        mp4 = ''
+        for node in soup.select('video[src], video source[src], [data-video-url], a[data-fancybox][href], a.preview-video-container[href]'):
             value = node.get('src') or node.get('data-video-url') or node.get('href') or ''
-            url = dmm_preview_url(urljoin(page.url, value))
-            if url:
-                return url
-        return ''
+            url = urljoin(page.url, value)
+            hls = preview_video_url({'preview_video_url': url})
+            if hls:
+                return hls
+            mp4 = mp4 or dmm_preview_url(url)
+        if not mp4 and soup.select_one('.preview-video-container[data-auth-open="signin"], .preview-video-container[href="/login"]'):
+            raise PublicSourceUnavailable('api.feeds.javdbLoginRequired')
+        return mp4
+    except PublicSourceUnavailable:
+        raise
     except (OSError, ValueError, TypeError, AttributeError, RuntimeError, httpx.HTTPError, SourceFailure) as error:
         raise PublicSourceUnavailable('errors.javOfficialPreview.javdbUnavailable') from error
     finally:

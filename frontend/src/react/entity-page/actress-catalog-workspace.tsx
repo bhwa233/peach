@@ -1,68 +1,83 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { playbackSources } from '../item-detail/playback-source';
+import { Button as AriaButton, Tab, TabList, Tabs } from 'react-aria-components';
+import { Input } from '@/components/base/input/input';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  RiArrowDownLine,
+  RiCheckLine,
+  RiPlayFill,
   RiExternalLinkLine,
   RiLoader4Line,
   RiSearchLine,
+  RiZoomInLine,
   RiSortDesc,
 } from '@remixicon/react';
 import { cardRatio as layoutRatio } from '@peach/appearance';
 import { fmtDur } from '@peach/legacy/core';
 import { t } from '../../i18n';
-import type { MediaCardLayout } from '../catalog-grid/types';
+import type { MediaCardLayout, MediaItem, MediaPage, MediaCardHelpers, MediaCardActions } from '../catalog-grid/types';
+import { initialGridColumns, MediaGrid } from '../catalog-grid/catalog-grid-page';
+import { MediaCard, MediaCardInfo, MediaPicture, identityParts } from '../components/media-card';
+import { coverUrl, type FaceRef } from '@peach/card-art';
+import { openPhotoLightbox } from '../photo-lightbox/photo-lightbox-dialog';
+import { CardDate } from '../components/card-meta';
+import { javTitleHtml } from '../../core/jav-title';
+import type { WorkContextOperation } from '../components/work-context-menu';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
-import { fetchActressCatalog, type ActressCatalogItem } from '../xunlei/xunlei-api';
+import { Button } from '@/components/base/buttons/button';
+import { useWorkContextMenu } from '../components/work-context-menu';
+import { workCodeKey } from '../activity/work-code';
+import { ModalFrame, ModalHeader } from '../components/modal-frame';
+import { Note } from '../components/note';
+import { QueryErrorNote } from '../components/query-error-note';
+import { useAction, busyProps } from '../settings/use-action';
+import { fetchJavPart } from '../jav-detail/jav-detail';
+import { SourcePicture } from '../components/source-picture';
+import { MediaCarousel } from '../components/media-carousel';
+import { PreviewVideo } from '../jav-detail/jav-detail-page';
+import { fetchActressCatalog, type ActressCatalogItem, batchXunleiTasks, formatBytes,
+  useXunleiTasks, type XunleiTask, XUNLEI_TASKS_KEY } from '../xunlei/xunlei-api';
 
-export type CatalogScope = 'owned' | 'unowned' | 'all';
+export type CatalogScope = 'owned' | 'released' | 'upcoming' | 'unowned' | 'all';
 export type EditionFilter = 'all' | 'ltx' | '4k' | 'uc_cracked' | 'ordinary';
 type SortMode = 'ingested' | 'release';
 
 const EDITION_STYLES: Record<string, { labelKey: string; cls: string }> = {
   ltx: {
     labelKey: 'catalog:actressCatalog.tagLtx',
-    cls: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
+    cls: 'border-transparent bg-status-purple-background text-status-purple-text',
   },
   '4k': {
     labelKey: 'catalog:actressCatalog.tag4k',
-    cls: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+    cls: 'border-transparent bg-status-blue-background text-status-blue-text',
   },
   uc: {
     labelKey: 'catalog:actressCatalog.tagUc',
-    cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    cls: 'border-transparent bg-status-lime-background text-status-lime-text',
   },
   cracked: {
     labelKey: 'catalog:actressCatalog.tagCracked',
-    cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    cls: 'border-transparent bg-status-purple-background text-status-purple-text',
   },
   cn: {
     labelKey: 'catalog:actressCatalog.tagCn',
-    cls: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+    cls: 'border-transparent bg-status-cyan-background text-status-cyan-text',
   },
   ordinary: {
     labelKey: 'catalog:actressCatalog.tagOrdinary',
-    cls: 'border-neutral-700 bg-neutral-800/90 text-neutral-400',
+    cls: 'border-separator-border bg-background-tertiary-default text-text-secondary',
   },
 };
 
 export interface ActressCatalogToolbarProps {
-  performer: string;
+  openLibrary(): void;
   ownedCount: number;
   scope: CatalogScope;
   edition: EditionFilter;
   query: string;
   sort: SortMode;
   onlineLoaded: boolean;
-  counts?: {
-    owned: number;
-    unowned: number;
-    downloading: number;
-    all: number;
-    ltx: number;
-    k4: number;
-    uc_cracked: number;
-    ordinary: number;
-  };
+  catalog: ReturnType<typeof useActressCatalogQuery>;
   isFetchingOnline: boolean;
   onScopeChange(next: CatalogScope): void;
   onEditionChange(next: EditionFilter): void;
@@ -78,20 +93,21 @@ export function ActressCatalogToolbar(props: ActressCatalogToolbarProps) {
     query,
     sort,
     onlineLoaded,
-    counts,
+    catalog,
     isFetchingOnline,
     onScopeChange,
     onEditionChange,
     onQueryChange,
     onSortChange,
   } = props;
-  const showGridControls = scope !== 'owned' || edition !== 'all';
-  const ownedTotal = counts?.owned ?? ownedCount;
-  const unownedTotal = (counts?.unowned ?? 0) + (counts?.downloading ?? 0);
-  const allTotal = counts?.all ?? ownedTotal;
+  const { filters, setFilters, counts } = catalog;
+  const unownedTotal = counts.unowned;
+  const allTotal = counts.all;
 
   const scopes: { id: CatalogScope; label: string }[] = [
-    { id: 'owned', label: t('catalog:actressCatalog.scopeOwned', { count: ownedTotal }) },
+    { id: 'owned', label: t('catalog:actressCatalog.scopeOwned', { count: ownedCount }) },
+    { id: 'released', label: t('catalog:actressCatalog.released') + (onlineLoaded ? ` (${counts.released})` : '') },
+    { id: 'upcoming', label: t('catalog:actressCatalog.upcoming') + (onlineLoaded ? ` (${counts.upcoming})` : '') },
     {
       id: 'unowned',
       label: onlineLoaded
@@ -116,56 +132,80 @@ export function ActressCatalogToolbar(props: ActressCatalogToolbarProps) {
 
   return (
     <div className="peach-react mb-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-900/95 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* 3-way scope segmented control */}
-          <div
-            role="tablist"
-            className="inline-flex items-center rounded-md border border-neutral-800 bg-neutral-950 p-0.5"
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-separator-border bg-background-secondary-default p-3">
+        <div className="contents">
+          <Tabs className="min-w-0 w-full lg:flex-1" selectedKey={scope} keyboardActivation="manual"
+            onSelectionChange={key => onScopeChange(key as CatalogScope)}>
+          <TabList aria-label={t('catalog:actressCatalog.scopeLabel')}
+            className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:flex-wrap"
           >
             {scopes.map((item) => {
               const active = scope === item.id;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => onScopeChange(item.id)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
-                    active
-                      ? 'bg-neutral-800 text-text-primary'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <span>{item.label}</span>
+                <Tab key={item.id} id={item.id}
+                  className={`flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-body-2-medium ${active
+                    ? 'border-accent-500 text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'}`}>
+                  {item.label}
                   {isFetchingOnline && active && item.id !== 'owned' ? (
-                    <RiLoader4Line className="size-3.5 animate-spin text-accent-400" />
+                    <RiLoader4Line className="size-3.5 animate-spin text-text-primary" />
                   ) : null}
-                </button>
+                </Tab>
               );
             })}
+          </TabList>
+          </Tabs>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+            {t('catalog:actressCatalog.catalogSource')}
+            {(['javdb', 'dmm'] as const).map(source => <AriaButton key={source} type="button"
+              aria-pressed={catalog.source === source} onPress={() => catalog.setSource(source)}
+              className={`cursor-pointer rounded-md border px-3 py-1.5 ${catalog.source === source
+                ? 'border-accent-500 bg-accent-500 text-white' : 'border-separator-border hover:text-text-primary'}`}>
+              {source === 'javdb' ? 'JavDB' : 'DMM'}
+            </AriaButton>)}
+            <Button type="button" variant="secondary" size="small" onClick={props.openLibrary}>
+              {t('catalog:actressCatalog.libraryView')}
+            </Button>
           </div>
+          {catalog.source === 'javdb' ? <div data-javdb-filters=""
+            className="flex w-full flex-wrap items-center gap-3 border-y border-separator-border py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {(['solo', 'ltx', 'subtitles'] as const).map(key => <AriaButton key={key} type="button"
+                aria-pressed={filters[key]} onPress={() => setFilters({ ...filters, [key]: !filters[key],
+                  magnet: key !== 'solo' && filters.magnet === 'no' ? 'any' : filters.magnet })}
+                className={`flex cursor-pointer items-center gap-1 rounded-lg border px-3 py-1.5 ${filters[key]
+                  ? 'border-accent-500 bg-accent-500/10 text-text-primary' : 'border-separator-border text-text-secondary hover:text-text-primary'}`}>
+                {filters[key] ? <RiCheckLine aria-hidden className="size-3.5" /> : null}
+                {key === 'solo' ? t('catalog:actressCatalog.solo') : key === 'ltx'
+                  ? t('catalog:actressCatalog.ltxMagnet') : t('catalog:actressCatalog.subtitles')}
+              </AriaButton>)}
+            </div>
+            <div role="group" aria-label={t('catalog:actressCatalog.magnetFilterLabel')} className="flex items-center gap-1 rounded-lg bg-background-primary-default p-1">
+              {(['any', 'yes', 'no'] as const).map(value => <AriaButton key={value} type="button"
+                aria-pressed={filters.magnet === value}
+                onPress={() => setFilters({ ...filters, magnet: value, ltx: value !== 'no' && filters.ltx, subtitles: value !== 'no' && filters.subtitles })}
+                className={`cursor-pointer rounded-md px-3 py-1.5 ${filters.magnet === value
+                  ? 'bg-background-tertiary-default font-medium text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}>
+                {value === 'any' ? t('catalog:actressCatalog.anyMagnet') : value === 'yes'
+                  ? t('catalog:actressCatalog.hasMagnet') : t('catalog:actressCatalog.noMagnet')}
+              </AriaButton>)}
+            </div>
+            <AriaButton type="button" className="ml-auto cursor-pointer text-text-secondary hover:text-text-primary"
+              onPress={() => setFilters(initialFilters)}>{t('catalog:actressCatalog.clearOnline')}</AriaButton>
+            {scope === 'upcoming' && catalog.source === 'javdb' ? <span>{t('catalog:actressCatalog.preorderHint')}</span> : null}
+            {filters.magnet === 'no' ? <span className="w-full text-text-secondary">{t('catalog:actressCatalog.noMagnetHint')}</span> : null}
+          </div> : null}
 
-          {/* Edition quick filter chips (for owned / all views) */}
-          {scope !== 'unowned' ? (
-            <div className="flex flex-wrap items-center gap-1">
+          {scope !== 'unowned' && scope !== 'upcoming' ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-xs text-text-secondary">{t('catalog:actressCatalog.localEdition')}</span>
               {editions.map((ed) => {
                 const active = edition === ed.id;
                 return (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onEditionChange(ed.id)}
-                    className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
-                      active
-                        ? 'border-accent-500/60 bg-accent-500/15 text-text-primary'
-                        : 'border-neutral-800 bg-neutral-950 text-text-secondary hover:border-neutral-700 hover:text-text-primary'
-                    }`}
-                  >
+                  <AriaButton key={ed.id} type="button" aria-pressed={active} onPress={() => onEditionChange(ed.id)}
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-xs ${active
+                      ? 'border-accent-500 bg-accent-500/10 text-text-primary' : 'border-separator-border text-text-secondary hover:text-text-primary'}`}>
                     {ed.label}
-                  </button>
+                  </AriaButton>
                 );
               })}
             </div>
@@ -173,56 +213,168 @@ export function ActressCatalogToolbar(props: ActressCatalogToolbarProps) {
         </div>
 
         {/* Right search & sort controls when custom full-catalog grid is active */}
-        {showGridControls ? (
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <RiSearchLine className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-secondary" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => onQueryChange(e.target.value)}
-                placeholder={t('catalog:actressCatalog.searchPlaceholder')}
-                className="h-7 w-44 rounded-md border border-neutral-800 bg-neutral-950 pl-7 pr-2.5 text-xs text-text-primary outline-none transition-colors duration-150 focus:border-accent-500"
-              />
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <div className="min-w-0 flex-1">
+              <Input value={query} onChange={onQueryChange} leadingIcon={RiSearchLine}
+                aria-label={t('catalog:actressCatalog.searchPlaceholder')} placeholder={t('catalog:actressCatalog.searchPlaceholder')} />
             </div>
-            <button
-              type="button"
-              onClick={() => onSortChange(sort === 'ingested' ? 'release' : 'ingested')}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-neutral-800 bg-neutral-950 px-2.5 text-xs text-text-secondary transition-colors duration-150 hover:border-neutral-700 hover:text-text-primary"
-            >
-              <RiSortDesc className="size-3.5" />
-              <span>
-                {sort === 'ingested'
-                  ? t('catalog:actressCatalog.sortIngested')
-                  : t('catalog:actressCatalog.sortRelease')}
-              </span>
-            </button>
+            <Button type="button" variant="secondary" leadingIcon={RiSortDesc}
+              onClick={() => onSortChange(sort === 'ingested' ? 'release' : 'ingested')}>
+              {sort === 'ingested' ? t('catalog:actressCatalog.sortIngested') : t('catalog:actressCatalog.sortRelease')}
+            </Button>
           </div>
-        ) : null}
       </div>
     </div>
   );
 }
 
 export interface ActressCatalogGridProps {
+  catalog: ReturnType<typeof useActressCatalogQuery>;
   performer: string;
   layout: MediaCardLayout;
   scope: CatalogScope;
   edition: EditionFilter;
   query: string;
   sort: SortMode;
-  onOpenAsset(assetId: number, code: string, title: string, anchor: HTMLElement): void;
+  firstPage: MediaPage | undefined;
+  fetchPage(offset: number, signal: AbortSignal): Promise<MediaPage>;
+  revision: number;
+  performerRef: FaceRef;
+  helpers: MediaCardHelpers;
+  actions: MediaCardActions;
+  selectMode: boolean;
+  selected: ReadonlySet<number>;
+  seekSeconds: number;
   receipt(message: string): void;
 }
 
+const initialFilters = { solo: false, magnet: 'any' as 'any' | 'yes' | 'no', ltx: false, subtitles: false };
+
 export function useActressCatalogQuery(performer: string, enabled: boolean, includeOnline: boolean) {
-  return useQuery({
-    queryKey: ['xunlei-actress-catalog', performer, includeOnline ? 'full' : 'local'],
-    queryFn: ({ signal }) => fetchActressCatalog(performer, includeOnline, signal),
-    enabled: Boolean(performer) && enabled,
+  const [saved] = useState(() => JSON.parse(sessionStorage.getItem('peach.works.' + performer) ?? '{}'));
+  const [source, setSource] = useState<'javdb' | 'dmm'>(saved.source ?? 'javdb');
+  const [filters, setFilters] = useState<typeof initialFilters>(saved.filters ?? initialFilters);
+  const javdb = source === 'javdb';
+  const tags = javdb ? [filters.solo && 's', filters.magnet === 'yes' && 'd',
+    filters.ltx && 'l', filters.subtitles && 'c'].filter(Boolean).join(',') : '';
+  const online = includeOnline || (javdb && (tags !== '' || filters.magnet === 'no'));
+  const onlineQuery = useInfiniteQuery({
+    queryKey: ['xunlei-actress-catalog', performer, source, tags],
+    initialPageParam: 1,
+    queryFn: ({ signal, pageParam }) => fetchActressCatalog(performer, true, source, tags, pageParam, signal),
+    getNextPageParam: last => last.pages === null || last.page < last.pages ? last.page + 1 : undefined,
+    enabled: Boolean(performer) && enabled && online,
     staleTime: 2 * 60_000,
     refetchOnWindowFocus: false,
   });
+  // 首次打开已有只取本地作品，回切时复用在线页里已合并的馆藏和各分类计数。
+  const useLocal = !online && !onlineQuery.data;
+  const localQuery = useInfiniteQuery({
+    queryKey: ['xunlei-actress-catalog', performer, 'local'],
+    initialPageParam: 1,
+    queryFn: ({ signal }) => fetchActressCatalog(performer, false, source, '', 1, signal),
+    getNextPageParam: () => undefined,
+    enabled: Boolean(performer) && enabled && useLocal,
+    refetchOnWindowFocus: false,
+  });
+  const catalog = useLocal ? localQuery : onlineQuery;
+  const tasks = useXunleiTasks(enabled && online);
+  const works = useMemo(() => {
+    const unique = new Map<string, ActressCatalogItem>();
+    for (const page of catalog.data?.pages ?? []) {
+      for (const item of page.items) {
+        // JavDB 只有含磁链的正向筛选；没有在线卡片的本地作品不能当作无磁链。
+        if (javdb && filters.magnet === 'no' && item.has_magnet !== false) continue;
+        const previous = unique.get(item.key);
+        if (!previous || (previous.has_magnet == null && item.has_magnet != null)
+            || (!previous.release_date && item.release_date) || (!previous.dmm_url && item.dmm_url)) unique.set(item.key, item);
+      }
+    }
+    return [...unique.values()];
+  }, [catalog.data, javdb, filters.magnet]);
+  const items = useMemo(() => {
+    const byCode = new Map<string, XunleiTask[]>();
+    for (const task of tasks.data?.tasks ?? []) {
+      const code = workCodeKey(task.code);
+      if (!code) continue;
+      const group = byCode.get(code) ?? [];
+      group.push(task);
+      byCode.set(code, group);
+    }
+    return works.map(item => {
+      const group = byCode.get(workCodeKey(item.code)) ?? [];
+      const task = group.find(row => row.status === 'running' || row.status === 'pending')
+        ?? group.find(row => row.peach_status === 'ready_to_ingest')
+        ?? group.find(row => row.status !== 'completed') ?? group[0];
+      const asset = group.find(row => row.peach_status === 'ingested')?.peach_asset;
+      return { ...item, group, task, asset_id: item.asset_id ?? asset?.id ?? null,
+        status: asset ? 'owned' as const : item.status };
+    });
+  }, [tasks.data?.tasks, works]);
+  const counts = useMemo(() => ({
+    owned: items.filter(i => i.status === 'owned').length,
+    unowned: items.filter(i => i.status !== 'owned' && i.task?.status !== 'completed' && i.release_state !== 'upcoming').length,
+    released: items.filter(i => i.release_state === 'released').length,
+    upcoming: items.filter(i => i.release_state === 'upcoming').length,
+    all: items.length,
+  }), [items]);
+  return { ...catalog, online, items, counts, tasks, source, setSource, filters, setFilters };
+}
+
+type TrailerItem = ActressCatalogItem & { download?: DownloadPrefill };
+
+export function Trailer({ item, close, search }: { item: TrailerItem; close(): void; search(data: DownloadPrefill): void }) {
+  const { code } = item;
+  const [position, setPosition] = useState(0);
+  const player = useRef<HTMLDivElement>(null);
+  const preview = useQuery({ queryKey: ['jav-trailer', code, 'javdb'],
+    queryFn: ({ signal }) => fetchJavPart(code, 'preview', signal, 'javdb'), refetchOnWindowFocus: false });
+  const metadata = useQuery({ queryKey: ['jav-gallery', code], refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => fetchJavPart(code, 'metadata', signal, 'auto', false) });
+  const media = [
+    { index: 0, video: true, label: t('catalog:actressCatalog.trailerTile') },
+    ...Array.from({ length: metadata.data?.preview_count ?? 0 }, (_, index) =>
+      ({ index: index + 1, label: t('catalog:detailMedia.sampleNumber', { number: index + 1 }) })),
+  ];
+  const src = preview.data?.preview_video_url;
+  const pictureItem = { code, has_cover: false, source_image: true };
+  return <ModalFrame isOpen width="collections" surfaceData={{ 'data-preview-window': '' }} onOpenChange={open => { if (!open) close() }}>
+    <div className="peach-react flex min-h-0 flex-1 flex-col">
+      <ModalHeader description={item.title} title={code + ' · ' + t('catalog:actressCatalog.mediaPreview')} onClose={close}
+        closeLabel={t('manage:cloudDownloadDialog.closePanel')} />
+      <div data-modal-body="" data-modal-content="" data-catalog-viewer="" className="flex flex-1 flex-col gap-3 overflow-auto">
+        <div data-catalog-screen="">
+          <div ref={player} data-stage-media="" data-catalog-trailer="" hidden={position !== 0}>
+            {preview.isPending ? <p role="status" className="flex items-center gap-2 text-sm text-white">
+              <RiLoader4Line aria-hidden className="size-4 animate-spin" />
+              {t('catalog:actressCatalog.tryJavdb')}
+            </p>
+              : preview.error ? <QueryErrorNote query={preview} titleKey="catalog:javDetail.sampleVideoFailed" />
+              : src ? <PreviewVideo key={src} src={src} />
+              : <Note tone="neutral" action={<Button size="small" onClick={() => void preview.refetch()}>{t('catalog:shared.retryNow')}</Button>}>
+                {preview.data?.preview_message || t('catalog:actressCatalog.noTrailer')}</Note>}
+          </div>
+          {position > 0 ? <SourcePicture key={position} item={pictureItem} image={String(position - 1)} /> : null}
+        </div>
+        <MediaCarousel items={media} position={position} filmstrip onSelect={index => {
+          if (index !== 0) player.current?.querySelector('video')?.pause();
+          setPosition(index);
+        }} renderThumbnail={entry => entry.video ? <>
+          {item.cover_url ? <img src={item.cover_url} alt="" referrerPolicy="no-referrer" /> : null}
+          <span data-trailer-label="">{entry.label}</span>
+        </> : <SourcePicture item={pictureItem} image={String(entry.index - 1)} thumbnail />} />
+        {metadata.isPending ? <p role="status" className="text-xs text-text-secondary">{t('catalog:actressCatalog.loadingImages')}</p>
+          : metadata.error ? <QueryErrorNote query={metadata} titleKey="catalog:actressCatalog.loadFailed" />
+          : media.length === 1 ? <Note tone="neutral">{metadata.data?.message || t('catalog:actressCatalog.noImages')}</Note> : null}
+      </div>
+      <div data-modal-footer="spread" className="border-t border-separator-border text-sm text-text-secondary">
+          <span>{item.asset_id != null ? t('catalog:actressCatalog.statusOwned') : item.release_date}</span>
+          <a href={metadata.data?.source_url || item.javdb_url} target="_blank" rel="noopener noreferrer">JavDB ↗</a>
+          {item.download ? <Button className="ml-auto" size="small" onClick={() => search(item.download!)}>
+            {t('catalog:actressCatalog.findResources')}</Button> : null}
+      </div>
+    </div>
+  </ModalFrame>;
 }
 
 function matchesEdition(item: ActressCatalogItem, edition: EditionFilter): boolean {
@@ -237,226 +389,197 @@ function matchesEdition(item: ActressCatalogItem, edition: EditionFilter): boole
 }
 
 export function ActressCatalogGrid(props: ActressCatalogGridProps) {
-  const { performer, layout, scope, edition, query, sort, onOpenAsset, receipt } = props;
-  const includeOnline = scope !== 'owned';
-  const catalogQuery = useActressCatalogQuery(performer, true, includeOnline);
-  const [downloadPrefill, setDownloadPrefill] = useState<DownloadPrefill | null>(null);
-  const ratio = layoutRatio(layout);
-
-  const visible = useMemo(() => {
-    const items = catalogQuery.data?.items ?? [];
-    const needle = query.trim().toLowerCase();
-    const filtered = items.filter((item) => {
-      if (scope === 'owned' && item.status !== 'owned') return false;
-      if (scope === 'unowned' && item.status === 'owned') return false;
-      if (!matchesEdition(item, edition)) return false;
-      if (needle) {
-        const hay = `${item.code} ${item.title} ${item.name}`.toLowerCase();
-        if (!hay.includes(needle)) return false;
+  const { performer, layout, scope, edition, query, sort, actions, helpers, firstPage, receipt } = props;
+  const { catalog } = props;
+  const [columns, setColumns] = useState(initialGridColumns);
+  // 资料页已经取过首页卡片数据。只补齐未加载的馆藏分页，避免逐张请求详情。
+  const rest = useQuery({
+    queryKey: ['entity-items', 'performer', performer, 'catalog-rest', props.revision, firstPage?.items.length],
+    enabled: !!firstPage && (firstPage.has_more ?? firstPage.items.length < (firstPage.total ?? 0)) && scope !== 'unowned' && scope !== 'upcoming',
+    queryFn: async ({ signal }) => {
+      const rows: MediaItem[] = [];
+      let page = firstPage!;
+      while (page.items.length && (page.has_more ?? firstPage!.items.length + rows.length < (firstPage!.total ?? 0))) {
+        page = await props.fetchPage(firstPage!.items.length + rows.length, signal);
+        rows.push(...page.items);
       }
-      return true;
+      return { items: rows };
+    },
+  });
+  const library = useMemo(() => {
+    const byId = new Map<number, MediaItem>();
+    const byCode = new Map<string, MediaItem>();
+    for (const row of [...(firstPage?.items ?? []), ...(rest.data?.items ?? [])]) {
+      byId.set(row.id, row);
+      if (row.code) byCode.set(workCodeKey(row.code), row);
+    }
+    return { byId, byCode };
+  }, [firstPage, rest.data]);
+  const client = useQueryClient();
+  const menu = useWorkContextMenu();
+  const ingest = useAction();
+  const [trailer, setTrailer] = useState<TrailerItem | null>(null);
+  const [download, setDownload] = useState<DownloadPrefill | null>(null);
+  const needle = query.trim().toLowerCase();
+  const visible = useMemo(() => catalog.items.filter(item => {
+    if (scope === 'owned' && item.status !== 'owned') return false;
+    if (scope === 'unowned' && (item.status === 'owned' || item.task?.status === 'completed' || item.release_state === 'upcoming')) return false;
+    if ((scope === 'released' || scope === 'upcoming') && item.release_state !== scope) return false;
+    return matchesEdition(item, edition) && `${item.code} ${item.title} ${item.name}`.toLowerCase().includes(needle);
+  }).sort((a, b) => {
+    if (sort === 'ingested' && a.first_seen_raw !== b.first_seen_raw) return b.first_seen_raw.localeCompare(a.first_seen_raw);
+    return scope === 'upcoming' ? a.release_date.localeCompare(b.release_date) : b.release_date.localeCompare(a.release_date);
+  }), [catalog.items, scope, edition, needle, sort]);
+  const page = catalog.data?.pages.at(-1);
+  const refreshTasks = () => client.invalidateQueries({ queryKey: XUNLEI_TASKS_KEY });
+  const importTask = (id: string) => void ingest.run(id,
+    () => batchXunleiTasks({ action: 'ingest', task_ids: [id] }), result => {
+      void refreshTasks();
+      if (result.errors.length) { ingest.setError(result.errors.map(e => e.error).join(' · ')); return }
+      void client.invalidateQueries({ queryKey: ['entity-items'] });
+      void client.invalidateQueries({ queryKey: ['xunlei-actress-catalog', performer] });
+      receipt(t('manage:xunlei.receipts.ingest', { count: result.affected }));
     });
-    return [...filtered].sort((a, b) => {
-      if (sort === 'ingested') {
-        const fa = a.first_seen_raw || a.first_seen || '';
-        const fb = b.first_seen_raw || b.first_seen || '';
-        if (fa !== fb) return fb.localeCompare(fa);
-      }
-      return (b.release_date || '').localeCompare(a.release_date || '');
-    });
-  }, [catalogQuery.data, scope, edition, query, sort]);
-
-  return (
-    <div className="peach-react flex flex-col gap-3">
-      {catalogQuery.isPending ? (
-        <div className="flex items-center justify-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/60 py-14 text-sm text-text-secondary">
-          <RiLoader4Line className="size-4 animate-spin text-accent-400" />
-          <span>{t('catalog:actressCatalog.loadingOnline')}</span>
-        </div>
-      ) : catalogQuery.data?.online_error && scope !== 'owned' && visible.length === 0 ? (
-        <div className="rounded-lg border border-neutral-800 bg-neutral-900/60 p-6 text-center text-sm text-text-secondary">
-          {catalogQuery.data.online_error}
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="rounded-lg border border-neutral-800 bg-neutral-900/60 py-12 text-center text-sm text-text-secondary">
-          {t('catalog:actressCatalog.empty')}
-        </div>
-      ) : (
-        <div data-media-grid="" data-catalog-view-mode="cards">
-          {visible.map((item) => {
-            const isOwned = item.status === 'owned' && item.asset_id != null;
-            const isDownloading = item.status === 'downloading';
-            const isOrdinary = isOwned && item.editions.includes('ordinary');
-            const showSearchAction = !isOwned || isOrdinary;
-            return (
-              <article
-                key={item.key}
-                className="group flex flex-col overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 transition-colors duration-150 hover:border-neutral-700"
-              >
-                {/* Cover image preserving original Peach cardRatio */}
-                <div
-                  role={isOwned ? 'button' : undefined}
-                  tabIndex={isOwned ? 0 : undefined}
-                  onClick={(e) => {
-                    if (isOwned && item.asset_id != null) {
-                      onOpenAsset(item.asset_id, item.code, item.title, e.currentTarget);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && isOwned && item.asset_id != null) {
-                      e.preventDefault();
-                      onOpenAsset(item.asset_id, item.code, item.title, e.currentTarget);
-                    }
-                  }}
-                  style={{ aspectRatio: String(ratio) } as CSSProperties}
-                  className={`relative w-full overflow-hidden bg-neutral-950 ${isOwned ? 'cursor-pointer' : ''}`}
-                >
-                  {item.cover_url ? (
-                    <img
-                      src={item.cover_url}
-                      alt={item.title || item.code}
-                      loading="lazy"
-                      onLoad={(e) => {
-                        const img = e.currentTarget;
-                        const natRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
-                        img.style.objectPosition = natRatio > 1.2 && natRatio < 1.65 ? '100% 22%' : '50% 20%';
-                      }}
-                      className={`h-full w-full object-cover object-right-top transition-opacity duration-150 ${
-                        item.status === 'unowned' ? 'opacity-75 group-hover:opacity-95' : ''
-                      }`}
-                    />
-                  ) : null}
-
-                  {/* Top-left download status pill */}
-                  <div className="absolute left-2 top-2">
-                    {isOwned ? (
-                      <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-neutral-950/85 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
-                        <span className="size-1.5 rounded-full bg-emerald-400" />
-                        {t('catalog:actressCatalog.statusOwned')}
-                      </span>
-                    ) : isDownloading ? (
-                      <span className="inline-flex items-center gap-1 rounded border border-accent-500/45 bg-accent-600/90 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
-                        <RiArrowDownLine className="size-3" />
-                        {t('catalog:actressCatalog.statusDownloading', {
-                          progress: item.xunlei?.progress ?? 0,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center rounded border border-neutral-700 bg-neutral-950/85 px-2 py-0.5 text-[11px] font-medium text-neutral-400">
-                        {item.pre_order
-                          ? t('catalog:actressCatalog.preOrder')
-                          : t('catalog:actressCatalog.statusUnowned')}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Bottom-right duration / release date pill */}
-                  {item.duration > 0 || item.release_date ? (
-                    <span className="absolute bottom-2 right-2 rounded bg-neutral-950/85 px-1.5 py-0.5 font-mono text-[11px] text-neutral-200 tabular-nums">
-                      {item.duration > 0 ? fmtDur(item.duration) : item.release_date}
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* Card footer */}
-                <div className="flex flex-1 flex-col justify-between gap-1.5 p-3">
-                  <div className="flex flex-col gap-1">
-                    {/* Row 1: Release code + stackable edition badges */}
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate font-mono text-xs font-semibold text-text-primary">
-                        {item.code || item.name}
-                      </span>
-                      {item.editions.length > 0 ? (
-                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                          {item.editions.map((ed) => {
-                            const meta = EDITION_STYLES[ed];
-                            if (!meta) return null;
-                            return (
-                              <span
-                                key={ed}
-                                className={`inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold leading-4 ${meta.cls}`}
-                              >
-                                {t(meta.labelKey)}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Row 2: 1-line truncated title */}
-                    <p
-                      title={item.title}
-                      className="truncate text-xs text-text-secondary"
-                    >
-                      {item.title}
-                    </p>
-                  </div>
-
-                  {/* Row 3: Ingested date + Release date + quick actions */}
-                  <div className="flex items-center justify-between gap-2 border-t border-neutral-800/80 pt-2 text-[11px] text-text-secondary tabular-nums">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      {isOwned && item.first_seen ? (
-                        <span className="text-neutral-300">
-                          {t('catalog:actressCatalog.ingestedDate', { date: item.first_seen })}
-                        </span>
-                      ) : isDownloading ? (
-                        <span className="text-accent-400">
-                          {t('catalog:actressCatalog.downloadingHint')}
-                        </span>
-                      ) : null}
-                      {item.release_date ? (
-                        <span>
-                          {t('catalog:actressCatalog.releaseDate', { date: item.release_date })}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {showSearchAction && item.code ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDownloadPrefill({
-                              code: item.code,
-                              title: item.title,
-                              performers: performer,
-                              release_date: item.release_date,
-                              origin: `performer:${item.code}`,
-                            })
-                          }
-                          className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-accent-400 transition-colors hover:text-accent-300"
-                        >
-                          <RiSearchLine className="size-3" />
-                          <span>{t('catalog:actressCatalog.findResources')}</span>
-                        </button>
-                        {item.javdb_url ? (
-                          <a
-                            href={item.javdb_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={t('catalog:actressCatalog.openJavdb')}
-                            className="inline-flex items-center text-text-secondary transition-colors hover:text-text-primary"
-                          >
-                            <RiExternalLinkLine className="size-3" />
-                          </a>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      <CloudDownloadDialog
-        prefill={downloadPrefill}
-        close={() => setDownloadPrefill(null)}
-        receipt={receipt}
-        provider="xunlei"
-      />
-    </div>
-  );
+  return <div className="peach-react flex flex-col gap-3">
+    {catalog.tasks.error ? <QueryErrorNote titleKey="catalog:actressCatalog.tasksFailed" query={catalog.tasks} />
+      : catalog.tasks.data?.error ? <Note tone="warning">{catalog.tasks.data.error}</Note> : null}
+    {ingest.error ? <Note tone="error">{ingest.error}</Note> : null}
+    {catalog.isPending ? <div role="status" className="flex items-center justify-center gap-2 py-14 text-sm text-text-secondary">
+      <RiLoader4Line className="size-4 animate-spin text-text-primary" />{t('catalog:actressCatalog.loadingOnline')}
+    </div> : null}
+    {catalog.error && !catalog.isFetchNextPageError ? <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={catalog} /> : null}
+    {catalog.online && page?.online_loaded ? <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+      <span>{page.pages === null ? t('catalog:actressCatalog.loadedPages', { page: page.page, count: visible.length })
+        : t('catalog:actressCatalog.page', { page: page.page, pages: page.pages, count: visible.length })}</span>
+      <a className="text-text-primary" href="/xunlei">{t('manage:xunlei.title')} ↗</a>
+    </div> : null}
+    {page && !visible.length ? <Note tone="neutral">{catalog.hasNextPage
+      ? t('catalog:actressCatalog.noLoadedMatch') : t('catalog:actressCatalog.empty')}</Note> : null}
+    {rest.error ? <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={rest} /> : null}
+    <MediaGrid selectMode={props.selectMode} onColumns={setColumns}>
+      {visible.map((item, index) => {
+        const { code, asset_id: id, task } = item;
+        const local = id == null ? undefined : library.byId.get(id) ?? library.byCode.get(workCodeKey(code));
+        const owned = id != null;
+        const priority = index < columns ? 'high' : index < columns * 2 ? 'eager' : undefined;
+        const upcoming = item.release_state === 'upcoming';
+        const active = task && (task.status === 'running' || task.status === 'pending');
+        const ready = task?.peach_status === 'ready_to_ingest';
+        const canSearch = !upcoming && (!task || task.status === 'error' || task.peach_status === 'ingested');
+        const prefill = { code, title: item.title, performers: performer, cover: item.cover_url, release_date: item.release_date,
+          origin: 'performer:' + code, local: owned ? [item.resolution, item.size ? formatBytes(item.size) : '', ...item.editions.map(ed => t(EDITION_STYLES[ed].labelKey))].filter(Boolean).join(' · ') : undefined };
+        const showTrailer = () => setTrailer({ ...item, download: canSearch ? prefill : undefined });
+        const status = active ? t('catalog:actressCatalog.statusDownloading', { progress: task.progress })
+          : ready ? t('manage:xunlei.peach.readyToIngest')
+          : task?.status === 'paused' ? t('manage:xunlei.status.paused')
+          : task?.status === 'error' ? t('manage:xunlei.status.error')
+          : task?.peach_status === 'duplicate' ? t('catalog:organizer.duplicates')
+          : owned ? t('catalog:actressCatalog.statusOwned')
+          : task?.status === 'completed' ? t('catalog:actressCatalog.mapping')
+          : upcoming ? t('catalog:actressCatalog.preOrder')
+          : item.release_state === 'released' ? t('catalog:actressCatalog.scopeUnownedIdle') : t('catalog:actressCatalog.unknown');
+        const detailUrl = '/works/' + encodeURIComponent(code);
+        const taskUrl = '/xunlei?code=' + encodeURIComponent(code);
+        const trailerLabel = t('catalog:actressCatalog.trailer');
+        const searchLabel = t(owned ? 'catalog:actressCatalog.upgrade' : 'catalog:actressCatalog.findResources');
+        const operations: WorkContextOperation[] = [];
+        if (code) operations.push({ id: 'trailer', label: trailerLabel, icon: RiPlayFill, run: showTrailer });
+        if (code && canSearch) operations.push({ id: 'search', label: searchLabel, icon: RiSearchLine, run: () => setDownload(prefill) });
+        if (item.javdb_url) operations.push({ id: 'javdb', label: t('catalog:actressCatalog.openJavdb'), icon: RiExternalLinkLine,
+          run: () => { window.open(item.javdb_url, '_blank', 'noopener,noreferrer') } });
+        if (!owned && code) operations.push({ id: 'details', label: t('shell:mediaCard.openDetails'), icon: RiExternalLinkLine,
+          run: () => { window.location.assign(detailUrl) } });
+        if (task) operations.push({ id: 'tasks', label: t('catalog:organizer.tasks'), icon: RiExternalLinkLine,
+          run: () => { window.location.assign(taskUrl) } });
+        const pending = task && task.peach_status !== 'ingested';
+        const showStatus = pending || (owned ? scope !== 'owned' : upcoming ? scope !== 'upcoming'
+          : item.release_state !== 'released' || scope !== 'unowned');
+        const cover = local?.has_cover && (local.cover_key || local.code) ? coverUrl(local)
+          : item.cover_url.startsWith('/cover?') ? item.cover_url.replace('&thumb=2', '') : item.cover_url;
+        const coverLabel = t('catalog:catalogPicture.coverAlt', { code: code || item.title });
+        const overlay = <>
+          {cover && !props.selectMode ? <div data-work-actions="" data-cover-preview="" onClick={event => event.stopPropagation()}>
+            <button type="button" title={t('catalog:catalogPicture.previewCover')} aria-haspopup="dialog"
+              aria-label={t('catalog:catalogPicture.previewCover') + ' · ' + (code || item.title)}
+              onClick={() => void openPhotoLightbox(0, [{ src: cover, thumb: item.cover_url || cover, name: coverLabel }])}>
+              <RiZoomInLine aria-hidden className="size-4" />
+            </button>
+          </div> : null}
+          {showStatus ? <span data-work-state="" data-state={pending ? task.status : owned ? 'owned' : upcoming ? 'upcoming' : 'released'}>
+            {status}{item.group.length > 1 ? ' · ' + item.group.length : ''}
+          </span> : null}
+          {code ? <div data-work-actions="" data-local={owned ? '' : undefined} onClick={event => event.stopPropagation()}>
+            {owned ? <button type="button" aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer}>
+              <RiPlayFill aria-hidden className="size-4" /></button> : null}
+            {ready ? <button type="button" disabled={!!ingest.busy} {...busyProps(ingest.busy === task.id)}
+              title={t('manage:xunlei.actions.ingestNow')} aria-label={t('manage:xunlei.actions.ingestNow')} onClick={() => importTask(task.id)}>
+              <RiCheckLine aria-hidden className="size-4" /></button> : pending ? <a href={taskUrl} aria-label={status}
+                title={item.group.map(row => row.name + ' · ' + row.progress + '%').join('\n')}><RiExternalLinkLine aria-hidden className="size-4" /></a> : null}
+            {canSearch ? <button type="button" title={searchLabel} aria-label={searchLabel} onClick={() => setDownload(prefill)}>
+              <RiSearchLine aria-hidden className="size-4" /></button> : null}
+            {upcoming && item.dmm_url ? <a href={item.dmm_url} target="_blank" rel="noopener noreferrer" aria-label="DMM">
+              <RiExternalLinkLine aria-hidden className="size-4" /></a> : null}
+          </div> : null}
+        </>;
+        if (id != null) {
+          const media: MediaItem = local ?? { id, code, name: item.name, is_jav: true, performers: [performer],
+            duration: item.duration, size: item.size, release_date: item.release_date, first_seen: item.first_seen,
+            catalog_title: item.title, has_cover: item.cover_url.startsWith('/cover?'),
+            has_local_poster: item.cover_url.startsWith('/poster?') };
+          return <MediaCard key={item.key} item={media} variant="grid" layout={layout} artPriority={priority}
+            actions={actions} helpers={helpers} onOpen={(row, anchor) => {
+              playbackSources.set(anchor, { title: performer, items: visible.flatMap(work => work.asset_id == null ? [] :
+                [library.byId.get(work.asset_id) ?? { id: work.asset_id, code: work.code, name: work.title, duration: work.duration,
+                  is_jav: true, performers: [performer], has_cover: work.cover_url.startsWith('/cover?') }]) });
+              actions.open(row, anchor);
+            }} selected={props.selected.has(media.id)}
+            selectMode={props.selectMode} seekSeconds={props.seekSeconds} extra={{ overlay, operations,
+              tags: item.editions.filter(ed => {
+                const badges = Array.isArray(media.edition_badges) ? media.edition_badges : [];
+                if (ed === '4k') return !(Math.min(Number(media.width), Number(media.height)) >= 2160);
+                if (ed === 'uc') return !badges.some(badge => String(badge).startsWith('uncensored'));
+                if (ed === 'cracked') return !badges.includes('uncensored-crack');
+                if (ed === 'cn') return !badges.includes('chinese-subtitles');
+                return false;
+              }).map(ed => <span key={ed} data-media-tag="" className={EDITION_STYLES[ed].cls}>{t(EDITION_STYLES[ed].labelKey)}</span>),
+            }} />;
+        }
+        const context = { key: item.key, operations: [...operations,
+          { id: 'copy', label: t('catalog:organizer.copy'), icon: RiExternalLinkLine, run: () => navigator.clipboard.writeText(code) }] };
+        const identity = identityParts({ is_jav: true, performers: [performer], performer_entities: [props.performerRef] });
+        const date = t('catalog:actressCatalog.releaseDate', { date: item.release_date });
+        return <article key={item.key} data-media-card="" data-variant="grid" data-jav-item="" data-online-work={code}
+          {...menu.touchProps} onContextMenu={e => menu.onContextMenu(e, context)} onKeyDown={e => menu.onKeyDown(e, context)}
+          onClick={event => {
+            if ((event.target as Element).closest('[data-entity-kind]')) actions.openEntity('performer', performer);
+            else if ((event.target as Element).closest('[data-media-title]')) window.location.assign(detailUrl);
+            else showTrailer();
+          }}>
+          <button type="button" data-media-open="" data-open="" aria-label={trailerLabel + ' · ' + code} />
+          <MediaPicture ratio={layoutRatio(layout)}>
+            <span data-media-art="cover">{item.cover_url ? <img src={item.cover_url} alt="" decoding="async"
+              className={layout.size === 'small' ? 'poster cover whole' : 'poster cover front'} data-cover-code={code}
+              loading={priority ? 'eager' : 'lazy'} fetchPriority={priority === 'high' ? 'high' : undefined} /> : null}</span>
+            {item.duration > 0 ? <span data-media-duration="">{fmtDur(item.duration)}</span> : null}
+            {overlay}
+            {active ? <div data-media-progress="" role="progressbar" aria-label={status} aria-valuenow={task.progress}>
+              <i style={{ '--media-fill': task.progress + '%' } as CSSProperties} /></div> : null}
+          </MediaPicture>
+          <MediaCardInfo {...identity} titleHtml={javTitleHtml({ code, name: item.title, is_jav: true })}
+            facts={item.release_date ? <CardDate value={item.release_date} title={date} label={date} /> : null}>
+            {item.has_magnet != null ? <div data-media-tags=""><span data-magnet={String(item.has_magnet)}>
+              {t(item.has_magnet ? 'catalog:actressCatalog.hasMagnet' : 'catalog:actressCatalog.noMagnet')}
+            </span></div> : null}
+          </MediaCardInfo>
+        </article>;
+      })}
+    </MediaGrid>
+    {catalog.isFetchNextPageError ? <Note tone="error">{String(catalog.error)}</Note> : null}
+    {catalog.online && catalog.hasNextPage ? <div className="flex justify-center py-3"><Button variant="secondary" {...busyProps(catalog.isFetchingNextPage)}
+      onClick={() => void catalog.fetchNextPage()}>{catalog.isFetchNextPageError ? t('catalog:shared.retryNow') : t('catalog:actressCatalog.more')}</Button></div> : null}
+    {menu.menu}
+    {trailer ? <Trailer item={trailer} close={() => setTrailer(null)} search={data => { setTrailer(null); setDownload(data) }} /> : null}
+    <CloudDownloadDialog prefill={download} close={() => setDownload(null)} provider="xunlei"
+      receipt={message => { receipt(message); void refreshTasks() }} />
+  </div>;
 }

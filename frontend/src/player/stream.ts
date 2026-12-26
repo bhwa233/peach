@@ -72,7 +72,7 @@ function followStreamSource(item: PlayerItem): PlayerSource | null {
  *  计划带上这台浏览器的解码能力（`decode=`，ADR-0163）：报了能解 HEVC，HEVC 片子直放原文件。
  *  回来的片源记着报了什么（`decode`），播放器据此决定要不要盯着首帧、解不出来时换 `fallbackStreamSource`。 */
 export async function playableStreamSource(
-  item: PlayerItem, session: string, hevc?: HevcPlayback,
+  item: PlayerItem, session: string, hevc?: HevcPlayback, signal?: AbortSignal,
 ): Promise<PlayerSource> {
   const proxied = followStreamSource(item);
   if (proxied) return proxied;
@@ -82,7 +82,7 @@ export async function playableStreamSource(
     // 给起播协商最高请求优先级，避免在 HTTP/1.1 六连接池里排在封面与推荐列表后面。
     const response = await fetch(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
       + (decode ? `&decode=${decode}` : ''),
-      { credentials: 'same-origin', priority: 'high' } as RequestInit);
+      { credentials: 'same-origin', priority: 'high', signal } as RequestInit);
     const plan = response.ok ? await response.json() as
       { protocol?: string; src?: string; mime_type?: string; original_src?: string; original_mime_type?: string;
         fallback_src?: string; fallback_mime_type?: string } | null : null;
@@ -99,17 +99,17 @@ export async function playableStreamSource(
       }
       return planned;
     }
-  } catch { /* 取不到计划就直读 */ }
+  } catch (error) { if (signal?.aborted) throw error }
   finally {
-    reportSlowLoad('playback-plan', performance.now() - started, { asset_id: item.id });
+    if (!signal?.aborted) reportSlowLoad('playback-plan', performance.now() - started, { asset_id: item.id });
   }
   return directStreamSource(item, session);
 }
 
 /** 报了能解却解不出来：记下失败（累计两次后本浏览器主版本短期不再自动报 HEVC），换一份不报能力的计划。 */
-export function fallbackStreamSource(item: PlayerItem, session: string): Promise<PlayerSource> {
+export function fallbackStreamSource(item: PlayerItem, session: string, signal?: AbortSignal): Promise<PlayerSource> {
   rememberDecodeFailure();
-  return playableStreamSource(item, session, 'transcode');
+  return playableStreamSource(item, session, 'transcode', signal);
 }
 
 /** 通知服务端放掉这一路读取。结果写到 `<html data-peach-stream-cancel>` 上，e2e 据此核对。 */
@@ -126,7 +126,8 @@ export function cancelStreamSession(session: string): void {
    舞台与小窗同一时刻只放一条，共用一个会话：从详情进小窗时读取接着用，小窗里换片或关掉时
    才取消。按下/点开卡片时提前发起 `/api/stream-plan`，播放器挂载时直接认领同一趟请求。 */
 let detailSession = '';
-let prefetchedDetail: { id: number; session: string; promise: Promise<PlayerSource> } | null = null;
+let detailRequest: AbortController | undefined;
+let prefetchedDetail: { id: number; session: string; request: AbortController; promise: Promise<PlayerSource> } | null = null;
 
 export function detailStreamSession(): string { return detailSession }
 
@@ -135,33 +136,48 @@ function ensureDetailSession(): string {
   return detailSession;
 }
 
-export function prefetchDetailStreamSource(item: PlayerItem): void {
+export function prefetchDetailStreamSource(item: PlayerItem, speculative = false): void {
   if (!item || item.id == null) return;
   if (item.location === 'online' || item.cost === 'metered') return;
   if (item.medium && item.medium !== 'video') return;
   if (String(item.name || '').toLowerCase().endsWith('.iso')) return;
-  const session = ensureDetailSession();
-  if (prefetchedDetail && prefetchedDetail.id === item.id && prefetchedDetail.session === session) return;
-  const promise = playableStreamSource(item, session);
+  // 自动连播预取不能取消用户已经点选的另一部。
+  if (prefetchedDetail && (speculative || prefetchedDetail.id === item.id)) return;
+  cancelPrefetch();
+  // 新片预热与旧片播放必须分属两个会话，否则卸载旧片会取消新片的计划。
+  const session = newStreamSession();
+  const request = new AbortController();
+  const promise = playableStreamSource(item, session, undefined, request.signal);
   promise.catch(() => {});
-  prefetchedDetail = { id: item.id, session, promise };
+  prefetchedDetail = { id: item.id, session, request, promise };
+}
+
+export function cancelPrefetch(): void {
+  if (!prefetchedDetail) return;
+  prefetchedDetail.request.abort();
+  cancelStreamSession(prefetchedDetail.session);
+  prefetchedDetail = null;
 }
 
 export const directDetailSource = (item: PlayerItem): PlayerSource => directStreamSource(item, ensureDetailSession());
 export const detailStreamSource = (item: PlayerItem): Promise<PlayerSource> => {
-  const session = ensureDetailSession();
-  if (prefetchedDetail && prefetchedDetail.id === item.id && prefetchedDetail.session === session) {
-    const hit = prefetchedDetail.promise;
+  if (prefetchedDetail?.id === item.id && !detailSession) {
+    const hit = prefetchedDetail;
     prefetchedDetail = null;
-    return hit;
+    detailSession = hit.session;
+    detailRequest = hit.request;
+    return hit.promise;
   }
-  prefetchedDetail = null;
-  return playableStreamSource(item, session);
+  cancelPrefetch();
+  detailRequest = new AbortController();
+  return playableStreamSource(item, ensureDetailSession(), undefined, detailRequest.signal);
 };
-export const detailFallbackSource = (item: PlayerItem): Promise<PlayerSource> => fallbackStreamSource(item, ensureDetailSession());
+export const detailFallbackSource = (item: PlayerItem): Promise<PlayerSource> => fallbackStreamSource(item, ensureDetailSession(), detailRequest?.signal);
 
-export function cancelDetailStream(): void {
-  prefetchedDetail = null;
+export function cancelDetailStream(keepPrefetch = false): void {
+  if (!keepPrefetch) cancelPrefetch();
+  detailRequest?.abort();
+  detailRequest = undefined;
   const session = detailSession;
   if (!session) return;
   detailSession = '';

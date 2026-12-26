@@ -42,6 +42,7 @@ import { useDense } from './use-dense';
 import { busyProps } from '../settings/busy-props';
 import { joinList, t } from '../../i18n';
 import { codedText, partsLabel, serverLabelList } from '../../core/server-text';
+import type { WorkContextOperation } from './work-context-menu';
 import { useMediaContextMenu } from './media-actions';
 import { MediaAvatarStack } from './media-avatar-stack';
 import { Note } from './note';
@@ -107,6 +108,7 @@ export function cardRatio(_item: MediaItem, _variant: MediaCardVariant, layout: 
 }
 
 export interface MediaCardProps {
+  extra?: { overlay: ReactNode; operations: WorkContextOperation[]; tags: ReactNode[] };
   item: MediaItem;
   variant: MediaCardVariant;
   layout: MediaCardLayout;
@@ -129,7 +131,7 @@ export interface MediaCardProps {
 export const editionNames = (group: NonNullable<MediaItem['edition_group']>) =>
   group.editions.map((label, index) => partsLabel(group.editions_parts?.[index], label)).join(' · ');
 
-export function identityParts(item: IdentityItem & Pick<MediaItem, 'id'>, openEntity?: (kind: string, name: string) => void): { avatar: ReactNode; who: ReactNode; cast: ReactNode } {
+export function identityParts(item: IdentityItem & { id?: number }, openEntity?: (kind: string, name: string) => void): { avatar: ReactNode; who: ReactNode; cast: ReactNode } {
   const { kind, name, coStarred, performers, refs, total } = cardIdentity(item);
   const avatar = coStarred
     ? (
@@ -151,7 +153,7 @@ export function identityParts(item: IdentityItem & Pick<MediaItem, 'id'>, openEn
   const who = kind
     ? <button type="button" data-media-who="" data-inline-action="" data-entity-kind={kind} data-entity-name={name} title={entityDisplayName(kind, name)}><WhoLabel name={entityDisplayName(kind, name)} /></button>
     : <button type="button" data-media-who="" data-inline-action="" data-open-unowned=""><WhoLabel name={name} /></button>;
-  const cast = coStarred ? <CastPopover people={performers.map((name, index) => ({ ...refs[index], name }))} total={total} assetId={item.id}
+  const cast = coStarred ? <CastPopover people={performers.map((name, index) => ({ ...refs[index], name }))} total={total} {...(item.id != null ? { assetId: item.id } : {})}
     subscribe={item.is_jav} onOpenPerson={openEntity ? person => openEntity('performer', person.name) : undefined} /> : null;
   return { avatar, who, cast };
 }
@@ -196,12 +198,41 @@ function seekPreview(card: HTMLElement | null, delta: number) {
   video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
 }
 
-function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
+export function MediaCardInfo({ avatar, who, cast, titleHtml, selectMode, trash, why, facts, children }:
+  ReturnType<typeof identityParts> & { titleHtml: string; selectMode?: boolean; trash?: boolean;
+    why?: string; facts: ReactNode; children?: ReactNode }) {
+  return (
+      <div data-media-meta="">
+        {avatar}
+        <div data-media-text="">
+          {/* 回收站卡的标题按钮从顶上排，两行截断落在里面这一层（见 `media-card.css`）。 */}
+          <button type="button" data-media-title="" data-open="" tabIndex={selectMode ? -1 : undefined}
+            dangerouslySetInnerHTML={trash ? undefined : { __html: titleHtml }}>
+            {trash ? <span data-media-title-text="" dangerouslySetInnerHTML={{ __html: titleHtml }} /> : null}
+          </button>
+          <div data-media-byline="">
+            {who}{cast}
+            {why ? <span data-media-why="" title={why}>{why}</span> : null}
+            <span data-media-facts="">
+              {facts}
+            </span>
+          </div>
+          {children}
+        </div>
+      </div>
+  );
+}
+
+export function MediaPicture({ ratio, children }: { ratio: number; children: ReactNode }) {
+  return <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>{children}</div>;
+}
+
+function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
   const [written, setWritten] = useState<{ id: number; on: boolean } | null>(null);
-  const contextProps = { item, actions, selected, onOpen, onLaterChange: (on: boolean) => setWritten({ id: item.id, on }) };
+  const contextProps = { item, actions, selected, onOpen, extraOperations: extra?.operations, onLaterChange: (on: boolean) => setWritten({ id: item.id, on }) };
   const later = written?.id === item.id ? written.on : !!item.watch_later;
   const tints = useLibraryTints();
   const library = item.library_id && tints.get(item.library_id)?.color ? item.library_id : undefined;
@@ -278,7 +309,7 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
         cls: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
       });
     }
-    if (!isLtx && !has4k && badges.length === 0) {
+    if (!isLtx && !has4k && badges.length === 0 && !extra?.tags.length) {
       pills.push({
         key: 'ordinary',
         label: t('catalog:actressCatalog.tagOrdinary'),
@@ -293,14 +324,14 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
     const target = event.target as HTMLElement;
     const el = card.current;
     if (!el) return;
-    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-media-later], [data-media-seek] button:not([data-open]), [data-jav-actions]')) return;
+    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-media-later], [data-media-seek] button:not([data-open]), [data-jav-actions], [data-work-actions]')) return;
     if (target.closest('[data-entity-kind], [data-open-unowned], [data-tag]')) return;
     actions.prepare?.(item, el);
   };
 
   const click = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger]')) return;
+    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-work-actions]')) return;
     const el = card.current;
     if (!el) return;
     if (selectMode || hasSelectionModifier(event)) {
@@ -322,7 +353,7 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
   };
 
   const pic = (
-    <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>
+    <MediaPicture ratio={ratio}>
       {gap
         ? <ArtworkGapView gap={gap} item={item} onRetry={retry} />
         : <ArtSlot artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}
@@ -368,7 +399,8 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
           title={t('shell:mediaCard.seekForward', { count: seekSeconds })} aria-label={t('shell:mediaCard.seekForward', { count: seekSeconds })}><Icon name="rotate-cw" /></button>
         <button type="button" data-open="" title={t('shell:mediaCard.openDetails')} aria-label={t('shell:mediaCard.openDetails')}><Icon name="info" /></button>
       </div> : null}
-    </div>
+      {!selectMode && extra?.overlay}
+    </MediaPicture>
   );
 
   return (
@@ -384,18 +416,8 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
       <button type="button" data-media-open="" data-open="" aria-pressed={selectMode ? selected : undefined}
         aria-label={t(selectMode ? 'shell:mediaCard.selectNamed' : editions ? 'shell:mediaCard.openEditionsNamed' : parts ? 'shell:mediaCard.openPartsNamed' : 'shell:mediaCard.openDetailsNamed', { name: shownName })} />
       {stacked ? <div data-media-stack="">{pic}</div> : pic}
-      <div data-media-meta="">
-        {avatar}
-        <div data-media-text="">
-          {/* 回收站卡的标题按钮从顶上排，两行截断落在里面这一层（见 `media-card.css`）。 */}
-          <button type="button" data-media-title="" data-open="" tabIndex={selectMode ? -1 : undefined}
-            dangerouslySetInnerHTML={trash ? undefined : { __html: titleHtml }}>
-            {trash ? <span data-media-title-text="" dangerouslySetInnerHTML={{ __html: titleHtml }} /> : null}
-          </button>
-          <div data-media-byline="">
-            {who}{cast}
-            {why && variant !== 'next' ? <span data-media-why="" title={why}>{why}</span> : null}
-            <span data-media-facts="">
+      <MediaCardInfo avatar={avatar} who={who} cast={cast} titleHtml={titleHtml} selectMode={selectMode}
+        trash={trash} why={variant === 'next' ? '' : why} facts={<>
               {javSpecPills.map((pill) => (
                 <span
                   key={pill.key}
@@ -419,13 +441,11 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
                 />
               ) : null}
               <span data-media-size=""><Icon name="hard-drive" />{Number(shownSize) > 0 ? fmtSize(Number(shownSize)) : t('shell:fileSize.unknown')}</span>
-            </span>
-          </div>
+        </>}>
           {variant === 'next' ? <RecommendationReason reasons={reasons}
             tags={(item.why_tags || []).map(helpers.tagLabel)} /> : trash ? <TrashTags item={item} tags={tags} label={helpers.tagLabel} />
-            : tags.length ? <CardTags tags={tags} label={helpers.tagLabel} readOnly={!!item.follow_item_id} /> : null}
-        </div>
-      </div>
+            : tags.length || extra?.tags.length ? <CardTags tags={tags} lead={extra?.tags} label={helpers.tagLabel} readOnly={!!item.follow_item_id} /> : null}
+      </MediaCardInfo>
       {trash && !selectMode ? <TrashActions item={item} actions={actions} /> : null}
     </article>
   );

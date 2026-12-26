@@ -80,7 +80,7 @@ function helpers(patch: Partial<ItemDetailHelpers> = {}): ItemDetailHelpers {
 }
 
 type RequestActions = StageItemRequest['actions'];
-function actions(): { [K in keyof RequestActions]: Mock<RequestActions[K]> } {
+function actions(): { [K in keyof RequestActions]: Mock<NonNullable<RequestActions[K]>> } {
   return {
     close: vi.fn(), present: vi.fn(), redirect: vi.fn(), openQueueItem: vi.fn(), reopen: vi.fn(),
     checkSource: vi.fn(async () => false), openSavedFollow: vi.fn(), openEntity: vi.fn(), openUnowned: vi.fn(), openRegion: vi.fn(),
@@ -176,6 +176,24 @@ afterEach(async () => {
 });
 
 describe('常驻组件', () => {
+  it('播放页仅单按 Delete 触发回收站按钮，编辑、组合键和长按不触发', async () => {
+    serve();
+    await act(async () => { await api.open(request(1)) });
+    const dialog = q<HTMLDialogElement>('#stage')!;
+    const trash = dialog.querySelector<HTMLButtonElement>('[data-item-delete]')!;
+    const click = vi.spyOn(trash, 'click').mockImplementation(() => {});
+    const input = document.createElement('input');
+    dialog.append(input);
+    const press = (target: Element, options: KeyboardEventInit = {}) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete', ...options }));
+    press(input);
+    press(dialog, { shiftKey: true });
+    press(dialog, { repeat: true });
+    expect(click).not.toHaveBeenCalled();
+    press(dialog);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
   it('Escape 命令与原生取消优先关闭内层，没有弹层时关闭详情', async () => {
     serve();
     const opened = request(1);
@@ -237,7 +255,7 @@ describe('常驻组件', () => {
     const opening = api.open(first);
     const dialog = q<HTMLDialogElement>('#stage')!;
     expect(dialog.parentElement, '浮窗直接画在宿主里').toBe(container);
-    expect(dialog.open, '同步段里已经 showModal').toBe(true);
+    expect(dialog.open, '同步段里已经打开浮窗').toBe(true);
     expect(dialog.querySelector(':scope > [data-skeleton="detail"]'), '同步段里骨架已经画上').not.toBeNull();
     expect(document.body.hasAttribute('data-detail-open')).toBe(true);
     expect(api.isOpen()).toBe(true);
@@ -258,7 +276,7 @@ describe('常驻组件', () => {
     expect(first.actions.present, '换走的那一条不再报').toHaveBeenCalledTimes(1);
     expect(stageHostOf(loaded)).toBe(container);
     expect(document.querySelectorAll('[data-stage-host]')).toHaveLength(1);
-    expect([...container.children].map((el) => el.id)).toEqual(['stage', 'miniplayer']);
+    expect([...container.children].map((el) => el.id)).toEqual(['stageBackdrop', 'stage', 'miniplayer']);
 
     api.dispose({ miniplayer: false });
     expect(q('#stage'), 'dispose 返回时浮窗已经拆掉').toBeNull();
@@ -268,7 +286,7 @@ describe('常驻组件', () => {
     await api.open(request(3));
     expect(q('#stage'), '拆掉之后再开按新的一代重建浮窗').not.toBe(dialog);
     expect(stageHostOf(loaded), '重开也是同一个宿主').toBe(container);
-    expect([...container.children].map((el) => el.id)).toEqual(['stage', 'miniplayer']);
+    expect([...container.children].map((el) => el.id)).toEqual(['stageBackdrop', 'stage', 'miniplayer']);
   });
 
   it('重进已读取的作品立即显示缓存，后台刷新不遮住内容', async () => {

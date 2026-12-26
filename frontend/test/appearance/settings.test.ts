@@ -12,6 +12,17 @@ import { DEFAULT_SIDEBAR_ORDER } from '../../src/sidebar';
 beforeEach(() => localStorage.clear());
 
 describe('启动归一化', () => {
+  it('网格默认四列，只迁移旧版自动布局，保留固定列数和后续选择', () => {
+    expect(normalizeAppSettings({}).settings.gridColumns).toBe(4);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ gridColumns: 0 }));
+    const first = readAppSettings(localStorage);
+    expect(first).toMatchObject({ migrated: true, settings: { gridColumns: 4 } });
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(first.settings));
+    expect(readAppSettings(localStorage)).toMatchObject({ migrated: false, settings: { gridColumns: 4 } });
+    expect(normalizeAppSettings({ ...first.settings, gridColumns: 0 }).settings.gridColumns).toBe(0);
+    expect(normalizeAppSettings({ gridColumns: 5 }).settings.gridColumns).toBe(5);
+  });
+
   it('什么都没存时就是出厂那一套，布尔项各有自己的默认', () => {
     const { settings, migrated } = normalizeAppSettings({});
     expect(migrated).toBe(false);
