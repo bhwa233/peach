@@ -5,6 +5,7 @@ import { Button, ButtonLink } from '@/components/base/buttons/button';
 
 import { apiGet } from '../api';
 import { jobText } from '../core/server-text';
+import { formatDownloadSummary } from './update-progress-format';
 import { CLIENT_UPDATES_EVENT } from '../core/service-status';
 import type { ReleaseState, UpdateJob } from './bundle';
 import { ActivityMotion, type ActivityKind } from './components/activity-motion';
@@ -190,6 +191,12 @@ function bannerMessage(kind: BannerKind, snapshot: ClientUpdates, version: strin
     const share = jobPercent(job);
     const params = { version, step: jobText(job), percent: share };
     if (share === null) return ['progress', version ? t('shell:clientUpdate.updatingStep', params) : t('shell:clientUpdate.updatingStepUnversioned', params)];
+    const detail = job.state === 'downloading' ? formatDownloadSummary(job, false) : '';
+    if (detail) {
+      return ['progress', version
+        ? t('shell:clientUpdate.updatingDetail', { ...params, detail })
+        : t('shell:clientUpdate.updatingDetailUnversioned', { ...params, detail })];
+    }
     return ['progress', version ? t('shell:clientUpdate.updating', params) : t('shell:clientUpdate.updatingUnversioned', params)];
   }
   return ['message', t(kind === 'refresh' ? 'shell:clientUpdate.refreshReady'

@@ -5028,6 +5028,10 @@
       "diagnostics": "导出诊断报告",
       "versions": "版本与更新",
       "checkUpdates": "检查更新",
+      "restartToInstall": "重启并安装 {{version}}",
+      "restartToInstallPlain": "重启并安装更新",
+      "retryUpdate": "重试更新",
+      "viewUpdateDetails": "查看更新详情",
       "quit": "退出 Peach"
     },
     "title": {
@@ -5162,7 +5166,30 @@
       "close": "关闭"
     },
     "update": {
-      "checking": "正在检查更新…"
+      "checking": "正在检查更新…",
+      "downloadingStarted": "发现新版本，已开始后台下载更新…",
+      "downloadStartFailed": "未能开始下载更新：{{error}}",
+      "readyNotify": "Peach {{version}} 已下载就绪，右键托盘可随时重启安装。",
+      "restarting": "正在准备重启并安装更新…",
+      "restartFailed": "未能重启安装更新：{{error}}",
+      "statusDownloading": "下载中 {{percent}}%",
+      "statusDownloadingDetail": "下载中 {{percent}}% · {{detail}}",
+      "statusVerifying": "校验中 {{percent}}%",
+      "statusExtracting": "解压中 {{percent}}%",
+      "statusPreparing": "准备安装 {{percent}}%",
+      "statusReady": "{{version}} 已就绪",
+      "statusError": "更新失败：{{error}}",
+      "tooltipAvailable": "Peach · 发现新版本 {{version}}",
+      "tooltipDownloading": "Peach · 下载 {{version}} · {{percent}}%",
+      "tooltipDownloadingDetail": "Peach · 下载 {{version}} · {{percent}}% ({{detail}})",
+      "tooltipVerifying": "Peach · 校验 {{version}} · {{percent}}%",
+      "tooltipExtracting": "Peach · 解压 {{version}} · {{percent}}%",
+      "tooltipPreparing": "Peach · 准备安装 {{version}} · {{percent}}%",
+      "tooltipReady": "Peach · {{version}} 已就绪，右键重启安装",
+      "tooltipError": "Peach · 更新失败，右键查看详情",
+      "etaSeconds": "约 {{count}} 秒",
+      "etaMinutes": "约 {{count}} 分",
+      "etaHours": "约 {{count}} 小时"
     },
     "sourceSync": {
       "checking": "正在检查更新通道…",

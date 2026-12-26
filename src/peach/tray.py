@@ -24,9 +24,9 @@ from urllib.parse import urlsplit
 
 import httpx
 import pystray
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from . import (desktop_alerts, desktop_startup, error_reporting, interface_text, ledger_backups, log_retention, onboarding,
+from . import (desktop_alerts, desktop_startup, distribution, error_reporting, interface_text, ledger_backups, log_retention, onboarding,
                retention_settings, runtime_prepare, settings_file, sparkle_update, startup_diagnostics)
 from .appid import MACOS_LAUNCH_AGENT_LABEL
 from .certs import ensure_certificate
@@ -1229,6 +1229,148 @@ def create_icon(size: int = 64, *, template: bool = False) -> Image.Image:
     return black
 
 
+UPDATE_ACTIVE_STATES = frozenset({"downloading", "verifying", "extracting", "preparing", "restarting", "installing"})
+TOOLTIP_LIMIT = 127
+_BADGE_COLORS = {
+    "available": (37, 99, 235, 255),
+    "ready": (34, 197, 94, 255),
+    "error": (239, 68, 68, 255),
+}
+
+
+def render_update_icon(base: Image.Image, *, badge: str = "", progress: int | None = None) -> Image.Image:
+    """在托盘彩色图标上叠加更新进度环或状态圆点角标。"""
+    canvas = base.copy()
+    width, height = canvas.size
+    draw = ImageDraw.Draw(canvas)
+    if progress is not None:
+        clamped = max(0, min(100, int(progress)))
+        stroke = max(4, width // 12)
+        inset = max(1, stroke // 2)
+        box = (inset, inset, width - 1 - inset, height - 1 - inset)
+        draw.ellipse(box, outline=(255, 255, 255, 110), width=stroke)
+        if clamped > 0:
+            draw.arc(box, start=-90, end=-90 + clamped * 3.6, fill=(37, 99, 235, 255), width=stroke)
+        return canvas
+    color = _BADGE_COLORS.get(badge)
+    if color:
+        radius = max(5, width // 5)
+        cx, cy = width - radius - 2, height - radius - 2
+        border = max(2, width // 24)
+        draw.ellipse((cx - radius - border, cy - radius - border, cx + radius + border, cy + radius + border),
+                     fill=(255, 255, 255, 235))
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=color)
+    return canvas
+
+
+def _format_speed(speed_bps: object) -> str:
+    if not isinstance(speed_bps, (int, float)) or speed_bps <= 0:
+        return ""
+    if speed_bps >= 1048576:
+        return f"{speed_bps / 1048576:.1f} MB/s"
+    if speed_bps >= 1024:
+        return f"{speed_bps / 1024:.0f} KB/s"
+    return f"{int(speed_bps)} B/s"
+
+
+def _format_eta(seconds: object) -> str:
+    if not isinstance(seconds, (int, float)) or seconds <= 0:
+        return ""
+    if seconds < 60:
+        return tray_text("tray.update.etaSeconds", count=max(1, round(seconds)))
+    if seconds < 3600:
+        return tray_text("tray.update.etaMinutes", count=max(1, round(seconds / 60)))
+    return tray_text("tray.update.etaHours", count=max(1, round(seconds / 3600)))
+
+
+def _download_detail(job: dict, *, include_eta: bool) -> str:
+    parts = []
+    total, downloaded = job.get("total"), job.get("downloaded")
+    if isinstance(total, (int, float)) and total > 0 and isinstance(downloaded, (int, float)):
+        parts.append(f"{downloaded / 1048576:.1f} / {total / 1048576:.1f} MB")
+    speed = _format_speed(job.get("speed_bps"))
+    if speed:
+        parts.append(speed)
+    if include_eta:
+        eta = _format_eta(job.get("eta_seconds"))
+        if eta:
+            parts.append(eta)
+    return " · ".join(parts)
+
+
+def _localized_job_message(job: dict) -> str:
+    code = job.get("message_code")
+    if isinstance(code, str) and code:
+        return interface_text.text(f"server:{code}", job.get("message_params"), interface_text.local_language())
+    return str(job.get("message") or "")
+
+
+def _clip_text(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def format_update_tooltip(job: dict, available_version: str | None = None) -> str:
+    """生成托盘悬停提示（控制在 Win32 127 字符上限内）。"""
+    state = str(job.get("state") or "idle")
+    version = str(job.get("version") or available_version or "")
+    pct = max(0, min(100, round(float(job.get("progress") or 0))))
+    if state == "downloading":
+        detail = _download_detail(job, include_eta=False)
+        text = (tray_text("tray.update.tooltipDownloadingDetail", version=version, percent=pct, detail=detail)
+                if detail else tray_text("tray.update.tooltipDownloading", version=version, percent=pct))
+    elif state == "verifying":
+        text = tray_text("tray.update.tooltipVerifying", version=version, percent=pct)
+    elif state == "extracting":
+        text = tray_text("tray.update.tooltipExtracting", version=version, percent=pct)
+    elif state in {"preparing", "restarting", "installing"}:
+        text = tray_text("tray.update.tooltipPreparing", version=version, percent=pct)
+    elif state == "ready":
+        text = tray_text("tray.update.tooltipReady", version=version)
+    elif state == "error":
+        text = tray_text("tray.update.tooltipError")
+    elif available_version:
+        text = tray_text("tray.update.tooltipAvailable", version=available_version)
+    else:
+        text = tray_text("tray.menu.tooltip")
+    return _clip_text(text, TOOLTIP_LIMIT)
+
+
+def format_update_status_line(job: dict) -> str:
+    """生成托盘「版本与更新」子菜单里的实时状态行。"""
+    state = str(job.get("state") or "idle")
+    pct = max(0, min(100, round(float(job.get("progress") or 0))))
+    if state == "downloading":
+        detail = _download_detail(job, include_eta=True)
+        return (tray_text("tray.update.statusDownloadingDetail", percent=pct, detail=detail)
+                if detail else tray_text("tray.update.statusDownloading", percent=pct))
+    if state == "verifying":
+        return tray_text("tray.update.statusVerifying", percent=pct)
+    if state == "extracting":
+        return tray_text("tray.update.statusExtracting", percent=pct)
+    if state in {"preparing", "restarting", "installing"}:
+        return tray_text("tray.update.statusPreparing", percent=pct)
+    if state == "ready":
+        return tray_text("tray.update.statusReady", version=str(job.get("version") or ""))
+    if state == "error":
+        reason = _clip_text(_localized_job_message(job), 48)
+        return tray_text("tray.update.statusError", error=reason)
+    return ""
+
+
+def _update_icon_key(job: dict, available_version: str | None = None) -> tuple[str, int | None]:
+    state = str(job.get("state") or "idle")
+    if state in UPDATE_ACTIVE_STATES:
+        pct = max(0, min(100, round(float(job.get("progress") or 0))))
+        return "", (pct // 5) * 5
+    if state == "ready":
+        return "ready", None
+    if state == "error":
+        return "error", None
+    if available_version:
+        return "available", None
+    return "", None
+
+
 def apply_macos_template(icon) -> bool:
     """把菜单栏图标标成 template image。
 
@@ -1294,19 +1436,34 @@ class PeachTray:
         self._build_attempted_head: str | None = None
         self._pending_startup: tuple[list, bool, str | None] | None = None
         self._desktop_alerts = desktop_alerts.FaultMonitor()
+        self._base_icon = create_icon(template=sys.platform == "darwin")
+        self._icon_cache: dict[tuple[str, int | None], Image.Image] = {("", None): self._base_icon}
+        self._rendered_icon_key: tuple[str, int | None] = ("", None)
+        self._rendered_tooltip = tray_text("tray.menu.tooltip")
+        self._available_version: str | None = None
+        self._announced_ready_version: str | None = None
         enable_windows_menu_theme()
         version_menu = pystray.Menu(
             pystray.MenuItem(lambda _item: f"Peach {self.version.package_version}", None, enabled=False),
             pystray.MenuItem(lambda _item: self.version.build_label, None, enabled=False),
             pystray.MenuItem(lambda _item: self.version.channel_label, None, enabled=False),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem(tray_text("tray.menu.checkUpdates"), self.check_updates),
+            pystray.MenuItem(lambda _item: self._update_status_line(), None, enabled=False,
+                             visible=lambda _item: bool(self._update_status_line())),
+            pystray.MenuItem(lambda _item: self._restart_update_label(), self.restart_to_install_update,
+                             visible=lambda _item: self._update_ready()),
+            pystray.MenuItem(tray_text("tray.menu.retryUpdate"), self.start_update_download,
+                             visible=lambda _item: self._update_failed()),
+            pystray.MenuItem(tray_text("tray.menu.viewUpdateDetails"), self.open_update_details,
+                             visible=lambda _item: self._update_details_visible()),
+            pystray.MenuItem(tray_text("tray.menu.checkUpdates"), self.check_updates,
+                             visible=lambda _item: not self._update_active()),
         )
         self.icon = pystray.Icon(
             "Peach",
             # macOS 菜单栏要单色 template image，Windows 托盘要彩色品牌图。
-            create_icon(template=sys.platform == "darwin"),
-            tray_text("tray.menu.tooltip"),
+            self._base_icon,
+            self._rendered_tooltip,
             pystray.Menu(
                 pystray.MenuItem(lambda _item: self.gate.open_label(), self.open, default=True),
                 pystray.MenuItem(tray_text("tray.menu.configure"),
@@ -1328,6 +1485,8 @@ class PeachTray:
                 pystray.MenuItem(tray_text("tray.menu.restart"), self.restart),
                 pystray.MenuItem(tray_text("tray.menu.logs"), self.open_logs),
                 pystray.MenuItem(tray_text("tray.menu.diagnostics"), self.export_diagnostics),
+                pystray.MenuItem(lambda _item: self._restart_update_label(), self.restart_to_install_update,
+                                 visible=lambda _item: self._update_ready()),
                 pystray.MenuItem(tray_text("tray.menu.versions"), version_menu),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(tray_text("tray.menu.quit"), self.exit),
@@ -1534,6 +1693,94 @@ class PeachTray:
         # 菜单回调及时返回；报告窗口在独立线程上使用系统自己的消息循环。
         threading.Thread(target=work, name="PeachDiagnostics", daemon=True).start()
 
+    def _read_update_job(self) -> dict:
+        if not standalone():
+            return {"state": "idle", "progress": 0}
+        from . import standalone_update
+        try:
+            return standalone_update.public()
+        except Exception:
+            return {"state": "idle", "progress": 0}
+
+    def _update_status_line(self) -> str:
+        return format_update_status_line(self._read_update_job())
+
+    def _update_active(self) -> bool:
+        return str(self._read_update_job().get("state") or "") in UPDATE_ACTIVE_STATES
+
+    def _update_ready(self) -> bool:
+        return standalone() and self._read_update_job().get("state") == "ready"
+
+    def _update_failed(self) -> bool:
+        return distribution.in_app_update() and self._read_update_job().get("state") == "error"
+
+    def _update_details_visible(self) -> bool:
+        if not standalone():
+            return False
+        state = str(self._read_update_job().get("state") or "idle")
+        return state in UPDATE_ACTIVE_STATES | {"ready", "error"} or bool(self._available_version)
+
+    def _restart_update_label(self) -> str:
+        version = str(self._read_update_job().get("version") or "")
+        return (tray_text("tray.menu.restartToInstall", version=version) if version
+                else tray_text("tray.menu.restartToInstallPlain"))
+
+    def open_update_details(self, _icon=None, _item=None) -> None:
+        webbrowser.open(self.gate.open_url() + "configuration#releaseUpdates")
+
+    def _icon_for_update(self, key: tuple[str, int | None]) -> Image.Image:
+        if key not in self._icon_cache:
+            self._icon_cache[key] = render_update_icon(self._base_icon, badge=key[0], progress=key[1])
+        return self._icon_cache[key]
+
+    def _sync_update_indicator(self, tray_icon=None) -> None:
+        if not standalone():
+            return
+        icon = tray_icon or self.icon
+        job = self._read_update_job()
+        state = str(job.get("state") or "idle")
+        if state == "complete":
+            self._available_version = None
+        tooltip = format_update_tooltip(job, self._available_version)
+        if tooltip != self._rendered_tooltip:
+            self._rendered_tooltip = tooltip
+            icon.title = tooltip
+        if sys.platform != "darwin":
+            key = _update_icon_key(job, self._available_version)
+            if key != self._rendered_icon_key:
+                self._rendered_icon_key = key
+                icon.icon = self._icon_for_update(key)
+        if state == "ready":
+            ready_version = str(job.get("version") or "__ready__")
+            if ready_version != self._announced_ready_version:
+                self._announced_ready_version = ready_version
+                icon.notify(tray_text("tray.update.readyNotify", version=str(job.get("version") or "")),
+                            tray_text("tray.title.versions"))
+
+    def start_update_download(self, icon=None, _item=None) -> None:
+        tray_icon = icon or self.icon
+        from . import standalone_update
+        try:
+            job = standalone_update.start()
+            if job.get("version"):
+                self._available_version = str(job["version"])
+            self._sync_update_indicator(tray_icon)
+            tray_icon.update_menu()
+            tray_icon.notify(tray_text("tray.update.downloadingStarted"), tray_text("tray.title.versions"))
+        except Exception as exc:
+            tray_icon.notify(tray_text("tray.update.downloadStartFailed", error=exc), tray_text("tray.title.versions"))
+
+    def restart_to_install_update(self, icon=None, _item=None) -> None:
+        tray_icon = icon or self.icon
+        from . import standalone_update
+        try:
+            standalone_update.request_restart()
+            self._sync_update_indicator(tray_icon)
+            tray_icon.update_menu()
+            tray_icon.notify(tray_text("tray.update.restarting"), tray_text("tray.title.versions"))
+        except Exception as exc:
+            tray_icon.notify(tray_text("tray.update.restartFailed", error=exc), tray_text("tray.title.versions"))
+
     def check_updates(self, icon=None, _item=None) -> None:
         if not self._action_lock.acquire(blocking=False):
             return
@@ -1544,6 +1791,24 @@ class PeachTray:
             try:
                 result = self.versions.check()
                 self.version = result.snapshot
+                if distribution.in_app_update() and result.state == "available":
+                    from . import standalone_update
+                    try:
+                        job = standalone_update.public()
+                        if job.get("state") not in UPDATE_ACTIVE_STATES | {"ready"}:
+                            standalone_update.start()
+                        self._sync_update_indicator(tray_icon)
+                        tray_icon.update_menu()
+                        tray_icon.notify(tray_text("tray.update.downloadingStarted"), tray_text("tray.title.versions"))
+                    except Exception as exc:
+                        self._sync_update_indicator(tray_icon)
+                        tray_icon.update_menu()
+                        tray_icon.notify(tray_text("tray.update.downloadStartFailed", error=exc),
+                                         tray_text("tray.title.versions"))
+                    return
+                if result.state == "current":
+                    self._available_version = None
+                self._sync_update_indicator(tray_icon)
                 tray_icon.update_menu()
                 tray_icon.notify(result.message, tray_text("tray.title.versions"))
             finally:
@@ -1696,6 +1961,7 @@ class PeachTray:
                 self.revive_services()
             _announce_desktop_faults(self.manager, self.gate, self._desktop_alerts, self.icon.notify,
                                      action_in_progress=self._action_lock.locked())
+            self._sync_update_indicator()
             self.icon.update_menu()
             self.poll_build_age()
 
