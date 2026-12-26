@@ -54,7 +54,7 @@
 [data-rail-footer] input{accent-color:var(--color-accent-500)}
 [data-rail-footer] select{background:var(--surface);border-radius:8px;padding:6px 8px;border:1px solid var(--line-soft)}
 [data-rail-panel="browse"]{padding:10px}
-[data-rail-panel="browse"] p{padding:16px;color:var(--muted);font-size:13px}
+[data-rail-panel="browse"] > p{padding:16px;color:var(--muted);font-size:13px}
 [data-rail-filters]{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
 [data-rail-filters] div{display:flex;gap:4px;flex-wrap:wrap;flex-basis:100%}
 [data-rail-filters] button{cursor:pointer;font-size:12px;border-radius:7px;padding:5px 8px;background:var(--hover)}

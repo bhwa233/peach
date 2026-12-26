@@ -24,6 +24,7 @@ import { t } from '../../i18n';
 
 /** 入口带进来的上下文。`origin` 记在任务上，如 `asset:12`、`wishlist:5`。 */
 export interface DownloadPrefill { local?: string; code?: string; title?: string; origin?: string; searchReason?: string;
+  resource?: { uri: string; selection?: { name: string; details: string } };
   cover?: string; performers?: string; release_date?: string; duration?: number | null; studio?: string }
 
 const RECEIPTS: Partial<Record<DownloadSubmitResult['outcome'], string>> = {
@@ -42,7 +43,7 @@ export function CloudDownloadDialog({ prefill, close, receipt, provider }: {
   provider?: string;
 }) {
   return (
-    <ModalFrame isOpen={Boolean(prefill)} onOpenChange={(open) => { if (!open) close() }} width={provider === 'xunlei' ? 'resources' : 'form'}>
+    <ModalFrame isOpen={Boolean(prefill)} onOpenChange={(open) => { if (!open) close() }} width={provider === 'xunlei' && !prefill?.resource ? 'resources' : 'form'}>
       {prefill ? <Body prefill={prefill} close={close} receipt={receipt} provider={provider} /> : null}
     </ModalFrame>
   );
@@ -82,10 +83,11 @@ function SubmitForm({ header, snapshot, prefill, close, receipt, provider: prefe
     ?? configured.find(row => row.key === localStorage.getItem('peach.download.provider')) ?? configured[0];
   const [provider, setProvider] = useState<DownloadProviderKey | ''>(first?.key || '');
   const catalog = preferred === 'xunlei';
+  const browse = catalog && !prefill.resource;
   const [configOpen, setConfigOpen] = useState(false);
-  const [selection, setSelection] = useState<{ name: string; details: string }>();
+  const [selection, setSelection] = useState(prefill.resource?.selection);
   const [manual, setManual] = useState(!catalog);
-  const [magnet, setMagnet] = useState('');
+  const [magnet, setMagnet] = useState(prefill.resource?.uri ?? '');
   const [code, setCode] = useState(prefill.code ?? '');
   const [target, setTarget] = useState(() => localStorage.getItem('peach.download.target.' + first?.key) ?? first?.target ?? '');
   const [work, setWork] = useState<DownloadPrefill | null>(prefill.code ? prefill : null);
@@ -166,19 +168,19 @@ function SubmitForm({ header, snapshot, prefill, close, receipt, provider: prefe
   return (
     <div className="flex min-h-0 flex-col">
       {header}
-      {catalog ? <div className="flex gap-2 px-4 pb-3 md:hidden">
+      {browse ? <div className="flex gap-2 px-4 pb-3 md:hidden">
         <Button type="button" size="small" variant={configOpen ? 'secondary' : 'primary'} aria-pressed={!configOpen}
           onClick={() => setConfigOpen(false)}>{t('catalog:actressCatalog.browsePanel')}</Button>
         <Button type="button" size="small" variant={configOpen ? 'primary' : 'secondary'} aria-pressed={configOpen}
           onClick={() => setConfigOpen(true)}>{t('catalog:actressCatalog.downloadPanel')}</Button>
       </div> : null}
       {/* 长短评列表在左栏滚动，避免把下载操作推到高屏底部。 */}
-      <div data-modal-body="footer" data-modal-content={catalog ? undefined : ''}
-        className={catalog ? 'flex max-h-160 min-h-0 border-t border-separator-border' : 'flex flex-col gap-4 overflow-y-auto'}>
-        <div className={catalog ? `min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 ${configOpen ? 'max-md:hidden' : ''}` : 'contents'}>
-          {catalog ? resources : null}
+      <div data-modal-body="footer" data-modal-content={browse ? undefined : ''}
+        className={browse ? 'flex max-h-160 min-h-0 border-t border-separator-border' : 'flex flex-col gap-4 overflow-y-auto'}>
+        <div className={browse ? `min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 ${configOpen ? 'max-md:hidden' : ''}` : 'contents'}>
+          {browse ? resources : null}
         </div>
-        <div className={catalog ? `flex w-full min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain bg-background-secondary-default p-4 md:w-80 xl:w-96 md:border-l md:border-separator-border md:p-6 ${configOpen ? '' : 'max-md:hidden'}` : 'contents'}>
+        <div className={browse ? `flex w-full min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain bg-background-secondary-default p-4 md:w-80 xl:w-96 md:border-l md:border-separator-border md:p-6 ${configOpen ? '' : 'max-md:hidden'}` : 'contents'}>
         {catalog ? <h3 className="text-body-medium text-text-primary">{t('catalog:actressCatalog.downloadPanel')}</h3> : null}
         {work?.code || metadataNotice ? <div className="flex min-w-0 items-start gap-4" data-resource-work="">
           {work?.cover ? <ImageWithFallback src={work.cover} alt="" referrerPolicy="no-referrer"

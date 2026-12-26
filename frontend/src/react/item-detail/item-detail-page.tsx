@@ -79,6 +79,8 @@ import { ActionSpinner } from '../components/action-spinner';
 /* 低频子面板按需加载：打开普通作品播放时不拖进树形拖拽、AI 分析与补图提示等重型模块。 */
 const libraryAiChunk = routeChunk(() => import('./library-ai-panel'), { priority: 'none' });
 const objectOrderChunk = routeChunk(() => import('../components/object-order-dialog'), { priority: 'none' });
+const reviewsChunk = routeChunk(() => import('../jav-detail/jav-detail-page'), { priority: 'none' });
+const pickReviews = (module: typeof import('../jav-detail/jav-detail-page')) => module.Reviews;
 const libraryCompletionChunk = routeChunk(() => import('../library-processing/library-completion-prompt'), { priority: 'none' });
 const pickLibraryAI = (module: typeof import('./library-ai-panel')) => module.LibraryAIPanel;
 const pickObjectOrder = (module: typeof import('../components/object-order-dialog')) => module.ObjectOrderDialog;
@@ -260,7 +262,7 @@ function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue 
             {AFTER_PLAYBACK_CHOICES.map(value => <option key={value} value={value}>{afterPlaybackLabel(value)}</option>)}
           </select>
         </>}>
-        <Side item={item} queue={queue} write={write} helpers={helpers} actions={actions} search={search} setSearch={setSearch} />
+        <Side showReviews={session.tab === 'details'} item={item} queue={queue} write={write} helpers={helpers} actions={actions} search={search} setSearch={setSearch} />
       </PlaybackRail>
     </div>
   );
@@ -562,7 +564,8 @@ function usePlaylistReorder(queue: DetailQueue, itemId: number, actions: ItemDet
 const CAST_SINGLE_ROW_MAX = 5;
 const CAST_SINGLE_ROW_OVERFLOW = 4;
 
-function Side({ item, queue, write, helpers, actions, search, setSearch }: {
+function Side({ item, queue, write, helpers, actions, search, setSearch, showReviews }: {
+  showReviews: boolean;
   search: boolean; setSearch(value: boolean): void;
   item: DetailItem; queue: DetailQueue | null; write: DetailWrite; helpers: ItemDetailHelpers; actions: ItemDetailActions;
 }) {
@@ -647,6 +650,8 @@ function Side({ item, queue, write, helpers, actions, search, setSearch }: {
         <Tags item={item} helpers={helpers} actions={actions} />
         <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion} when={missingPreviews.length > 0}
           props={{ assetIds: missingPreviews, onComplete: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) } }} />
+        {showReviews && item.is_jav && item.code ? <DeferredComponent key={item.code} chunk={reviewsChunk} pick={pickReviews}
+          props={{ code: item.code, released: item.release_date ?? undefined, defaultOpen: true }} /> : null}
       </div>
     </div>
   );

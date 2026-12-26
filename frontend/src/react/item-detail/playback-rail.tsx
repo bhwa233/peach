@@ -11,6 +11,7 @@ import { t } from '../../i18n';
 import { Button as AriaButton } from 'react-aria-components';
 import { IconButton } from '@/components/base/buttons/icon-button';
 import { Button } from '@/components/base/buttons/button';
+import { ResourceSearch } from '../activity/resource-search';
 import { CloudDownloadDialog, type DownloadPrefill } from '../activity/cloud-download-dialog';
 import { fetchActressCatalog, type ActressCatalogItem } from '../xunlei/xunlei-api';
 import { RELATED_URL, asQueueItem, relatedKey, type DetailItem, type ItemDetailActions, type ItemDetailHelpers } from './item-detail';
@@ -169,7 +170,6 @@ export function PlaybackRail(props: Props) {
             setFilters(next);
           }}>{label}</AriaButton>)}</div>}
       </div>}
-      {active === 'versions' && <Button variant="secondary" size="small" onClick={props.search}>{t('catalog:organizer.find')}</Button>}
       {pending ? <p role="status">{t('catalog:actressCatalog.loadingOnline')}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {!error && !pending && !(remote ? works.length : list.data?.length) && <p>{t(active === 'versions' ? 'catalog:organizer.noVersions' : 'catalog:organizer.empty')}</p>}
@@ -182,6 +182,10 @@ export function PlaybackRail(props: Props) {
           </AriaButton>
           {work.release_state !== 'upcoming' && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:actressCatalog.findResources')} title={t('catalog:actressCatalog.findResources')} onClick={() => setDownload(prefill(work))} />}
         </div>) : list.data?.map(localRow)}
+      {active === 'versions' && item.code && <ResourceSearch key={item.id} autoSearch initialCode={item.code}
+        choose={(uri, code, selection) => setDownload({
+          code, title: code === item.code ? item.title : undefined, resource: { uri, selection },
+        })} />}
       {remote && catalog.hasNextPage && <Button size="small" disabled={catalog.isFetchingNextPage} onClick={() => void catalog.fetchNextPage()}>{t('catalog:organizer.loadMore')}</Button>}
     </div>}
     <footer data-rail-footer="">{props.footer}</footer>

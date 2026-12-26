@@ -187,9 +187,11 @@ export function PreviewVideo({ src }: { src: string }) {
   </Button>}>{failure}</Note> : null}</div>;
 }
 
-function Reviews({ code, count, released }: { code: string; count: number; released?: string }) {
+export function Reviews({ code, count = 0, released, defaultOpen = false }: {
+  code: string; count?: number; released?: string; defaultOpen?: boolean;
+}) {
   const client = useQueryClient();
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState(defaultOpen);
   const cached = useMemo(() => cachedReviews(code, released), [code, released]);
   const refresh = useRef(false);
   const result = useInfiniteQuery({ queryKey: ['jav-reviews', code], enabled: opened, initialPageParam: 1,
@@ -210,8 +212,8 @@ function Reviews({ code, count, released }: { code: string; count: number; relea
   const pages = result.data?.pages || [];
   const items = [...new Map(pages.flatMap(page => page.items).map(item => [item.id, item])).values()];
   const failure = result.error ? errorMessage(result.error) : pages.find(page => !page.ok || page.cache_stale)?.message;
-  return <section data-jav-reviews="">
-    <Disclosure trailing summary={<><RiChat3Line aria-hidden />{t('catalog:javComments.title')}{count > 0 ? ` · ${count}` : ''}</>}
+  return <section data-jav-reviews="" className="wrap-anywhere">
+    <Disclosure trailing defaultOpen={defaultOpen} summary={<><RiChat3Line aria-hidden />{defaultOpen ? <>JavDB {t('catalog:actressCatalog.reviewsTab')}</> : t('catalog:javComments.title')}{count > 0 ? ` · ${count}` : ''}</>}
       onOpenChange={setOpened}>
     {opened && result.isPending ? <div data-skeleton="reviews" role="status" aria-label={t('catalog:javComments.loading')} className="flex flex-col gap-4 py-3">
       {[0, 1, 2].map(row => <div key={row} data-jav-review-skeleton="" aria-hidden="true" className="flex flex-col gap-3 py-2">

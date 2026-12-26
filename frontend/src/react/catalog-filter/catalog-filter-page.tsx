@@ -1,4 +1,4 @@
-/* 首页上方那一整块：两排头像（女优、厂牌），加一块两排的玻璃浮层（上排四枚视图与标签，下排读数、
+/* 首页上方那一整块：两排头像（女优、厂牌），加一块两排的玻璃浮层（上排四枚视图，下排读数、
  * 换一批、卡片版式与排序键），再加正文里网格上面那条交集条。回收站用同一块浮层的下排，画在管理页头下面。
  *
  * 状态全在壳里：筛选、当前视图、排序、成员与读数都当 props 递进来，点下去的动作回壳，壳在发请求之前
@@ -16,7 +16,7 @@ import { AsyncText } from '../components/async-text';
 import { Note } from '../components/note';
 import { Button } from '@/components/base/buttons/button';
 
-import { FilterGlassRows, FilterActionButton, FilterSearch, FilterTagStrip, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
+import { FilterGlassRows, FilterActionButton, FilterSearch, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
 import { ColumnFilterAvatar, ColumnFilterStudioAvatar } from '../components/column-filter-avatar';
 import { FilterDropdown } from '../components/filter-dropdown';
 import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
@@ -68,8 +68,7 @@ function Glass(props: CatalogFilterProps) {
   const selectedPerformer = props.combo.find(item => item.key === 'performer')?.value;
   const selectedStudio = props.combo.find(item => item.key === 'studio')?.value;
 
-  /* 标签那一格是 `overflow-x:auto` 加隐藏滚动条，鼠标够不着，所以登记全站横向行那套拖动加滚轮。
-     窄屏下滚的是外面那层（视图跟着一起走），两层都登记；下排窄屏下整条横滚，同一套。 */
+  /* 窄屏下视图和排序栏各自横滚。 */
   useEffect(() => {
     helpers.wireScroller(scroll.current);
     helpers.wireDrag(bottomRow.current);
@@ -91,15 +90,15 @@ function Glass(props: CatalogFilterProps) {
         + Math.max(0, element.children.length - 1) * (parseFloat(style.columnGap) || 0);
     };
     const measure = () => setSingleRow(frame.clientWidth >= width(viewRow.current)
-      + width(bottomRow.current) + (tags.length ? 160 : 64));
+      + width(bottomRow.current) + 64);
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     measure();
     return () => observer.disconnect();
-  }, [loading, props.trash, props.tiersPending, props.count, props.layout, props.sorts, tags.length]);
+  }, [loading, props.trash, props.tiersPending, props.count, props.layout, props.sorts]);
 
   return (
-    <FilterGlassRows label={t('catalog:catalogFilter.filterAndSort')} topLabel={t('catalog:catalogFilter.viewsAndTags')}
+    <FilterGlassRows label={t('catalog:catalogFilter.filterAndSort')} topLabel={t('catalog:catalogFilter.views')}
       attrs={{ 'data-filter-frame': '', 'data-catalog-frame': '', ...(singleRow ? { 'data-single-row': '' } : {}) }}
       className={props.trash ? TRASH_FRAME : 'mx-4'} topClassName="gap-1.5 overflow-visible" bottomClassName="min-h-12"
       bottomRef={bottomRow} busy={props.count === null || props.refreshing}
@@ -107,7 +106,6 @@ function Glass(props: CatalogFilterProps) {
       top={props.trash ? null : (
         <div ref={scroll} data-catalog-scroll="">
           {scope.choices(t('catalog:catalogFilter.views'), props.views.map(({ k, ...view }) => ({ ...view, key: k })), actions.setView)}
-          <FilterTagStrip choices={tags} onSelect={actions.toggleTag} pending={props.tiersPending} />
         </div>
       )}
       bottom={props.trash ? <TrashHead {...props} /> : <Head {...props} filters={
