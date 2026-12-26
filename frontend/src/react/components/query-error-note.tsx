@@ -12,12 +12,13 @@ export function QueryErrorNote({ titleKey, query, reason, className }: {
 }) {
   const message = reason ?? errorMessage(query.error);
   const error = query.error;
-  const body = error instanceof ApiError ? error.body : null;
+  const body = error instanceof ApiError ? error.body as Record<string, unknown> | null : null;
   // serverText 会过滤纯英文的上游错误，原始响应里仍可能带有 HTTP 401。
   const unauthorized = (error instanceof ApiError && error.status === 401)
+    || body?.message_code === 'errors.javdb.loginRequired'
     || /\bHTTP 401\b/.test(message)
-    || (body && typeof body === 'object' && ['message', 'detail', 'error'].some(key => {
-      const value = (body as Record<string, unknown>)[key];
+    || (body && ['message', 'detail', 'error'].some(key => {
+      const value = body[key];
       return typeof value === 'string' && /\bHTTP 401\b/.test(value);
     }));
   const retry = (
