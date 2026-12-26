@@ -116,19 +116,20 @@ export function PlaybackRail(props: Props) {
     actions.switchItem?.(row.id, true, time);
   };
   const localRow = (row: MediaItem) => <div data-rail-row="" key={row.id}>
-    <AriaButton type="button" data-queue-item={row.id} onClick={() => void choose(row)}>
+    <AriaButton type="button" data-queue-item={row.id} isDisabled={row.id === item.id} onClick={() => void choose(row)}>
       <span data-mix-item-pic="" dangerouslySetInnerHTML={{ __html: queueThumbHtml(row, helpers.javImage()) }} />
-      <span><strong>{row.code || row.name}</strong><span>{String(row.catalog_title || row.name || '')}</span>
+      <span><strong>{row.id === item.id ? t('catalog:organizer.currentVersion') : row.code || row.name}</strong>
+        <span>{String(active === 'versions' ? row.name || row.code : row.catalog_title || row.name || '')}</span>
         <small>{[row.duration && fmtDur(row.duration), row.height && row.height + 'p', row.size && fmtSize(row.size),
           Array.isArray(row.why) && row.why.join(' · ')].filter(Boolean).join(' · ')}</small></span>
     </AriaButton>
-    <div data-rail-actions="">
+    {row.id !== item.id && <div data-rail-actions="">
       <IconButton size="small" icon={RiTimeLine} disabled={props.readOnly} aria-pressed={later[row.id] ?? !!row.watch_later} aria-label={t('catalog:organizer.later')} title={t('catalog:organizer.later')}
         onClick={() => void props.watchLater({ ...row, watch_later: later[row.id] ?? row.watch_later }, on => setLater(values => ({ ...values, [row.id]: on })))} />
-      {row.code && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:organizer.find')} title={t('catalog:organizer.find')} onClick={() => setDownload({ code: row.code, title: String(row.catalog_title || row.name || '') })} />}
+      {active !== 'versions' && row.code && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:organizer.find')} title={t('catalog:organizer.find')} onClick={() => setDownload({ code: row.code, title: String(row.catalog_title || row.name || '') })} />}
       <IconButton size="small" icon={RiSkipForwardLine} aria-label={t('catalog:organizer.playNext')} title={t('catalog:organizer.playNext')} onClick={() => props.add(row, true)} />
       <IconButton size="small" icon={RiPlayListAddLine} aria-label={t('catalog:organizer.append')} title={t('catalog:organizer.append')} onClick={() => props.add(row, false)} />
-    </div>
+    </div>}
   </div>;
   const prefill = (work: ActressCatalogItem) => ({ code: work.code, title: work.title, cover: work.cover_url, performers: name });
   const resize = (width: number) => {
@@ -169,9 +170,13 @@ export function PlaybackRail(props: Props) {
             setFilters(next);
           }}>{label}</AriaButton>)}</div>}
       </div>}
+      {active === 'versions' && <>
+        <h3 className="px-1.5 text-body-medium">{t('catalog:organizer.old')}</h3>
+        {localRow(asQueueItem(item))}
+      </>}
       {pending ? <p role="status">{t('catalog:actressCatalog.loadingOnline')}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {!error && !pending && !(remote ? works.length : list.data?.length) && <p>{t(active === 'versions' ? 'catalog:organizer.noVersions' : 'catalog:organizer.empty')}</p>}
+      {active !== 'versions' && !error && !pending && !(remote ? works.length : list.data?.length) && <p>{t('catalog:organizer.empty')}</p>}
       {remote ? works.map(work => work.asset_id ? localRow({ id: work.asset_id, name: work.title, code: work.code, is_jav: true,
         duration: work.duration, size: work.size, has_cover: true }) :
         <div data-rail-row="" key={work.key}>
@@ -181,10 +186,12 @@ export function PlaybackRail(props: Props) {
           </AriaButton>
           {work.release_state !== 'upcoming' && <IconButton size="small" icon={RiSearchLine} aria-label={t('catalog:actressCatalog.findResources')} title={t('catalog:actressCatalog.findResources')} onClick={() => setDownload(prefill(work))} />}
         </div>) : list.data?.map(localRow)}
-      {active === 'versions' && item.code && <ResourceSearch key={item.id} autoSearch initialCode={item.code}
-        choose={(uri, code, selection) => setDownload({
-          code, title: code === item.code ? item.title : undefined, resource: { uri, selection },
-        })} />}
+      {active === 'versions' && item.code && <>
+        <hr className="my-3 border-separator-border" />
+        <h3 className="mb-3 px-1.5 text-body-medium">{t('catalog:organizer.javdbVersions')}</h3>
+        <ResourceSearch key={item.id} autoSearch versionsOnly initialCode={item.code}
+          choose={(uri, code, selection) => setDownload({ code, title: item.title, resource: { uri, selection } })} />
+      </>}
       {remote && catalog.hasNextPage && <Button size="small" disabled={catalog.isFetchingNextPage} onClick={() => void catalog.fetchNextPage()}>{t('catalog:organizer.loadMore')}</Button>}
     </div>}
     <footer data-rail-footer="">{props.footer}</footer>

@@ -618,7 +618,8 @@
     "queueEmpty": "No matching items",
     "library": "Library",
     "loadMore": "Load more",
-    "noVersions": "No other local editions",
+    "currentVersion": "Current version",
+    "javdbVersions": "JavDB versions",
     "shortcuts": "Shortcuts and file details"
   },
   "detailFeedback": {

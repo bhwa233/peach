@@ -75,7 +75,8 @@ function preferredGoal(reason: string | undefined): string {
   return 'quality';
 }
 
-export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, autoSearch, selectedUri }: {
+export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, autoSearch, selectedUri, versionsOnly }: {
+  versionsOnly?: boolean;
   autoSearch?: boolean;
   selectedUri?: string;
   initialCode: string; reason?: string; choose(uri: string, code: string, selection?: { name: string; details: string }): void;
@@ -83,7 +84,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
 }) {
   const [code, setCode] = useState(initialCode);
   // 敲番号时给馆藏里已有的作品候选：补高清、补字幕多半是找库里已有的那一部。
-  const suggestions = useDatalistSuggest('resource-code', code, CODE_SUGGEST);
+  const suggestions = useDatalistSuggest('resource-code', code, CODE_SUGGEST, !versionsOnly);
   const [goal, setGoal] = useState(() => preferredGoal(reason));
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
@@ -225,6 +226,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
           event.currentTarget.requestSubmit();
         }
       }}>
+      {!versionsOnly && <>
       {reason ? <Help>{t('manage:resourceSearch.goal', { reason })}</Help> : null}
       <div className="flex flex-wrap items-end gap-2"><div className="min-w-0 flex-1">
       <Input label={t('manage:resourceSearch.byCode')} value={code} maxLength={80} placeholder={t('manage:resourceSearch.placeholder')} enterKeyHint="search"
@@ -246,14 +248,16 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
         <Input label={t('manage:resourceSearch.minSize')} inputMode="decimal" value={min} onChange={setMin} />
         <Input label={t('manage:resourceSearch.maxSize')} inputMode="decimal" value={max} onChange={setMax} />
       </div>
+      </>}
       {action.busy === 'search' ? <Help role="status">{t('manage:resourceSearch.searching')}</Help> : null}
+      {versionsOnly && (action.error || result?.error) ? <Button type="submit" size="small" variant="secondary">{t('shell:shared.retry')}</Button> : null}
       {action.error ? <ErrorText>{action.error}</ErrorText> : null}
       {result?.error ? <Note tone="error" action={result.error_code === 'labels.resourceSearch.noIndexer' ?
         <ButtonLink variant="secondary" size="small" href="/settings/subscriptions#sources-indexers">
           {t('manage:resourceSearch.openIndexers')}</ButtonLink> : undefined}>
         {codedText(result, 'error')}
       </Note> : null}
-      {autoSearch && result ? <div className="sticky -top-4 z-10 flex gap-2 border-b border-separator-border bg-background-full md:-top-6">
+      {autoSearch && !versionsOnly && result ? <div className="sticky -top-4 z-10 flex gap-2 border-b border-separator-border bg-background-full md:-top-6">
         {[false, true].map(isReview => <AriaButton key={String(isReview)} type="button"
           aria-pressed={reviewsOpen === isReview} onPress={() => {
             setReviewsOpen(isReview);
@@ -302,7 +306,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
         {result.source_failures?.length || result.retry_sources?.length
           ? t('manage:resourceSearch.noResultsFromAvailable') : t('manage:resourceSearch.noResults')}
       </Help> : null}
-      {result?.items.length ? <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap">
+      {!versionsOnly && result?.items.length ? <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap">
         <select className="rounded-lg bg-background-secondary-default px-2 text-xs" value={sort}
           aria-label={t('catalog:organizer.recommend')} onChange={event => setSort(event.currentTarget.value)}>
           {['recommend', 'recent', 'size'].map(key => <option key={key} value={key}>{t('catalog:organizer.' + key)}</option>)}

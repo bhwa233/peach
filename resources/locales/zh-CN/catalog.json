@@ -604,7 +604,8 @@
     "queueEmpty": "列表中没有匹配项",
     "library": "本地馆藏",
     "loadMore": "加载更多",
-    "noVersions": "没有其他本地版本",
+    "currentVersion": "当前版本",
+    "javdbVersions": "JavDB 版本",
     "shortcuts": "快捷键和文件信息"
   },
   "detailFeedback": {

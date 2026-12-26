@@ -66,6 +66,7 @@
 [data-rail-row]:hover{background:var(--hover)}
 [data-rail-row]>button:first-child{display:grid;grid-template-columns:34% minmax(0,1fr);gap:10px;text-align:left;align-items:center;flex:1;min-width:0}
 [data-rail-row] button{cursor:pointer}
+[data-rail-row] button:disabled{cursor:default}
 [data-rail-row] strong,[data-rail-row] small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-rail-row] small{color:var(--muted);margin-top:2px}
 [data-rail-actions]{display:grid;grid-template-columns:repeat(2,24px);gap:5px}
