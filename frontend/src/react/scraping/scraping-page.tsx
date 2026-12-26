@@ -21,7 +21,7 @@ import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '@/components/base/select/select';
 
 import { apiSend, errorMessage } from '../../api';
-import { momentText } from '../activity/tasks';
+import { elapsedText, momentText } from '../activity/tasks';
 import { useBackgroundJob } from '../background-job';
 import type { ScrapingProps } from '../bundle';
 import { ActionSpinner } from '../components/action-spinner';
@@ -136,14 +136,18 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
   });
   const verifySession = useMutation({
     mutationFn: () => apiSend<{ results: Check[] }>(SCRAPING_CHECK_URL, { source: source.source, verify_session: true }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SCRAPING_KEY, exact: true }),
   });
   const login = useSourceBrowserLogin(javdb ? JAVDB_BROWSER_LOGIN_URL : sourceBrowserLoginUrl(source.source),
     supportsBrowserLogin && open, REFRESH_SOURCES);
   const previousState = useRef(login.data?.state);
   useEffect(() => {
-    if (javdb && previousState.current === 'waiting' && login.data?.state === 'done') notifyJavdbSession();
+    if (javdb && previousState.current === 'waiting' && login.data?.state === 'done') {
+      notifyJavdbSession();
+      verifySession.mutate();
+    }
     previousState.current = login.data?.state;
-  }, [javdb, login.data?.state]);
+  }, [javdb, login.data?.state, verifySession.mutate]);
   // 只检查已经保存的配置，保存、撤销和检查互斥。
   const busy = reading || save.isPending || check.isPending || verifySession.isPending || login.busy;
 
@@ -198,6 +202,19 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
     || login.error;
   const results = check.data?.results ?? [];
   const sessionResult = verifySession.data?.results[0];
+  const session = source.session_check;
+  const expired = session?.reason === 'auth_required';
+  const sessionLabel = javdb && (
+    verifySession.isPending ? <StatusLabel tone="progress">{t('manage:sourceSettings.verifying')}</StatusLabel>
+    : verifySession.error ? <StatusLabel tone="warning">{t('manage:sourceSettings.checkFailed')}</StatusLabel>
+    : !source.cookie_saved ? <StatusLabel>{t('manage:sourceSettings.disconnected')}</StatusLabel>
+    : !session ? <StatusLabel tone="warning">{t('manage:sourceSettings.unverified')}</StatusLabel>
+    : session.ok ? <StatusLabel tone="success">{t('manage:sourceSettings.validSession')}</StatusLabel>
+    : expired ? <StatusLabel tone="error">{t('manage:sourceSettings.expiredSession')}</StatusLabel>
+    : ['network', 'timeout', 'proxy'].includes(session.reason ?? '') ? <StatusLabel tone="warning">{t('manage:sourceSettings.networkProblem')}</StatusLabel>
+    : <StatusLabel tone="warning">{t(session.reason === 'cloudflare_challenge'
+      ? 'manage:sourceSettings.siteChallenge' : 'manage:sourceSettings.checkFailed')}</StatusLabel>
+  );
   // 这一块空着时连同它那道分隔线一起不画：直连、又不收 Cookie 的来源只有一行连接方式。
   const detailed = network === 'peach' || source.accepts_cookie || source.accepts_api_key || source.browser || !!problem || results.length > 0;
 
@@ -247,20 +264,34 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
           <Input type="password" label={t('manage:sourceSettings.apiKey')} autoComplete="off" value={apiKey} onChange={setApiKey} />
         </> : null}
         {source.accepts_cookie && !source.browser ? <>
-          <div className="flex flex-col gap-2"><span className="self-start"><StatusLabel tone={source.cookie_saved ? 'success' : 'neutral'}>{source.cookie_saved ? t('manage:sourceSettings.cookieSaved') : t('manage:sourceSettings.cookieNotSet')}</StatusLabel></span>
+          <div className="flex flex-col gap-2">
+            {javdb ? <FactList>
+              <Fact term={t('manage:sourceSettings.lastLogin')}>{source.logged_in_at
+                ? <time dateTime={new Date(source.logged_in_at * 1000).toISOString()}>
+                  {new Date(source.logged_in_at * 1000).toLocaleString(interfaceLanguage)}
+                </time> : t('manage:sourceSettings.noRecord')}</Fact>
+              {source.logged_in_at && session?.ok ? <Fact term={t('manage:sourceSettings.sessionAge')}>
+                {elapsedText(Date.now() / 1000 - source.logged_in_at)}
+              </Fact> : null}
+              <Fact term={t('manage:sourceSettings.lastVerified')}>{session?.checked_at
+                ? new Date(session.checked_at * 1000).toLocaleString(interfaceLanguage) : t('manage:sourceSettings.noRecord')}
+                {session?.status ? <span>HTTP {session.status}</span> : null}
+              </Fact>
+              {source.cookie_saved ? <Fact term={t('manage:sourceSettings.expires')}>{t('manage:sourceSettings.siteExpiry')}</Fact> : null}
+            </FactList> : <span className="self-start"><StatusLabel tone={source.cookie_saved ? 'success' : 'neutral'}>{source.cookie_saved ? t('manage:sourceSettings.cookieSaved') : t('manage:sourceSettings.cookieNotSet')}</StatusLabel></span>}
             <p className="text-body-2-regular text-text-secondary">
               {t(javdb && login.data?.available ? 'manage:sourceSettings.javdbSessionHint' : source.cookie_saved ? 'manage:sourceSettings.signInUnverified' : 'manage:sourceSettings.provideCookieHint')}
             </p>
             {supportsBrowserLogin || javdb ? <div className="flex flex-wrap gap-2">
-              <SourceBrowserLoginButton login={login} disabled={busy} onStart={verifySession.reset} />
+              <SourceBrowserLoginButton login={login} expired={expired} disabled={busy} onStart={verifySession.reset} />
               {javdb ? <Button variant="secondary" {...busyProps(busy)} onClick={() => {
                 if (busy) return;
                 save.reset();
                 verifySession.mutate();
               }}>{t('manage:sourceSettings.testJavdbSession')}</Button> : null}
             </div> : null}
-            <SourceBrowserLoginStatus login={login} saved={source.cookie_saved} />
-            {sessionResult ? <Note tone={sessionResult.ok ? 'success' : sessionResult.kind === 'unchecked' ? 'neutral' : 'warning'}>
+            {javdb && login.data?.state === 'done' ? null : <SourceBrowserLoginStatus login={login} saved={source.cookie_saved} />}
+            {sessionResult && sessionResult.checked_at === session?.checked_at ? <Note tone={sessionResult.ok ? 'success' : sessionResult.kind === 'unchecked' ? 'neutral' : 'warning'}>
               {checkText(sessionResult, title)}
             </Note> : null}
           </div>
@@ -315,6 +346,7 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
           <span className="flex min-w-0 items-center gap-2 py-3 pr-2 text-body-medium text-text-primary">
             <SiteMark source={source.source} />
             <span>{title}</span>
+            {sessionLabel}
           </span>
         }>
           {settings}

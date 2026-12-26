@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from peach.javdb_browser_login import JavDBBrowserLogin
 from peach.routes_auth import require_auth
 from peach.routes_configuration import router
-from peach.scraping_access import cookie_jar, save, values_for
+from peach.scraping_access import cookie_jar, describe, save, values_for
 
 
 def _cookie(domain, name, value, *, expires=-1, session=True):
@@ -61,6 +61,8 @@ class JavDBBrowserLoginTests(unittest.TestCase):
         self.assertEqual([(c.name, c.value, c.domain) for c in cookies],
                          [("session", "local-test-value", ".javdb.com")])
         self.assertNotIn("local-test-value", str(status))
+        self.assertGreater(describe(self.root, "javdb")["logged_in_at"], 0)
+        self.assertIsNone(save(self.root, "javdb", {"cookie": "session=manual"})["logged_in_at"])
         self.browser.close.assert_called_once_with()
 
     def hold_capture(self):

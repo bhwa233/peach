@@ -12,7 +12,7 @@ from .catalog_rules import same_release_code
 from .jav_cover_fetch import DeadlineExceeded
 from .scraping_access import (
     JAVDB_WEB_HOSTS, KEY_SOURCES, SOURCES, SourcePaused, SourceRefused, SourceTransport,
-    record_source_check, values_for, with_account,
+    record_source_check, scraping_settings_revision, values_for, with_account,
 )
 from .sources.base import FailureReason, Session, SourceFailure
 from .sources.dmm import DmmSource
@@ -186,7 +186,8 @@ def _javdb_profile_verdict(response):
 
 
 def check_javdb_session(root):
-    """显式手动检查，复用用户打开作品和资源时读的那份 JavDB Cookie。"""
+    """检查用户打开作品和资源时使用的 JavDB 会话。"""
+    revision = scraping_settings_revision(root, "javdb")
     values = values_for(root, "javdb")
     result = {**_target(ACCOUNT_SESSION), "ok": False}
     if not (values.get("cookie") or values.get("cookies_text")):
@@ -215,6 +216,7 @@ def check_javdb_session(root):
     finally:
         transport.close()
     result.update(checked_at=time.time(), elapsed_s=round(time.monotonic() - started, 2))
+    record_source_check(root, "javdb", "session", result, revision=revision)
     return {"ok": True, "results": [result], "session_verified": result["ok"]}
 
 

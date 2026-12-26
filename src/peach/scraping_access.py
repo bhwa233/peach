@@ -360,7 +360,7 @@ def cookie_jar(values: dict[str, str], source: str) -> http.cookiejar.CookieJar:
     return jar
 
 
-def save(root: Path, source: str, body: dict) -> dict:
+def save(root: Path, source: str, body: dict, *, browser_login: bool = False) -> dict:
     with _LOCK:
         values = values_for(root, source)
         previous_network = "direct" if values.get("network") == "direct" else "peach"
@@ -377,6 +377,7 @@ def save(root: Path, source: str, body: dict) -> dict:
         if body.get("revoke"):
             values.pop("cookie", None)
             values.pop("cookies_text", None)
+            values.pop("logged_in_at", None)
         elif body.get("cookie") or body.get("cookies_text"):
             if not SOURCES[source].get("cookie"):
                 raise UserValueError("errors.scrapingAccess.cookieNotAccepted")
@@ -388,6 +389,11 @@ def save(root: Path, source: str, body: dict) -> dict:
             if not list(cookie_jar(supplied, source)):
                 raise UserValueError("errors.scrapingAccess.noValidCookie")
             values.update(supplied)
+            # 只有专用窗口确认过登录，手动导入时间不能当成登录时间。
+            if source == "javdb" and browser_login:
+                values["logged_in_at"] = str(time.time())
+            else:
+                values.pop("logged_in_at", None)
             # 新 Cookie 多半是为了解开 403 才换的；冷却记的是旧 Cookie 撞出来的账，别让它压着新的等到期。
             cooldown_path(root, source).unlink(missing_ok=True)
         _write_values(root, source, values)
@@ -406,7 +412,7 @@ def save_captured_scraping_session(root: Path, source: str, cookies_text: str,
     with _LOCK:
         if scraping_settings_revision(root, source) != revision:
             return False
-        save(root, source, {"cookies_text": cookies_text})
+        save(root, source, {"cookies_text": cookies_text}, browser_login=True)
     return True
 
 
@@ -437,12 +443,20 @@ def describe(root: Path, source: str) -> dict:
     values = values_for(root, source)
     until = paused_until(root, source)
     key_status = {"accepts_api_key": True, "api_key_saved": bool(values.get("api_key"))} if source in KEY_SOURCES else {}
+    session = {}
+    if source == "javdb":
+        check = source_checks(root, source).get("session")
+        if check:
+            del check["revision"]
+        session = {"logged_in_at": float(values["logged_in_at"]) if values.get("logged_in_at") else None,
+                   "session_check": check}
     return {"source": source, **coded("label", SOURCES[source]["label"]),
             "login": SOURCES[source]["login"], "accepts_cookie": bool(SOURCES[source].get("cookie")),
             "browser_login": source == "fc2cmadb",
             "network": "direct" if values.get("network") == "direct" else "peach",
             "cookie_saved": bool(values.get("cookie") or values.get("cookies_text")),
             **key_status,
+            **session,
             "cooldown_until": until or None,
             # 这台机器上这个来源是不是由本机浏览器过验证：该走浏览器（`wants_browser`）且找得到浏览器。
             "browser": wants_browser(root, source) and browser_transport.find_browser() is not None}
@@ -460,9 +474,11 @@ def source_checks(root: Path, source: str) -> dict:
         if not isinstance(value, dict):
             return {}
         result = {}
-        for stage in ("connection", "metadata"):
+        for stage in ("connection", "metadata", "session"):
             record = value.get(stage)
             if not isinstance(record, dict):
+                continue
+            if stage == "session" and record.get("revision") != list(scraping_settings_revision(root, source) or ()):
                 continue
             clean = {"ok": record.get("ok") is True,
                      "kind": record.get("kind") if record.get("kind") in ("ok", "auth", "unavailable", "not_found") else "unavailable",
@@ -483,20 +499,27 @@ def source_checks(root: Path, source: str) -> dict:
                 except (ValueError, TypeError, OverflowError, OSError):
                     pass
             if "checked_at" in clean:
+                if stage == "session":
+                    clean["revision"] = record["revision"]
                 result[stage] = clean
         return result
     except (OSError, ValueError):
         return {}
 
 
-def record_source_check(root: Path, source: str, stage: str, record: dict) -> None:
+def record_source_check(root: Path, source: str, stage: str, record: dict, *, revision=None) -> None:
     """保存脱敏状态，保留连接检查与元数据解析的独立时间戳。"""
-    if source not in SOURCES or stage not in {"connection", "metadata"}:
+    if source not in SOURCES or stage not in {"connection", "metadata", "session"}:
         return
     allowed = {"ok", "kind", "reason", "status", "elapsed_s", "checked_at"}
     with _LOCK:
         state = source_checks(root, source)
         clean = {key: value for key, value in record.items() if key in allowed}
+        if stage == "session":
+            # 验证途中替换或撤销凭据时，旧请求不能覆盖新会话的结果。
+            if not revision or revision != scraping_settings_revision(root, source):
+                return
+            clean["revision"] = list(revision)
         if stage == "metadata":
             clean["last_success_at"] = record.get("checked_at") if record.get("ok") else state.get(stage, {}).get("last_success_at")
         state[stage] = clean
@@ -587,6 +610,7 @@ class SourceTransport:
         self.javdb_account_fallback = javdb_account_fallback
         self._javdb_cookie_key: bytes | None = None
         self._javdb_cookie_rejected = False
+        self._javdb_revision = None
         self.transports: dict[str | None, HttpxTransport] = {}
         self.max_requests, self.max_bytes = max_requests, max_bytes
         from .processing_control import deadline_after
@@ -702,6 +726,8 @@ class SourceTransport:
             raise _paused(source, "coolingDown", until)
         transport_key = "javdb:account" if self._javdb_fallback_request(request) and sends_cookie("javdb") else source
         if transport_key not in self.transports:
+            if source == "javdb" and sends_cookie(source):
+                self._javdb_revision = scraping_settings_revision(self.root, source)
             self.transports[transport_key] = self._transport_for(source)
         self.requests += 1
         try:
@@ -723,6 +749,12 @@ class SourceTransport:
                 response, via, blocks = verified, VIA_BROWSER, 0
         self.bytes += len(response.body)
         self._record_response(source, request, response, cooldown, blocks, via)
+        if (source == "javdb" and self._javdb_revision and sends_cookie(source) and not self.redirect_hosts
+                and _javdb_login_required(response, request.url)):
+            record_source_check(self.root, source, "session", {
+                "ok": False, "kind": "auth", "reason": "auth_required",
+                "status": response.status, "checked_at": time.time(),
+            }, revision=self._javdb_revision)
         return response
 
     def _record_response(self, source, request, response, cooldown, blocks, via):

@@ -305,6 +305,26 @@ class ScrapingAccessTests(unittest.TestCase):
                 report = w_scraping_check(contract, request)
                 self.assertEqual(report["results"][0]["reason"], reason)
                 self.assertEqual(report["session_verified"], reason == "ok")
+                session = describe(self.root, "javdb")["session_check"]
+                self.assertEqual(session["reason"], reason)
+                self.assertEqual(session["status"], status)
+                self.assertGreater(session["checked_at"], 0)
+                self.assertNotIn("revision", session)
+        self.assertIsNone(save(self.root, "javdb", {"revoke": True})["session_check"])
+
+    def test_javdb_session_check_cannot_overwrite_a_replacement(self):
+        contract = SimpleNamespace(follow_secrets_root=self.root)
+        save(self.root, "javdb", {"cookie": "session=old"})
+        with patch("peach.source_checks.SourceTransport") as factory:
+            def rejected(*args):
+                save(self.root, "javdb", {"cookie": "session=replaced"})
+                return HttpResponse(401, {}, b"", "https://javdb.com/users/profile")
+            factory.return_value.side_effect = rejected
+            w_scraping_check(contract, {"source": "javdb", "verify_session": True})
+            self.assertIsNone(describe(self.root, "javdb")["session_check"])
+            factory.return_value.side_effect = httpx.ReadTimeout("timeout")
+            w_scraping_check(contract, {"source": "javdb", "verify_session": True})
+            self.assertEqual(describe(self.root, "javdb")["session_check"]["reason"], "timeout")
 
     def test_javdb_background_retries_a_login_wall_with_the_saved_session(self):
         save(self.root, "javdb", {"cookie": "_jdb_session=fixture-private", "network": "direct"})
@@ -352,7 +372,9 @@ class ScrapingAccessTests(unittest.TestCase):
                 transport(request, 3, 4096)
                 self.assertEqual(transport.requests, 3)
                 limiter.wait.assert_called_once()
+                self.assertEqual(describe(self.root, "javdb")["session_check"]["reason"], "auth_required")
                 save(self.root, "javdb", {"cookie": "_jdb_session=fixture-replacement"})
+                self.assertIsNone(describe(self.root, "javdb")["session_check"])
                 transport(request, 3, 4096)
                 self.assertEqual(transport.requests, 5)
             finally:

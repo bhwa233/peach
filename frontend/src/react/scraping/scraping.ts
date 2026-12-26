@@ -40,6 +40,8 @@ export interface Source {
   browser_login?: boolean;
   network: string;
   cookie_saved: boolean;
+  logged_in_at?: number | null;
+  session_check?: Pick<Check, 'ok' | 'reason' | 'checked_at' | 'status'> | null;
   api_key_saved?: boolean;
   /** 这台机器上这个来源的请求由本机浏览器发、验证由它自己过（ADR-0065）；为真时不需要 Cookie。 */
   browser: boolean;

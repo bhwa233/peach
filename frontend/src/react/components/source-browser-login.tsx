@@ -58,8 +58,8 @@ export function ManualSourceLogin({ available, children }: { available?: boolean
   return available ? <Disclosure summary={t('manage:sourceSettings.manualCredentials')}>{children}</Disclosure> : <>{children}</>;
 }
 
-export function SourceBrowserLoginButton({ login, disabled, onStart }: {
-  login: BrowserLogin; disabled?: boolean; onStart?(): void;
+export function SourceBrowserLoginButton({ login, disabled, onStart, expired }: {
+  login: BrowserLogin; disabled?: boolean; onStart?(): void; expired?: boolean;
 }) {
   if (!login.data?.available) return null;
   return login.waiting
@@ -70,7 +70,7 @@ export function SourceBrowserLoginButton({ login, disabled, onStart }: {
           if (login.pending || disabled) return;
           onStart?.();
           login.send(false);
-        }}>{t('manage:sourceSettings.browserSignIn')}</Button>;
+        }}>{t(expired ? 'manage:sourceSettings.signInAgain' : 'manage:sourceSettings.browserSignIn')}</Button>;
 }
 
 export function SourceBrowserLoginStatus({ login, saved }: { login: BrowserLogin; saved: boolean }) {
