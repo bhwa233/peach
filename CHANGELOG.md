@@ -16,6 +16,24 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.26.2] - 2026-12-26
+
+### Added / 新增
+
+- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews. / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评。
+- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window. / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接。
+- **Library**: Your star rating appears before the tags on each rated video card. / **馆藏**：已评分的作品卡片在标签行首显示个人星级。
+- **Updates**: Track update download progress in the desktop app (#5). / **更新**：桌面端可查看更新包下载进度（#5）。
+
+### Changed / 变更
+
+- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags. / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选。
+
+### Fixed / 修复
+
+- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details. / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前。
+- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect. / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询。
+
 ## [2026.12.26.1] - 2026-12-26
 
 ### Added / 新增
@@ -1632,7 +1650,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...HEAD
+[2026.12.26.2]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...v2026.12.26.2
 [2026.12.26.1]: https://github.com/bhwa233/peach/compare/v2026.12.21.1...v2026.12.26.1
 [2026.12.21.1]: https://github.com/bhwa233/peach/compare/v2026.12.20.11...v2026.12.21.1
 [2026.12.20.11]: https://github.com/bhwa233/peach/compare/v2026.12.20.10...v2026.12.20.11
