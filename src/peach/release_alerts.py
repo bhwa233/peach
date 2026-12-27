@@ -133,7 +133,7 @@ def configure(db, body):
 
 def subscribe(feed, db, body):
     spec = criteria(body.get("criteria"))
-    code, _ = wants.parse_code(body.get("code"))
+    code, code_key = wants.parse_code(body.get("code"))
     key = release_identity(code)
     saved = db.execute("SELECT payload FROM works WHERE key=?", (key,)).fetchone()
     info = json.loads(saved[0]) if saved else {}
@@ -142,7 +142,9 @@ def subscribe(feed, db, body):
     title = info.get("title") or code
     # 只有用户点击保存提醒才登记想要。已入库的作品可单独等待其他版本。
     with feed.contract.read_connection() as conn:
-        owned = wants.in_library(conn, wants.parse_code(code)[1])
+        owned = wants.in_library(conn, code_key)
+    if not owned:
+        owned = key in feed.library_versions()
     if not owned:
         with feed.contract.write_transaction() as conn:
             row = wants.add_code(conn, code)
@@ -196,7 +198,9 @@ def watch_state(db, sub, want, versions, work, day, today, saved, resources):
     if want and (versions or want["state"] == wants.ACQUIRED):
         state = "acquired"
         if sub["state"] != state:
-            notify(db, key, code, "ingested", {"asset": versions[0]["id"] if versions else None})
+            asset = want["acquired_asset_id"] or (versions[0]["id"] if versions else None)
+            if asset:
+                notify(db, key, code, "ingested", {"asset": asset})
         hit = None
     elif hit is not None:
         state = "matched"
@@ -219,7 +223,7 @@ def targets(feed):
     from .profiles import DEFAULT_PROFILE_ID
     with feed.contract.read_connection() as conn:
         wanted = {r["id"]: dict(r) for r in conn.execute(
-            "SELECT id,code,title,state,release_date FROM want_item WHERE code IS NOT NULL")}
+            "SELECT id,code,title,state,release_date,acquired_asset_id FROM want_item WHERE code IS NOT NULL")}
         goals = {release_identity(r[0]) for r in conn.execute("""SELECT a.code FROM asset_quality_goal g
             JOIN asset a ON g.asset_id=a.id WHERE g.profile_id=? AND g.wanted AND a.disposal IS NULL AND a.code!=''""",
                                                              (DEFAULT_PROFILE_ID,))}
@@ -228,8 +232,7 @@ def targets(feed):
 
 def observe(feed, db, today):
     """合并现有的馆藏、订阅和资源缓存。页面轮询不请求资料来源。"""
-    local = feed.contract.cached_until_changed("release-assets", feed.local_assets,
-                                                tables=("asset_catalog",), allow_stale=False)
+    local = feed.library_versions()
     works = catalog(db)
     subscriptions = {r["key"]: dict(r) for r in db.execute("SELECT * FROM subscriptions ORDER BY created DESC")}
     wanted, goals = targets(feed)

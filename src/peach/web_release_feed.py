@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from . import release_alerts, release_matches, release_policy, web_catalog, web_entity, web_jav_catalog, web_xunlei
-from .catalog_rules import release_identity
+from .catalog_rules import release_code_from_filename, release_identity
 from .follow_scheduler import FollowScheduleConfig, FollowUpdateScheduler
 from .jobs import BackgroundJob
 from .media import MediaUnavailable
@@ -436,10 +436,17 @@ class ReleaseFeed:
         ids = {}
         with self.contract.read_connection() as conn:
             for asset in conn.execute("""SELECT id,code,name,path,location,width,height,duration,size,vcodec FROM asset
-                    WHERE medium='video' AND disposal IS NULL AND location!='online' AND code!=''
+                    WHERE medium='video' AND disposal IS NULL AND location!='online'
                     ORDER BY first_seen DESC,id DESC"""):
-                ids.setdefault(release_identity(asset["code"]), []).append(asset)
+                # 初次登记到元数据采集完成之间，与想要对账一样从文件名读取番号。
+                code = asset["code"] or release_code_from_filename(asset["name"])
+                if code:
+                    ids.setdefault(release_identity(code), []).append(asset if asset["code"] else dict(asset, code=code))
         return ids
+
+    def library_versions(self):
+        return self.contract.cached_until_changed("release-assets", self.local_assets,
+                                                  tables=("asset_catalog",), allow_stale=False)
 
     def choose_asset(self, copies):
         # 较新的记录可能已失联。只有多版本才需要在生成卡片时按播放端的授权路径检查，
@@ -608,8 +615,7 @@ class ReleaseFeed:
                 JOIN credit c ON w.key=c.key JOIN people p ON p.id=c.person WHERE p.active AND w.version>?
                 GROUP BY w.key ORDER BY w.key""", (since if result["partial"] else -1,)).fetchall()
         items = []
-        ids = self.contract.cached_until_changed("release-assets", self.local_assets,
-                                                 tables=("asset_catalog",), allow_stale=False) if works else {}
+        ids = self.library_versions() if works else {}
         for stored in works:
             work = json.loads(stored["payload"])
             if work.get("cover_source"):
