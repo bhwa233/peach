@@ -25,7 +25,7 @@ export const RELEASE_URL = '/api/follow/releases';
 export interface ReleaseSummary {
   state: string; revision: number; total: number; remaining: number; interval: number; worker: boolean;
   current: { name: string; page: number; phase: number } | null;
-  errors: number; unread: number; finished: number; changed: number;
+  errors: number; unread: number; finished: number; changed: number; cutoff?: string;
 }
 
 export function useReleaseSummary() {

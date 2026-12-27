@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing, contextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from . import web_catalog, web_entity, web_jav_catalog, web_xunlei
@@ -27,6 +27,20 @@ def _today():
     return datetime.now(JST).date().isoformat()
 
 
+def _month_ago(today):
+    day = date.fromisoformat(today)
+    last = day.replace(day=1) - timedelta(days=1)
+    return last.replace(day=min(day.day, last.day)).isoformat()
+
+
+def _release_day(value):
+    stamp = (value or "")[:10]
+    try:
+        return stamp if date.fromisoformat(stamp).isoformat() == stamp else ""
+    except ValueError:
+        return ""
+
+
 def _roster(contract):
     people = {}
     offset = 0
@@ -43,8 +57,8 @@ def _state(date):
     return "upcoming" if date > _today() else "released" if date else "unknown"
 
 
-# 先取各艺人的近作，再补历史和只能从专用列表确认的标签。
-RECENT, HISTORY, REVISIT, SOLO, LTX = range(5)
+# 阶段编号写入断点，保留普通列表、单体和 LTX 的既有编号。
+RECENT, SOLO, LTX = 0, 3, 4
 FILTERS = {SOLO: "s", LTX: "l"}
 LIBRARY_TABLES = ("asset_catalog", "asset_entity", "entity", "entity_classification", "entity_alias", "entity_redirect")
 PENDING = ("paused", "auth", "unavailable", "failed")
@@ -127,13 +141,50 @@ class ReleaseFeed:
                     id INTEGER PRIMARY KEY, state TEXT, total INTEGER, finished REAL, revision INTEGER,
                     reset INTEGER, started REAL);
                 INSERT OR IGNORE INTO sync VALUES(1,'idle',0,0,0,0,0);
+                CREATE TABLE IF NOT EXISTS release_window(id INTEGER PRIMARY KEY, today TEXT, cutoff TEXT);
+                CREATE VIEW IF NOT EXISTS visible_works AS
+                    SELECT * FROM works WHERE substr(json_extract(payload,'$.date'),1,10)>=(SELECT cutoff FROM release_window)
+                    AND date(substr(json_extract(payload,'$.date'),1,10),'+0 days')=substr(json_extract(payload,'$.date'),1,10);
             """)
-            state = db.execute("SELECT state FROM sync").fetchone()[0]
+            legacy = not db.execute("SELECT 1 FROM release_window").fetchone()
             self.refresh_library(db)
-            return state
+            if legacy:
+                # 旧版正在补历史时升级，保留未检查的首页及仍有近期作品的筛选任务。
+                removed = db.execute("""DELETE FROM queue WHERE phase NOT IN (?,?,?)
+                    OR ((phase!=? OR page>1) AND person NOT IN
+                        (SELECT person FROM credit JOIN visible_works USING(key) WHERE remote))
+                    OR (phase=? AND page>1 AND person IN
+                        (SELECT person FROM credit WHERE remote AND key NOT IN (SELECT key FROM visible_works)))
+                    RETURNING person""", (RECENT, SOLO, LTX, RECENT, RECENT)).fetchall()
+                db.executemany("""UPDATE people SET checked=? WHERE id=? AND NOT checked AND error=''
+                                  AND id NOT IN (SELECT person FROM queue)""",
+                               ((time.time(), person) for person in {r["person"] for r in removed}))
+                db.execute("""UPDATE sync SET state='complete',finished=? WHERE state IN ('running','paused','auth','unavailable')
+                              AND NOT EXISTS(SELECT 1 FROM queue)""", (time.time(),))
+            return db.execute("SELECT state FROM sync").fetchone()[0]
+
+    @staticmethod
+    def roll_window(db):
+        today = _today()
+        previous = db.execute("SELECT today,cutoff FROM release_window").fetchone()
+        if previous and previous["today"] == today:
+            return previous["cutoff"]
+        cutoff = _month_ago(today)
+        # 跨日时让已打开的页面移除刚过期的卡片，无需访问远端。
+        expired = db.execute("""SELECT 1 FROM visible_works WHERE substr(json_extract(payload,'$.date'),1,10)<? LIMIT 1""",
+                             (cutoff,)).fetchone()
+        db.execute("INSERT OR REPLACE INTO release_window VALUES(1,?,?)", (today, cutoff))
+        db.execute("""UPDATE sync SET revision=revision+1,
+                      reset=CASE WHEN ? THEN revision+1 ELSE reset END""", (bool(expired),))
+        if previous:
+            db.execute("""UPDATE works SET version=(SELECT revision FROM sync) WHERE key IN
+                          (SELECT key FROM visible_works WHERE substr(json_extract(payload,'$.date'),1,10)>?
+                           AND substr(json_extract(payload,'$.date'),1,10)<=?)""", (previous["today"], today))
+        return cutoff
 
     def refresh_library(self, db):
         revision = self.contract.ledger_revision(LIBRARY_TABLES)
+        cutoff = self.roll_window(db)
         people = _roster(self.contract)
         db.execute("UPDATE sync SET reset=revision+1,revision=revision+1")
         db.execute("UPDATE people SET active=0")
@@ -152,7 +203,9 @@ class ReleaseFeed:
                 key = release_identity(asset["code"])
                 if person not in people or not key:
                     continue
-                date = (asset["release_date"] or "")[:10]
+                date = _release_day(asset["release_date"])
+                if date < cutoff:
+                    continue
                 row = dict(code=asset["code"], title=asset["title"], date=date, state=_state(date))
                 db.execute("INSERT OR IGNORE INTO works VALUES(?,?,0,'[]',0,0)", (key, json.dumps(row)))
                 db.execute("INSERT OR IGNORE INTO credit VALUES(?,?,0)", (person, key))
@@ -176,7 +229,7 @@ class ReleaseFeed:
     def automatic(self):
         return self.launch(automatic=True)
 
-    def launch(self, *, automatic=False, resume=False, person=None, history=False, initial=False):
+    def launch(self, *, automatic=False, resume=False, person=None, initial=False):
         with self.lock, self.connect() as db:
             state = db.execute("SELECT state FROM sync").fetchone()[0]
             if self.closing or (self.job.thread and self.job.thread.is_alive()):
@@ -187,6 +240,7 @@ class ReleaseFeed:
                 raise UserValueError("api.follow.invalidReleaseAction")
             if resume and state not in (*PENDING, "running"):
                 raise UserValueError("api.follow.invalidReleaseAction")
+            self.roll_window(db)
             db.execute("UPDATE sync SET state='running', revision=revision+1")
             if not resume and state not in PENDING:
                 # 没有本地变动时保留增量游标，避免每次网络检查都让所有客户端重新下载整份作品列表。
@@ -195,13 +249,13 @@ class ReleaseFeed:
                 if person is not None and not db.execute(
                         "SELECT 1 FROM people WHERE id=? AND active AND NOT paused", (person,)).fetchone():
                     raise UserValueError("api.follow.invalidReleaseAction")
-                db.execute("""INSERT INTO queue SELECT id,?,1,? FROM people
+                db.execute("""INSERT INTO queue SELECT id,?,1,0 FROM people
                               WHERE active AND NOT paused AND (? IS NULL OR id=?)""",
-                           (RECENT, history, person, person))
+                           (RECENT, person, person))
                 now = time.time()
                 db.execute("UPDATE sync SET total=(SELECT count(*) FROM queue),started=?", (now,))
                 # 已知预告到发行日即更新，即使它已经离开最新页。
-                for saved in db.execute("""SELECT w.*,min(q.person) AS person FROM works w JOIN credit c ON c.key=w.key
+                for saved in db.execute("""SELECT w.*,min(q.person) AS person FROM visible_works w JOIN credit c ON c.key=w.key
                         JOIN queue q ON q.person=c.person WHERE c.remote AND json_extract(payload,'$.state')='upcoming'
                         AND substr(json_extract(payload,'$.date'),1,10)<=? GROUP BY w.key""", (_today(),)).fetchall():
                     _record(db, saved["person"], json.loads(saved["payload"]), False, now)
@@ -229,7 +283,7 @@ class ReleaseFeed:
             with self.connect() as db:
                 if db.execute("SELECT state FROM sync").fetchone()[0] != "running":
                     return
-                task = db.execute("""SELECT p.*,q.phase,q.page,q.full FROM queue q JOIN people p ON q.person=p.id
+                task = db.execute("""SELECT p.*,q.phase,q.page FROM queue q JOIN people p ON q.person=p.id
                     ORDER BY q.phase,q.page,p.id LIMIT 1""").fetchone()
                 if task is None:
                     db.execute("""UPDATE sync SET state='complete', finished=?, revision=revision+1
@@ -277,59 +331,48 @@ class ReleaseFeed:
     def save_page(self, db, task, result):
         person, phase, page = task["id"], task["phase"], task["page"]
         now = time.time()
-        items = result["items"]
-        full = task["full"] or not task["checked"]
-        more = result["pages"] is None or page < result["pages"]
-        known = {r["key"] for r in db.execute("""SELECT c.key FROM credit c JOIN works w USING(key)
+        cutoff = self.roll_window(db)
+        dated = [(_release_day(item.get("date")), item) for item in result["items"]]
+        items = [item for day, item in dated if day >= cutoff]
+        # 各列表都按发行日期倒序。遇到早于边界的作品便停止翻页；全无日期也不向历史探查。
+        more = (result["pages"] is None or page < result["pages"]) and not any(
+            day and day < cutoff for day, _ in dated)
+        known = {r["key"] for r in db.execute("""SELECT c.key FROM credit c JOIN visible_works w USING(key)
             WHERE person=? AND remote AND (?!=? OR json_extract(payload,'$.solo'))""", (person, phase, SOLO))}
         db.execute("UPDATE sync SET revision=revision+1")
+        # 来源更正了已展示作品的日期时，旧客户端还可能持有原预告。仅修正既有记录，不导入整页旧作。
+        if phase == RECENT:
+            corrections = [(day, release_identity(item["code"])) for day, item in dated if day and day < cutoff]
+            changed = db.executemany("""UPDATE works SET payload=json_set(payload,'$.date',?,'$.state','released')
+                WHERE key=? AND EXISTS(SELECT 1 FROM visible_works v WHERE v.key=works.key)""", corrections)
+            if changed.rowcount:
+                db.execute("UPDATE sync SET reset=revision")
         keys = [_record(db, person, item, not task["checked"], now) for item in items]
-        scan = full or not known.issuperset(keys)
+        scan = not task["checked"] or not known.issuperset(keys)
         db.execute("UPDATE people SET actor=?,error='' WHERE id=?", (result["actor_id"], person))
         db.execute("DELETE FROM queue WHERE person=? AND phase=?", (person, phase))
 
         def enqueue(step, number):
-            db.execute("INSERT OR IGNORE INTO queue VALUES(?,?,?,?)", (person, step, number, task["full"]))
+            db.execute("INSERT OR IGNORE INTO queue VALUES(?,?,?,0)", (person, step, number))
 
-        if phase == RECENT:
-            if page == 1 and items:
+        if phase == RECENT and items:
+            if page == 1:
                 enqueue(LTX, 1)
-            if items and scan:
+            if scan:
                 enqueue(SOLO, 1)
-            if more:
-                today = _today()
-                cutoff = str(int(today[:4]) - 1) + today[4:]
-                # 首轮优先近一年；未知日期不证明已经越过边界。增量扫到整页已知即转历史轮查。
-                if full and not any(not item.get("date") or item["date"][:10] >= cutoff for item in items):
-                    enqueue(HISTORY, page + 1)
-                elif scan:
-                    enqueue(RECENT, page + 1)
-                else:
-                    enqueue(REVISIT, max(page + 1, task["history_page"]))
-        elif phase == REVISIT:
-            # 日常每位艺人轮查一个历史页，进度落盘；完整补查不受这个分批策略限制。
-            db.execute("UPDATE people SET history_page=? WHERE id=?", (page + 1 if more else 2, person))
-        elif phase == LTX:
-            # LTX 在普通列表不一定带标志。最新页之外的旧版本按相同策略轮查。
-            if more and full:
-                enqueue(LTX, page + 1)
-            elif more and page == 1:
-                enqueue(LTX, task["ltx_page"])
-            else:
-                db.execute("UPDATE people SET ltx_page=? WHERE id=?", (page + 1 if more else 2, person))
-        elif more and (phase == HISTORY or scan):
+        if items and more and scan:
             enqueue(phase, page + 1)
         if not db.execute("SELECT 1 FROM queue WHERE person=?", (person,)).fetchone():
             db.execute("UPDATE people SET checked=? WHERE id=?", (now, person))
 
     def status(self, db):
-        sync = dict(db.execute("SELECT * FROM sync").fetchone())
+        sync = dict(db.execute("SELECT sync.*,cutoff FROM sync JOIN release_window USING(id)").fetchone())
         sync["remaining"] = db.execute("SELECT count(DISTINCT person) FROM queue").fetchone()[0]
-        sync["unread"] = db.execute("""SELECT count(*) FROM works WHERE unread AND key IN
+        sync["unread"] = db.execute("""SELECT count(*) FROM visible_works WHERE unread AND key IN
             (SELECT key FROM credit JOIN people ON people.id=credit.person WHERE active)""").fetchone()[0]
         sync["errors"] = db.execute("SELECT count(*) FROM people WHERE active AND error!=''").fetchone()[0]
         sync["worker"] = bool(self.job.thread and self.job.thread.is_alive())
-        sync["changed"] = db.execute("""SELECT count(*) FROM works WHERE changed>0 AND changed>=?
+        sync["changed"] = db.execute("""SELECT count(*) FROM visible_works WHERE changed>0 AND changed>=?
             AND key IN (SELECT key FROM credit JOIN people ON people.id=credit.person WHERE active)""",
             (sync["started"],)).fetchone()[0]
         sync["interval"] = self.schedule.config.interval_minutes if self.schedule.config.enabled else 0
@@ -379,8 +422,9 @@ class ReleaseFeed:
             with self.lock, self.connect() as db:
                 if revision != self.library_version:
                     self.refresh_library(db)
-        with self.connect() as db:
+        with self.lock, self.connect() as db:
             db.execute("BEGIN")
+            self.roll_window(db)
             result = self.status(db)
             if args.get("summary"):
                 return result
@@ -391,8 +435,9 @@ class ReleaseFeed:
             result["partial"] = result["reset"] <= since <= result["revision"] and since > 0
             result["people"] = [dict(row, has_image=self.contract.has_entity_image("performer", row["id"]))
                 for row in db.execute("""SELECT p.*,count(c.key) AS works FROM people p
-                    LEFT JOIN credit c ON c.person=p.id WHERE active GROUP BY p.id ORDER BY name""")]
-            works = db.execute("""SELECT w.*,json_group_array(c.person) AS people FROM works w
+                    LEFT JOIN credit c ON c.person=p.id AND c.key IN (SELECT key FROM visible_works)
+                    WHERE active GROUP BY p.id ORDER BY name""")]
+            works = db.execute("""SELECT w.*,json_group_array(c.person) AS people FROM visible_works w
                 JOIN credit c ON w.key=c.key JOIN people p ON p.id=c.person WHERE p.active AND w.version>?
                 GROUP BY w.key ORDER BY w.key""", (since if result["partial"] else -1,)).fetchall()
         items = []
@@ -407,7 +452,7 @@ class ReleaseFeed:
             item = merged[stored["key"]]
             item.update(people=sorted(json.loads(stored["people"])), events=json.loads(stored["events"]),
                         changed=stored["changed"], unread=bool(stored["unread"]), solo=bool(work.get("solo")),
-                        release_state=work["state"], editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
+                        release_state=_state(work["date"][:10]), editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
             if stored["key"] in ids:
                 asset = self.choose_asset(ids[stored["key"]])
                 editions = web_xunlei.classify_video_editions(
@@ -424,12 +469,11 @@ class ReleaseFeed:
         if not self.available or not self.path.exists():
             raise UserValueError("errors.followScheduler.feedWriterOnly")
         person = body.get("person")
-        if action in ("start", "resume", "initial", "history"):
-            if ((person is not None and type(person) is not int) or (action == "history" and person is None)
+        if action in ("start", "resume", "initial"):
+            if ((person is not None and type(person) is not int)
                     or (action in ("resume", "initial") and person is not None)):
                 raise UserValueError("api.follow.invalidReleaseAction")
-            return self.launch(resume=action == "resume", initial=action == "initial",
-                               person=person, history=action == "history")
+            return self.launch(resume=action == "resume", initial=action == "initial", person=person)
         if action == "schedule":
             interval = body.get("interval")
             if type(interval) is not int or interval not in (0, 360, 720, 1440):
@@ -444,7 +488,8 @@ class ReleaseFeed:
                         for r in rows):
                     raise UserValueError("api.follow.invalidReleaseAction")
                 # 另一台设备还停留在旧页面时，不能把新到的动态一同标成已读。
-                db.executemany("UPDATE works SET unread=?,version=(SELECT revision FROM sync) WHERE key=? AND changed=?",
+                db.executemany("""UPDATE works SET unread=?,version=(SELECT revision FROM sync)
+                                  WHERE key=? AND changed=? AND EXISTS(SELECT 1 FROM visible_works v WHERE v.key=works.key)""",
                                ((body["unread"], r["key"], r["changed"]) for r in rows))
             elif action == "pause":
                 db.execute("UPDATE sync SET state='paused' WHERE state='running'")

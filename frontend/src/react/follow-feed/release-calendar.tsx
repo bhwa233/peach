@@ -71,7 +71,7 @@ export function ReleaseCalendar({ cards, manage, onManage, summary }: {
   const resume = ['auth', 'paused', 'unavailable', 'failed'].includes(sync.state);
   return <section data-releases="" data-follow-feed="" className="peach-react flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
-      <span>{t('catalog:organizer.calendarPeople', { count: data.people.length })} · {label('unread')} {sync.unread}</span>
+      <span>{label('window')} · {t('catalog:organizer.calendarPeople', { count: data.people.length })} · {label('unread')} {sync.unread}</span>
       {sync.finished > 0 && <span>{label('last')} {stamp(sync.finished)}</span>}
       {sync.changed > 0 && <span>{label('updates')} {sync.changed}</span>}
       <span className="flex-1" />
@@ -111,7 +111,6 @@ function People({ data, search, busy, send }: { data: Feed; search: string; busy
         {p.error && <span className="text-status-yellow-text">{label(p.error)}</span>}
         <span className="flex-1" />
         <Button size="small" variant="ghost" disabled={busy || !!p.paused} onClick={() => send({ action: 'start', person: p.id })}>{t('catalog:organizer.refresh')}</Button>
-        <Button size="small" variant="ghost" disabled={busy || !!p.paused} onClick={() => send({ action: 'history', person: p.id })}>{label('history')}</Button>
         <Button size="small" variant="secondary" onClick={() => send({ action: 'toggle', person: p.id })}>{p.paused ? label('enable') : t('follow:shared.pause')}</Button>
         <details><summary className="cursor-pointer">{label('bind')} · {p.actor || '—'}</summary>
           <form className="flex gap-2" onSubmit={event => {
@@ -198,7 +197,8 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
         <option value="">{t('catalog:organizer.allPerformers')}</option>
         {data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <Input name="releaseMonth" className={field} type="month" aria-label={label('month')} value={month} onChange={e => setMonth(e.target.value)} />
+      <Input name="releaseMonth" className={field} type="month" min={data.cutoff?.slice(0, 7)}
+        aria-label={label('month')} value={month} onChange={e => setMonth(e.target.value)} />
       <select name="releaseEvent" className={field} value={kind} aria-label={label('all')} onChange={e => setKind(e.target.value)}>
         {['all', 'new', 'preview', 'released', 'has_magnet', 'cn', 'ltx'].map(key => <option key={key} value={key}>{label(key)}</option>)}
       </select>

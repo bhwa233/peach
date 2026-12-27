@@ -19,7 +19,7 @@ from support.ledger import fresh_ledger
 URL = "/api/follow/releases"
 
 
-def work(code, date="2026-11-01", **flags):
+def work(code, date="2026-12-10", **flags):
     return dict(code=code, title=code, date=date, javdb_url="https://javdb.com/v/" + code, **flags)
 
 
@@ -33,7 +33,7 @@ class FollowReleaseTests(unittest.TestCase):
             follow_sources_root=root / "sources")
         with self.contract.write_transaction() as db:
             self.asset = db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium,code,release_date)
-                VALUES('local','sample','EXM-101-LTX.mp4',123,'2025-01-01','video','EXM-101','2025-01-01')""").lastrowid
+                VALUES('local','sample','EXM-101-LTX.mp4',123,'2025-01-01','video','EXM-101','2026-12-01')""").lastrowid
         self.person = self.add_person("Alice")
         self.clock = self.enterContext(patch.object(release_feed, "_today", return_value="2026-12-27"))
         self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
@@ -67,7 +67,7 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual(self.feed.job.snapshot()["status"], "complete")
         return self.read()
 
-    def test_local_history_and_new_performers_share_one_work_and_one_read_position(self):
+    def test_local_release_and_new_performers_share_one_work_and_one_read_position(self):
         with patch.object(self.filesystem, "file_for") as probe:
             initial = self.read()
             probe.assert_not_called()
@@ -143,28 +143,82 @@ class FollowReleaseTests(unittest.TestCase):
         self.send("read", rows=[row], unread=False)
         self.assertEqual(self.sync()["unread"], 0)
 
-    def test_recent_first_history_complete_then_rotating_recheck(self):
+    def test_past_month_and_future_only_in_all_catalogs(self):
         self.add_person("Bob")
-        self.pages["Alice", ""] = [[work("EXM-102")], [work("EXM-103", "2020-01-20")],
-                                  [work("EXM-104", "2019-04-05")], [work("EXM-105", "2018-12-11")]]
-        self.pages["Alice", "s"] = [[work("EXM-102", solo=True)]]
+        self.pages["Alice", ""] = [[work("EXM-102", "2027-04-01"), work("EXM-103", "2026-11-27"),
+                                    work("EXM-104", "2026-11-26"), work("EXM-105", "")], [work("EXM-106", "2022-04-01")]]
+        self.pages["Alice", "s"] = [[work("EXM-103", "2026-11-27", solo=True), work("EXM-104", "2026-11-26")],
+                                   [work("EXM-107", "2020-01-01")]]
+        self.pages["Alice", "l"] = [[work("EXM-102", "2027-04-01", ltx=True), work("EXM-108", "2021-01-01")],
+                                   [work("EXM-109", "2020-04-01")]]
+        self.pages["Bob", ""] = [[work("EXM-110", "2025-11-20")], [work("EXM-111", "2025-10-01")]]
         result = self.sync()
-        self.assertEqual((result["unread"], len(result["items"])), (0, 5))
-        self.assertTrue(next(i["solo"] for i in result["items"] if i["code"] == "EXM-102"))
-        calls = [c.args[1:3] for c in self.catalog.call_args_list if not c.args[3]]
-        self.assertLess(calls.index(("Bob", 1)), calls.index(("Alice", 3)))
+        rows = {item["code"]: item for item in result["items"]}
+        self.assertEqual(result["cutoff"], "2026-11-27")
+        self.assertEqual(set(rows), {"EXM-101", "EXM-102", "EXM-103"})
+        self.assertTrue(rows["EXM-103"]["solo"])
+        self.assertIn("ltx", rows["EXM-102"]["editions"])
+        self.assertEqual(rows["EXM-102"]["release_state"], "upcoming")
+        self.assertEqual([p["works"] for p in result["people"]], [3, 1])
+        self.assertEqual([c.args[1:] for c in self.catalog.call_args_list],
+                         [("Alice", 1, ""), ("Bob", 1, ""), ("Alice", 1, "s"), ("Alice", 1, "l")])
+        with self.feed.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM works").fetchone()[0], 3)
         self.catalog.reset_mock()
+        self.assertEqual(self.sync()["unread"], 0)
+        self.assertEqual([c.args[2:] for c in self.catalog.call_args_list], [(1, ""), (1, ""), (1, "l")])
+        with self.assertRaises(UserValueError):
+            self.send("history", person=self.person)
+
+    def test_expiry_refreshes_open_tabs_counts_and_unread_without_fetching(self):
+        self.pages["Alice", ""] = [[work("EXM-120", "2026-11-27")]]
+        recent = self.sync()
+        edge, = [r for r in recent["items"] if r["code"] == "EXM-120"]
+        self.send("read", rows=[edge], unread=True)
+        before = self.read()
+        self.assertEqual(before["unread"], 1)
+        self.catalog.reset_mock()
+        self.clock.return_value = "2026-12-28"
+        summary = self.read(summary="1")
+        self.assertEqual((summary["cutoff"], summary["unread"], summary["changed"]), ("2026-11-28", 0, 0))
+        after = self.read(since=str(before["revision"]))
+        self.assertFalse(after["partial"])
+        self.assertEqual([r["code"] for r in after["items"]], ["EXM-101"])
+        self.assertEqual(after["people"][0]["works"], 1)
+        self.assertEqual(self.read(since=str(after["revision"]))["items"], [])
+        self.catalog.assert_not_called()
+
+    def test_corrected_old_release_date_removes_a_cached_preview(self):
+        self.pages["Alice", ""] = [[work("EXM-123", "2027-01-31")]]
+        before = self.sync()
+        self.pages["Alice", ""] = [[work("EXM-123", "2020-02-01")]]
         self.sync()
-        self.pages["Alice", ""][2][0]["has_magnet"] = True
-        self.assertEqual(self.sync()["unread"], 1)
-        self.assertEqual([c.args[2:] for c in self.catalog.call_args_list if c.args[1] == "Alice" and not c.args[3]],
-                         [(1, ""), (2, ""), (1, ""), (3, "")])
-        self.assertFalse(any(c.args[3] == "s" for c in self.catalog.call_args_list))
-        self.catalog.reset_mock()
-        self.pages["Alice", ""][3][0]["cn"] = True
-        updated = self.sync("history", person=self.person)
-        self.assertEqual(next(i["events"] for i in updated["items"] if i["code"] == "EXM-105"), ["cn"])
-        self.assertEqual([c.args[2] for c in self.catalog.call_args_list if not c.args[3]], [1, 2, 3, 4])
+        page = self.read(since=str(before["revision"]))
+        self.assertFalse(page["partial"])
+        self.assertEqual([item["code"] for item in page["items"]], ["EXM-101"])
+
+    def test_calendar_month_boundaries_and_undated_local_records(self):
+        for day, cutoff in (("2027-01-31", "2026-12-31"), ("2028-03-31", "2028-02-29"),
+                            ("2027-03-30", "2027-02-28")):
+            self.assertEqual(release_feed._month_ago(day), cutoff)
+        for stamp in ("2026-11-26", "", "2027-02-30", "unknown"):
+            with self.contract.write_transaction() as db:
+                db.execute("UPDATE asset SET release_date=? WHERE id=?", (stamp, self.asset))
+            self.assertEqual(self.read()["items"], [])
+        self.assertEqual(self.read(media=str(self.asset))["media"][0]["id"], self.asset)
+
+    def test_upgrade_drops_history_jobs_and_keeps_unvisited_first_pages(self):
+        bob = self.add_person("Bob")
+        with self.feed.connect() as db:
+            db.execute("DELETE FROM release_window")
+            db.execute("UPDATE sync SET state='paused', total=2")
+            db.executemany("INSERT INTO queue VALUES(?,?,?,1)", [(self.person, 1, 5), (self.person, 2, 3),
+                           (self.person, 3, 2), (self.person, 4, 2), (bob, 0, 1)])
+            release_feed._record(db, self.person, work("EXM-180", "2024-06-01"), True, 0)
+        self.assertEqual(self.feed.prepare(), "paused")
+        self.assertEqual(self.read()["remaining"], 1)
+        self.assertEqual(self.sync("resume")["state"], "complete")
+        self.assertEqual([c.args[1:] for c in self.catalog.call_args_list], [("Bob", 1, "")])
 
     def test_auth_is_paused_once_and_restarts_at_failed_page_across_restart(self):
         self.pages["Alice", ""] = [[work("EXM-102")], [work("EXM-103")]]
