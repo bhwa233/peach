@@ -163,7 +163,7 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
     with contract.read_connection() as connection:
         followed = _load_followed_names(connection)
         rows = connection.execute(
-            "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
+            "SELECT id, code, name, COALESCE(catalog_title, original_title, name, '') AS title, "
             "path, size, width, height, vcodec, creator, medium "
             "FROM asset WHERE disposal IS NULL"
         ).fetchall()
