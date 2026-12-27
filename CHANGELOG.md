@@ -16,6 +16,14 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Following**: Browse releases on library cards, check for changes daily and resume after JavDB sign-in. / **关注**：打开即看新作动态，沿用首页卡片，每天增量检查，JavDB 重新登录后可继续。
+
+### Changed / 变更
+
+- **Playback**: Drag the bottom-right corner of the desktop details window to resize it (#7). / **播放**：在电脑上拖动详情窗口右下角即可调整宽度（#7）。
+
 ## [2026.12.27.1] - 2026-12-27
 
 ### Changed / 变更

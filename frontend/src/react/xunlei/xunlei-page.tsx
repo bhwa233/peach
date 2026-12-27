@@ -190,7 +190,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
       if (res.affected || !res.errors.length) receipt(t(`manage:xunlei.receipts.${action}`, { count: res.affected }));
       if (res.errors.length) failure(t(`manage:xunlei.batch.${action}`), new Error(res.errors.map(row => row.error).join('\n')));
       if (action === 'ingest' && res.affected) {
-        for (const group of ['catalog-grid', 'entity-items', 'xunlei-actress-catalog', 'release-calendar']) {
+        for (const group of ['catalog-grid', 'entity-items', 'xunlei-actress-catalog', 'release-feed', 'release-media']) {
           void qc.invalidateQueries({ queryKey: [group] });
         }
       }

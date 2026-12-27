@@ -1324,6 +1324,7 @@
       "unrecognizedCode": "This code isn't recognized."
     },
     "follow": {
+      "invalidReleaseAction": "Check the release sync action and parameters.",
       "itemMissing": "This followed item doesn't exist.",
       "itemUnavailable": "This followed item is no longer available.",
       "entriesNotList": "entries must be a list.",

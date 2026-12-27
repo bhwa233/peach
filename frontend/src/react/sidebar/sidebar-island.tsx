@@ -48,6 +48,7 @@ import { SIDEBAR_COLUMN_FILTERS, SIDEBAR_FILTER_DEFAULTS, SIDEBAR_FILTER_LABELS,
 import { readColumnFilters } from '../../column-filters';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
 import { LazyCatalogColumnFilter, LazyCatalogColumnRangeFilter } from '../catalog-grid/lazy-column-filters';
+import { useReleaseSummary } from '../follow-feed/follow-feed';
 import { CountBadge } from '../components/status-label';
 import { LibraryMenu, SidebarFoot } from './sidebar-chrome';
 import { sidebarHost, sidebarSnapshot, subscribeSidebar } from './sidebar-state';
@@ -83,6 +84,7 @@ function Sidebar({ host: at, props: view, epoch }: { host: SidebarHost; props: S
 /* ── 导航 ── */
 
 function Navigation({ host: at, epoch, version }: { host: SidebarHost; epoch: number; version: number }) {
+  const releases = useReleaseSummary();
   const commit = useCommitNavigationOrder(at.store);
   const order = at.store.value.sidebarOrder;
   const byKey = new Map(at.navCatalog.map((item) => [item[0], item]));
@@ -136,6 +138,7 @@ function Navigation({ host: at, epoch, version }: { host: SidebarHost; epoch: nu
               srcSet="/peach-logo-64.png 64w, /peach-logo-128.png 128w" sizes="24px" width={24} height={24} alt=""
               decoding="async" draggable={false} /> : <Icon name={glyph} />}
             <span data-copy-key={key === 'ai' ? 'catalog.libraryAssistant.title' : undefined}>{label}</span>
+            {key === 'follow' && !!releases.data?.unread && <CountBadge variant="inline" value={releases.data.unread} />}
           </Item>
         )})}
         {reorder.hint ? <span data-sidebar-drop-line="" aria-hidden="true"
