@@ -16,6 +16,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.27.6] - 2026-12-27
+
 ### Added / 新增
 
 - **Following**: Browse a release calendar, review performer matches and compare available editions with your library (#13). / **关注**：新增发行日历、艺人匹配核对和本地版本对比（#13）。
@@ -1701,7 +1703,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.5...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.6...HEAD
+[2026.12.27.6]: https://github.com/bhwa233/peach/compare/v2026.12.27.5...v2026.12.27.6
 [2026.12.27.5]: https://github.com/bhwa233/peach/compare/v2026.12.27.4...v2026.12.27.5
 [2026.12.27.4]: https://github.com/bhwa233/peach/compare/v2026.12.27.3...v2026.12.27.4
 [2026.12.27.3]: https://github.com/bhwa233/peach/compare/v2026.12.27.2...v2026.12.27.3
