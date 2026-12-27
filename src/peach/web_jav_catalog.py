@@ -144,7 +144,7 @@ def _actor_page(html, path, page, tags):
     from bs4 import BeautifulSoup
     from . import javdb
     from .content_words import JAVDB_WORK_COUNT
-    from .source_page_words import JAVDB_MAGNET_TAGS
+    from .source_page_words import JAVDB_MAGNET_TAGS, JAVDB_SUBTITLE_TAG
     from .sources.javdb import _cdn
 
     identity = javdb.actor_id(html)
@@ -169,7 +169,7 @@ def _actor_page(html, path, page, tags):
         items.append({"has_magnet": bool(labels & JAVDB_MAGNET_TAGS or {"d", "l", "c"}.intersection(tags)),
                       "cover_source": cover, "solo": "s" in tags,
                       "ltx": "l" in tags or any("LTX" in label.upper() for label in labels),
-                      "cn": "c" in tags or any("中字" in label for label in labels),
+                      "cn": "c" in tags or any(JAVDB_SUBTITLE_TAG in label for label in labels),
                       "code": code, "title": entry.title.removeprefix(code).strip() or code,
                       "date": entry.published_at, "javdb_url": entry.link,
                       "cover_url": "/cover-image?" + urlencode({"catalog": _COVER.dumps(cover)}) if cover else ""})

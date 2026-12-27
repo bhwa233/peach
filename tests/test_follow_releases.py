@@ -7,7 +7,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from peach import release_feed, web_jav_catalog
+from peach import web_jav_catalog, web_release_feed as release_feed
 from peach.sources.base import FailureReason, SourceFailure
 from peach.user_messages import UserValueError
 from peach.web_router import dispatch_api_get, dispatch_api_post

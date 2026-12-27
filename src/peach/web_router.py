@@ -86,7 +86,7 @@ from .web_feeds import (
     w_feed_schedule_run,
     w_feed_source,
 )
-from .release_feed import q_releases, w_releases
+from .web_release_feed import q_releases, w_releases
 from .web_follow import (
     q_follow,
     q_follow_authors,

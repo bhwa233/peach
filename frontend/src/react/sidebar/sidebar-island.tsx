@@ -27,6 +27,7 @@ import {
   type CSSProperties, type MouseEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Button as AriaButton } from 'react-aria-components';
 
 import { growCollapse, popBadges, setCollapseOpen } from '@peach/legacy/ui';
 
@@ -277,12 +278,12 @@ function catalogGroups(
     body: <>
       {(editionSelected.length >= 2 || editionMatchAll) && at.setEditionMatch ? (
         <div data-sidebar-match-mode="" role="group" aria-label={t('navigation:sidebarFilters.editionMatchLabel')}>
-          <button type="button" aria-pressed={!editionMatchAll} onClick={() => at.setEditionMatch?.('any')}>
+          <AriaButton type="button" aria-pressed={!editionMatchAll} onPress={() => at.setEditionMatch?.('any')}>
             {t('navigation:sidebarFilters.editionMatchAny')}
-          </button>
-          <button type="button" aria-pressed={editionMatchAll} onClick={() => at.setEditionMatch?.('all')}>
+          </AriaButton>
+          <AriaButton type="button" aria-pressed={editionMatchAll} onPress={() => at.setEditionMatch?.('all')}>
             {t('navigation:sidebarFilters.editionMatchAll')}
-          </button>
+          </AriaButton>
         </div>
       ) : null}
       <ChipList rows={editionRows} filterKey="edition" multi selected={editionSelected} counts={counts} host={at} />

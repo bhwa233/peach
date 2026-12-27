@@ -338,10 +338,10 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded, versions 
             <Button size="small" variant="secondary" id="openSavedFollow" onClick={actions.openSavedFollow}>{t('catalog:detailGate.openSavedFollow')}</Button>
           </div>
         ) : gate === 'metered' && !started ? (
-          <button id="gate" type="button" data-item-gate="metered" onClick={() => setStarted('clicked')}>
+          <AriaButton id="gate" type="button" data-item-gate="metered" onPress={() => setStarted('clicked')}>
             <Html html={badge} />
             <span>{t('catalog:detailGate.startStreaming', { size: sizeText(item.size) })}</span>
-          </button>
+          </AriaButton>
         ) : null}
     </div>
   );

@@ -281,6 +281,7 @@ class ReleaseFeed:
             WHERE person=? AND remote AND (?!=? OR json_extract(payload,'$.solo'))""", (person, phase, SOLO))}
         db.execute("UPDATE sync SET revision=revision+1")
         keys = [_record(db, person, item, not task["checked"], now) for item in items]
+        scan = full or not known.issuperset(keys)
         db.execute("UPDATE people SET actor=?,error='' WHERE id=?", (result["actor_id"], person))
         db.execute("DELETE FROM queue WHERE person=? AND phase=?", (person, phase))
 
@@ -290,7 +291,7 @@ class ReleaseFeed:
         if phase == RECENT:
             if page == 1 and items:
                 enqueue(LTX, 1)
-            if items and (full or not known.issuperset(keys)):
+            if items and scan:
                 enqueue(SOLO, 1)
             if more:
                 today = _today()
@@ -298,7 +299,7 @@ class ReleaseFeed:
                 # 首轮优先近一年；未知日期不证明已经越过边界。增量扫到整页已知即转历史轮查。
                 if full and not any(not item.get("date") or item["date"][:10] >= cutoff for item in items):
                     enqueue(HISTORY, page + 1)
-                elif full or not known.issuperset(keys):
+                elif scan:
                     enqueue(RECENT, page + 1)
                 else:
                     enqueue(REVISIT, max(page + 1, task["history_page"]))
@@ -313,7 +314,7 @@ class ReleaseFeed:
                 enqueue(LTX, task["ltx_page"])
             else:
                 db.execute("UPDATE people SET ltx_page=? WHERE id=?", (page + 1 if more else 2, person))
-        elif more and (phase == HISTORY or full or not known.issuperset(keys)):
+        elif more and (phase == HISTORY or scan):
             enqueue(phase, page + 1)
         if not db.execute("SELECT 1 FROM queue WHERE person=?", (person,)).fetchone():
             db.execute("UPDATE people SET checked=? WHERE id=?", (now, person))

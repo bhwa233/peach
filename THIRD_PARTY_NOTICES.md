@@ -191,6 +191,7 @@ These tools build, check or deploy Peach. They are not part of the running appli
 | @types/react | MIT | React type definitions | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | @types/react-dom | MIT | React DOM type definitions | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | @types/d3-sankey | MIT | d3-sankey type definitions | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
+| @types/node | MIT | Node.js type definitions for frontend build scripts | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | oxlint | MIT | JavaScript and TypeScript lint | [oxc-project/oxc](https://github.com/oxc-project/oxc) |
 | oxc-parser | MIT | Source text checks for interface copy | [oxc-project/oxc](https://github.com/oxc-project/oxc) |
 | @shadcn/lint | MIT | Design rules for React sources | [shadcn-ui/ui](https://github.com/shadcn-ui/ui) |

@@ -108,7 +108,7 @@ function People({ data, search, busy, send }: { data: Feed; search: string; busy
       <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-separator-border py-2 text-sm">
         <ColumnFilterAvatar person={p} /><strong>{p.name}</strong><span>{label('works')} {p.works}</span>
         <span className="text-xs text-text-secondary">{p.checked ? stamp(p.checked) : '—'}</span>
-        {p.error && <span className="text-status-orange-text">{label(p.error)}</span>}
+        {p.error && <span className="text-status-yellow-text">{label(p.error)}</span>}
         <span className="flex-1" />
         <Button size="small" variant="ghost" disabled={busy || !!p.paused} onClick={() => send({ action: 'start', person: p.id })}>{t('catalog:organizer.refresh')}</Button>
         <Button size="small" variant="ghost" disabled={busy || !!p.paused} onClick={() => send({ action: 'history', person: p.id })}>{label('history')}</Button>

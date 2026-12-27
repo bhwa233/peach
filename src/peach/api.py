@@ -861,7 +861,7 @@ def create_app(
         token=settings.token,
         proxy=settings.review_writer_proxy,
     )
-    from .release_feed import ReleaseFeed
+    from .web_release_feed import ReleaseFeed
     contract.release_feed = ReleaseFeed(contract, available=_writer(sync))
     follow_scheduler = FollowUpdateScheduler(
         settings.follow_state_root,
