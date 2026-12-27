@@ -41,19 +41,19 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
-- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews. / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评。
-- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window. / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接。
-- **Library**: Your star rating appears before the tags on each rated video card. / **馆藏**：已评分的作品卡片在标签行首显示个人星级。
+- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (sources in #9). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（来源补录见 #9）。
+- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (sources in #9). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（来源补录见 #9）。
+- **Library**: Your star rating appears before the tags on each rated video card (sources in #9). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（来源补录见 #9）。
 - **Updates**: Track update download progress in the desktop app (#5). / **更新**：桌面端可查看更新包下载进度（#5）。
 
 ### Changed / 变更
 
-- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags. / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选。
+- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags (sources in #9). / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选（来源补录见 #9）。
 
 ### Fixed / 修复
 
-- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details. / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前。
-- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect. / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询。
+- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details (sources in #9). / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前（来源补录见 #9）。
+- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect (sources in #9). / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询（来源补录见 #9）。
 
 ## [2026.12.26.1] - 2026-12-26
 
