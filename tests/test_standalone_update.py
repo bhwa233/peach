@@ -25,6 +25,40 @@ from support.ledger import fresh_ledger
 
 
 class ReleaseDownloadTests(unittest.TestCase):
+    def test_parallel_ranges_and_full_response(self):
+        data = bytes(range(251)) * 9001
+        for mode in ("ranges", "full", "wrong-range", "short", "corrupt", "unexpected-full"):
+            ranges, progress = [], []
+
+            def respond(request, mode=mode, ranges=ranges):
+                start, end = map(int, request.headers["range"].removeprefix("bytes=").split("-"))
+                ranges.append((start, end))
+                if mode == "full" or (start and mode == "unexpected-full"):
+                    return httpx.Response(200, content=data)
+                part = data[start:end + 1]
+                if start and mode == "wrong-range":
+                    start = 0
+                if start and mode == "short":
+                    part = part[:-1]
+                if start and mode == "corrupt":
+                    part = bytes(len(part))
+                return httpx.Response(206, content=part,
+                                      headers={"Content-Range": f"bytes {start}-{end}/{len(data)}"})
+
+            client = httpx.Client(transport=httpx.MockTransport(respond))
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder, patch(
+                    "peach.peach_proxy.http_client", return_value=client):
+                path = Path(folder) / "package.zip"
+                valid = mode in ("ranges", "full")
+                with nullcontext() if valid else self.assertRaises(UserValueError):
+                    update.download("https://github.com/fixture", path, len(data),
+                                    hashlib.sha256(data).hexdigest(), progress.append)
+                if valid:
+                    self.assertEqual(path.read_bytes(), data)
+                    self.assertEqual(len(ranges), 1 if mode == "full" else update.DOWNLOAD_WORKERS)
+                    self.assertEqual(progress, sorted(set(progress)))
+                    self.assertEqual(progress[-1], len(data))
+
     def test_corrupt_download_fails_without_contacting_another_source(self):
         calls = []
 
@@ -354,7 +388,7 @@ class StandaloneUpdateTests(unittest.TestCase):
         with zipfile.ZipFile(archive, "a") as package:
             package.writestr("Peach/_internal/build-info.json", json.dumps({"version":"1.0.0","commit":None,"built_at":"fixture"}))
         content = archive.read_bytes()
-        response = Mock()
+        response = Mock(status_code=200)
         response.iter_bytes.return_value = [content[:10],content[10:]]
         client = Mock()
         client.stream.return_value = nullcontext(response)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import errno
 import hashlib
@@ -238,22 +239,63 @@ def _require_standalone(root: Path) -> None:
         raise UserValueError("errors.standaloneUpdate.notStandalone")
 
 
+DOWNLOAD_CHUNK = 256 * 1024
+# GitHub Release 实测 8 路并发；每段至少一个原有读写块，避免小包拆成零碎请求。
+DOWNLOAD_WORKERS = 8
+
+
 def download(url: str, archive: Path, size: int, digest: str, progress) -> None:
     from .peach_proxy import http_client
-    checksum = hashlib.sha256()
+    parts = max(1, min(DOWNLOAD_WORKERS, size // DOWNLOAD_CHUNK))
     received = 0
-    with http_client(follow_redirects=True, timeout=30) as client, client.stream("GET", url) as response:
+    lock = threading.Lock()
+
+    def stream(start, end):
+        headers = {"Accept-Encoding": "identity"}
+        if parts > 1:
+            headers["Range"] = f"bytes={start}-{end - 1}"
+        return client.stream("GET", url, headers=headers)
+
+    def write_part(response, start, end):
+        nonlocal received
         response.raise_for_status()
-        with archive.open("wb") as output:
-            for chunk in response.iter_bytes(256 * 1024):
-                received += len(chunk)
-                if received > size:
-                    raise UserValueError("errors.standaloneUpdate.sizeMismatch")
+        if response.status_code == 206:
+            if response.headers.get("Content-Range") != f"bytes {start}-{end - 1}/{size}":
+                raise UserValueError("errors.standaloneUpdate.sizeMismatch")
+        elif response.status_code != 200 or start or end != size:
+            raise UserValueError("errors.standaloneUpdate.sizeMismatch")
+        for chunk in response.iter_bytes(DOWNLOAD_CHUNK):
+            if start + len(chunk) > end:
+                raise UserValueError("errors.standaloneUpdate.sizeMismatch")
+            with lock:
+                output.seek(start)
                 output.write(chunk)
-                checksum.update(chunk)
+                received += len(chunk)
                 progress(received)
-    if received != size or checksum.hexdigest() != digest:
-        raise UserValueError("errors.standaloneUpdate.checksumFailed")
+            start += len(chunk)
+        if start != end:
+            raise UserValueError("errors.standaloneUpdate.checksumFailed")
+
+    def fetch(index):
+        start, end = size * index // parts, size * (index + 1) // parts
+        with stream(start, end) as response:
+            write_part(response, start, end)
+
+    with http_client(follow_redirects=True, timeout=30) as client, stream(0, size // parts) as first:
+        first.raise_for_status()
+        with archive.open("wb") as output:
+            # HTTP 允许忽略 Range 并返回完整的 200 响应，直接消费它，避免重复下载。
+            if parts == 1 or first.status_code == 200:
+                write_part(first, 0, size)
+            else:
+                with ThreadPoolExecutor(max_workers=parts - 1) as pool:
+                    pending = [pool.submit(fetch, index) for index in range(1, parts)]
+                    write_part(first, 0, size // parts)
+                    for future in pending:
+                        future.result()
+    with archive.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+            raise UserValueError("errors.standaloneUpdate.checksumFailed")
 
 
 def prepare_tools(stage: Path, target: Path, transaction: Path, release: dict, data: dict,
