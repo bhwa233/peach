@@ -164,14 +164,15 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
         followed = _load_followed_names(connection)
         rows = connection.execute(
             "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
-            "path, size, width, height, vcodec, creator "
+            "path, size, width, height, vcodec, creator, medium "
             "FROM asset WHERE disposal IS NULL"
         ).fetchall()
     for row in rows:
         creator = str(row["creator"] or "").strip()
+        code = row["code"] or (release_code_from_filename(row["name"]) if row["medium"] == "video" else "")
         asset = {
             "id": int(row["id"]),
-            "code": str(row["code"] or ""),
+            "code": str(code or ""),
             "title": str(row["title"] or ""),
             "path": str(row["path"] or ""),
             "size": int(row["size"] or 0),

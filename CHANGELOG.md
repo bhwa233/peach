@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Following**: Newly imported videos open from their cards and notifications while metadata is still loading (#14). / **关注**：刚入库的视频在资料补齐前也能从卡片和通知打开（#14）。
+
 ## [2026.12.27.6] - 2026-12-27
 
 ### Added / 新增

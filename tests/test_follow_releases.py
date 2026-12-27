@@ -504,14 +504,22 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual(initial["notices"], self.read(center="1")["notices"])
         self.assertEqual(initial["subscriptions"][0]["state"], "matched")
         with self.contract.write_transaction() as db:
-            aid = db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium,code)
-                VALUES('local','found','EXM-156.mp4',500,'2026-12-26','video','EXM-156')""").lastrowid
+            # 迅雷刚登记文件时只有文件名，元数据队列尚未填入番号。
+            aid = db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium)
+                VALUES('local','found','EXM-156.mp4',500,'2026-12-26','video')""").lastrowid
             wants.reconcile(db, [aid])
         self.feed.ingested("EXM-156", aid)
         center = self.read(center="1")
         self.assertEqual(center["subscriptions"][0]["state"], "acquired")
         reminders = [r for group in center["notices"] for r in group if r["code"] == "EXM-156"]
         self.assertEqual([r["kind"] for r in reminders], ["ingested"])
+        self.assertEqual(reminders[0]["value"]["asset"], aid)
+        self.assertTrue(center["subscriptions"][0]["owned"])
+        card, = [r for r in self.read()["items"] if r["code"] == "EXM-156"]
+        self.assertEqual(card["asset_id"], aid)
+        self.send("subscribe", code="EXM-156", criteria={"height": 2160})
+        with self.contract.read_connection() as db:
+            self.assertEqual(wants.list_rows(db)[0]["state"], "acquired")
         self.send("dismiss", alerts=reminders)
         self.assertFalse(any(r["code"] == "EXM-156" for g in self.read(center="1")["notices"] for r in g))
         self.send("dismiss", alerts=reminders, restore=True)
