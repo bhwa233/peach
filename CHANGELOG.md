@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Changed / 变更
+
+- **Following**: Release updates now cover only the past month and upcoming titles, skipping older pages. / **关注**：新作动态只显示近一个月和待发售的作品，停止补查历史作品。
+
 ## [2026.12.27.4] - 2026-12-27
 
 ### Fixed / 修复
