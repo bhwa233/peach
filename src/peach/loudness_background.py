@@ -19,7 +19,7 @@ from .update_tasks import state_for
 
 LOGGER = logging.getLogger(__name__)
 CHECK_SECONDS = 5
-MEDIA_FLAGS = {"remux": "playback_cache_idle", "preview": "previews_idle", "timeline": "timeline_idle", "photo": "images_idle",
+MEDIA_FLAGS = {"remux": "playback_cache_idle", "photo": "images_idle",
                "cover": "images_idle", "avatar": "images_idle"}
 
 
@@ -103,9 +103,9 @@ class LoudnessQueue:
             with self.lock:
                 state = self._read()
                 preferences = state.get("preferences", {})
-                video = [name for name in ("preview", "timeline", "remux") if preferences.get(MEDIA_FLAGS[name])]
+                remux = preferences.get("playback_cache_idle")
                 photos = preferences.get("images_idle")
-                if not (video or photos or state["enabled"]):
+                if not (remux or photos or state["enabled"]):
                     return
                 entries = []
                 for start in range(0, len(asset_ids), 900):
@@ -115,7 +115,8 @@ class LoudnessQueue:
                         "AND medium IN ('video', 'image') AND id IN (" + ",".join("?" * len(ids)) + ")", ids,
                     ):
                         if medium == "video":
-                            entries.extend(f"{kind}:{identity}" for kind in video)
+                            if remux:
+                                entries.append(f"remux:{identity}")
                             if state["enabled"]:
                                 entries.append(str(identity))
                         elif photos:
@@ -137,8 +138,8 @@ class LoudnessQueue:
         kind = key.partition(":")[0]
         flag = MEDIA_FLAGS.get(kind)
         if kinds is None:
-            return flag is None
-        return kind in kinds and state.get("preferences", {}).get(flag)
+            return key.isdecimal()
+        return flag is not None and kind in kinds and state.get("preferences", {}).get(flag)
 
     def complete(self, entry: tuple[str, str]) -> None:
         with self.lock:

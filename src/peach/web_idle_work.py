@@ -1,4 +1,4 @@
-"""网页服务空闲时生成本地预览和缩略图，预先准备页面数据。"""
+"""空闲时准备播放缓存、图片缩略图与页面数据。"""
 from __future__ import annotations
 
 import logging
@@ -10,7 +10,10 @@ from .jobs import DiskSpaceDenied
 from .library_processing import ProcessingBusy, _processing_lock
 from .loudness_background import MEDIA_FLAGS
 from .media import MediaNotFound, MediaUnavailable
+from .media_processing_policy import metadata_only
+from .media_sources import cost_for
 from .playback_loudness import local_video
+from .strm import skip_background_read
 from .streaming import StreamSessionRegistry
 from .transcodes import TranscodeCancelled, TranscodeCapacityDenied, TranscodeUnavailable
 from .update_tasks import is_pausing
@@ -53,7 +56,7 @@ class IdleWork:
     def _allowed(self, flag: str) -> bool:
         if self.stopping() or not self.idle() or is_pausing(self.contract.db_path):
             return False
-        if flag == "playback_cache_idle":
+        if flag == "playback_cache_idle" and metadata_only(self.contract.follow_state_root):
             return False
         prefs = self.queue.preferences()
         return prefs[flag] and window_open(prefs["window"])
@@ -65,7 +68,7 @@ class IdleWork:
             return
         if not self.processing.ready() or self.stopping() or not self.idle() or is_pausing(self.contract.db_path):
             return
-        if self.resolver.ffmpeg() is None:
+        if metadata_only(self.contract.follow_state_root) or self.resolver.ffmpeg() is None:
             kinds.discard("remux")
         if kinds & {"cover", "avatar"} and self._allowed("images_idle"):
             self._collect_image_changes()
@@ -108,14 +111,11 @@ class IdleWork:
         kind, _, identity = key.partition(":")
         try:
             with _processing_lock(self.config, background=True, active=lambda: self._allowed(MEDIA_FLAGS[kind])) as active:
-                def checkpoint():
-                    if not active():
-                        raise InterruptedError
-                    self.guard.check()
-
-                checkpoint()
+                if not active():
+                    raise InterruptedError
+                self.guard.check()
                 if kind == "remux":
-                    self._video(kind, int(identity), checkpoint, active)
+                    self._remux(int(identity), active)
                 else:
                     self._image(kind, identity)
         except (DiskSpaceDenied, ProcessingBusy, InterruptedError, TranscodeCapacityDenied, TranscodeCancelled):
@@ -125,27 +125,25 @@ class IdleWork:
             LOGGER.warning("Idle processing failed for %s", kind, exc_info=True)
         self.queue.complete(entry)
 
-    def _video(self, kind, asset_id, checkpoint, active):
+    def _remux(self, asset_id, active):
         with self.contract.database.read_connection() as connection:
             row = connection.execute(
-                "SELECT id,path,name,duration,location,snapshot_path FROM asset "
+                "SELECT path FROM asset "
                 "WHERE id=? AND medium='video' AND location='local' AND disposal IS NULL", (asset_id,),
             ).fetchone()
-        if row is None:
+        if row is None or skip_background_read(row[0]) or cost_for('local', row[0], self.config) != 'free':
             return
         located = local_video(self.engine, asset_id)
         if located is None:
             return
         path, stat = located
-        if kind == "remux":
-            if self.transcodes.has_cached_remux(asset_id, stat):
-                return
-            session = _IdleRemuxSession(active)
-            decode = frozenset({"hevc", "hevc10"})
-            if self.transcodes.remuxes(path, session="idle-remux", registry=session, stat=stat, decode=decode):
-                self.transcodes.browser_path(asset_id, path, session="idle-remux", registry=session,
-                                             stat=stat, decode=decode, remux_only=True)
+        if self.transcodes.has_cached_remux(asset_id, stat):
             return
+        session = _IdleRemuxSession(active)
+        decode = frozenset({"hevc", "hevc10"})
+        if self.transcodes.remuxes(path, session="idle-remux", registry=session, stat=stat, decode=decode):
+            self.transcodes.browser_path(asset_id, path, session="idle-remux", registry=session,
+                                         stat=stat, decode=decode, remux_only=True)
 
     def _image(self, kind, identity):
         if kind == "photo":

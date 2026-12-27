@@ -24,7 +24,7 @@ LOGGER = logging.getLogger(__name__)
 PUBLIC_FIELDS = frozenset({
     'library_id', 'library_name', 'run_id', 'status', 'outcome', 'speed_mode', 'eta_seconds_min', 'eta_seconds_max', 'eta_kind',
     'eta_scope', 'eta_scope_code', 'eta_initial', 'job_id', 'stage', 'stage_code', 'requested_stage', 'steps', 'checked', 'total',
-    'scanned', 'scanned_bytes', 'identified', 'candidates', 'auto_applied', 'covers', 'new_asset_count', 'registered_count',
+    'scanned', 'scanned_bytes', 'identified', 'candidates', 'auto_applied', 'covers', 'registered_count',
     'performer_aliases', 'performer_avatars', 'performer_profile_conflicts',
     'performer_profile_failed', 'error', 'error_code', 'error_params', 'issue_count', 'paused_count', 'issue_preview',
     'issues_log', 'issues_truncated', 'retryable_asset_ids', 'notes', 'current_asset_id',
@@ -749,7 +749,7 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
 
         def report(state):
             nonlocal published
-            counts = tuple(state.get(key, 0) for key in ('new_asset_count', 'covers', 'auto_applied'))
+            counts = tuple(state.get(key, 0) for key in ('registered_count', 'covers', 'auto_applied'))
             if counts != published:
                 contract.cache_bust()
                 published = counts

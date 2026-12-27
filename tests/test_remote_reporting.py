@@ -980,24 +980,6 @@ class RemoteReportingTests(unittest.TestCase):
             frames = send.call_args.args[1]['exception']['values'][0]['stacktrace']['frames']
             self.assertEqual(frames, [{'filename': 'peach-app.js', 'abs_path': 'app:///peach-app.js', 'lineno': 12, 'colno': 34}])
 
-    def test_preview_environment_conditions_preserve_guidance_and_local_issue(self):
-        from peach import library_processing
-        from peach.previews import PreviewUnavailable
-        resolver = mock.Mock()
-        resolver.ffmpeg.return_value = None
-        row = {'id': 1, 'path': str(self.root / 'missing.mp4'), 'location': 'local', 'name': 'missing.mp4'}
-        with self.assertRaises(PreviewUnavailable) as raised:
-            library_processing._generate_preview(self.config, row, mock.Mock(), resolver, progress=lambda: None)
-        issue = mock.Mock()
-        with mock.patch.object(reporting, 'send') as send, \
-                mock.patch.object(library_processing, '_generate_preview', side_effect=raised.exception):
-            made = library_processing._generate_previews(self.config, [row], mock.Mock(),
-                update=mock.Mock(), issue=issue, guard=mock.Mock())
-        self.assertEqual(made, 0)
-        self.assertIn('FFmpeg', library_processing.phrase_text(issue.call_args.args[1]))
-        self.assertTrue(issue.call_args.kwargs['retryable'])
-        send.assert_not_called()
-
     def test_sdk_wire_payload_has_no_local_context_or_consent_path(self):
         from sentry_sdk.transport import HttpTransport
         sent = []

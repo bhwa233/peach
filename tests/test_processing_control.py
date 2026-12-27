@@ -214,7 +214,7 @@ class ProcessingControlTests(unittest.TestCase):
             estimate.update(state)
         self.assertEqual(state['eta_scope'], '整趟任务')
         self.assertTrue(state['eta_initial'])
-        self.assertGreater(state['eta_seconds_min'], 40)
+        self.assertEqual(state['eta_seconds_min'], 35)
         state.update(checked=0, total=2, **stage_fields('library.fetchMetadata'), estimate_pending={'metadata': 2})
         with patch('peach.processing_control.time.monotonic', return_value=120):
             estimate.update(state)

@@ -7,15 +7,12 @@ from peach import diagnostic_browser, diagnostic_exceptions, remote_reporting
 
 
 class ReportingProjectionTests(unittest.TestCase):
-    def test_media_categories_survive_preview_scrubbing_and_read_subprocess_stderr(self):
+    def test_media_categories_and_privacy_for_subprocess_stderr(self):
         import subprocess
-        from peach.library_processing import _PreviewCaptureError
-        error = _PreviewCaptureError({'reason': 'ffmpeg_error', 'returncode': 1,
-                                     'stderr': '/private/media/movie.mp4: Invalid data found when processing input'})
-        self.assertEqual(error.diagnostics['failure_category'], 'invalid_media')
-        self.assertNotIn('private', json.dumps(error.diagnostics))
+        error = subprocess.CalledProcessError(1, 'ffprobe',
+            stderr=b'/private/media/movie.mp4: Invalid data found when processing input')
         with mock.patch.object(remote_reporting, 'send') as send:
-            remote_reporting.capture('library-preview', error)
+            remote_reporting.capture('media-probe', error)
             self.assertEqual(send.call_args.kwargs, {'count_only': True})
             self.assertEqual(send.call_args.args[1]['tags']['condition'], 'invalid_media')
             self.assertNotIn('private', json.dumps(send.call_args.args[1]))

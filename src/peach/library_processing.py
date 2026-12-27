@@ -87,7 +87,7 @@ LABELS = {field: interface_text.text(f'server:{code}') for field, code in FIELD_
 #: 状态里最多保留这么多条问题；完整问题写在任务专属 JSONL 里，接口分页读取。
 ISSUE_PREVIEW_LIMIT = 20
 
-#: 扫描、资料与预览共用的阶段名，同时用于接口和页面。
+#: 扫描与资料采集共用的阶段名，同时用于接口和页面。
 SCAN_STAGE, COLLECT_STAGE, ALL_STAGES = 'scan', 'collect', 'all'
 METADATA_STAGE = 'metadata'
 #: 只补封面：本地检查照做（认番号、装本地海报），联网只走封面那一步，资料一项不问，配额全用在图上。
@@ -2827,7 +2827,7 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
                     count = len(value.get('result', value)['new_ids'])
                     if count != published:
                         published = count
-                        update(new_asset_count=len(result.new_ids) + count)
+                        update(registered_count=len(result.new_ids) + count)
                 try:
                     timings = ScanTimings()
                     with MountWorker() as reader:
@@ -3773,7 +3773,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                      **stage_fields('library.checkCompanions' if retrying else 'library.scanFiles'),
                      checked=0, total=0, scanned=0, scanned_bytes=0, probed=0, identified=0, candidates=0, covers=0,
                      registered_count=0,
-                     requested_stage=stage, asset_ids=scope_ids, incremental=incremental, new_asset_count=0,
+                     requested_stage=stage, asset_ids=scope_ids, incremental=incremental,
                      directory=directory,
                      library_id=library_id, library_name=config.library_catalog.get(library_id, {}).get('name', ''),
                      issue_count=0, paused_count=0, issue_preview=[], issues_truncated=False,
@@ -3868,6 +3868,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 return state
             _prepare_processing_media(config, db_path, judgement_database, locations, sources,
                                       scope_ids, protected_ids, stage, state, update)
+            traffic.finish_work('media')
             finish_step('inspect')
             if stage == SCAN_STAGE:
                 # `checked`／`total` 在探时长时借给进度条用过；只扫描这一段没有采集，读数归零。

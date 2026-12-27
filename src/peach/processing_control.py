@@ -458,6 +458,8 @@ class ProcessingEstimate:
         low = high = 0
         rough = False
         for key, count in pending.items():
+            if key == 'previews':  # 旧任务断点含有已取消的抽帧工作量。
+                continue
             remaining = max(0, total - done) if key == phase else count
             if remaining <= 0:
                 continue
