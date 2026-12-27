@@ -155,21 +155,21 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
         </>}
       </div>
     </article>)}
-    {upgrades && comparisons.map(r => <article key={r.key} data-upgrade-code={r.code}
+    {upgrades && comparisons.map(({ local: copy, ...r }) => <article key={r.key} data-upgrade-code={r.code}
       className="flex flex-col gap-3 rounded-xl border border-separator-border p-4">
       <div className="flex flex-wrap items-baseline gap-3">
-        <a className="font-semibold hover:underline" href={'/assets/' + r.local.id}>{r.code}</a>
+        <a className="font-semibold hover:underline" href={'/assets/' + copy.id}>{r.code}</a>
         <span className="text-sm text-accent-500">{r.reasons.map(k => label('better.' + k)).join(' · ')}</span>
       </div>
       <div className="inline-grid w-full gap-3 text-sm sm:grid-cols-2">
-        {[r.local, r.candidate].map((item, i) => <div key={i} className="rounded-lg bg-background-secondary-default p-3">
+        {[copy, r.candidate].map((item, i) => <div key={i} className="rounded-lg bg-background-secondary-default p-3">
           <p className="mb-1 text-xs text-text-secondary">{label(i ? 'available' : 'local')}</p>
           <p>{evidenceLabel(item)}</p>
           {item.name && <p className="mt-1 truncate text-xs text-text-secondary" title={item.name}>{item.name}</p>}
         </div>)}
       </div>
       <div className="flex flex-wrap items-center gap-2">{dismiss(r.key, 'upgrade')}<WatchButton code={r.code} owned />
-        {searchButton(r, evidenceLabel(r.local))}</div>
+        {searchButton(r, evidenceLabel(copy))}</div>
     </article>)}
     {editing && <WatchDialog code={editing.code} owned={editing.owned}
       sub={center.subscriptions.find(r => r.code === editing.code)} close={() => { setEditing(null); setCode('') }} />}

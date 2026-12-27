@@ -6,8 +6,8 @@ import re
 import time
 from urllib.parse import quote
 
-from . import entry_links, javdb
-from .catalog_rules import release_identity
+from . import entry_links, feeds, javdb
+from .catalog_rules import release_code_from_text, release_identity
 from .scraping_access import with_account
 from .sources.javdb import page_reader
 from .user_messages import UserValueError
@@ -70,9 +70,14 @@ def search(contract, person, query, actor):
     with with_account(), page_reader(contract.follow_secrets_root) as read:
         if not actor:
             return javdb.search_cards(read("/search?f=actor&q=" + quote(query.strip(), safe="")))[:12]
-        from .web_jav_catalog import _actor_page
         path = "/actors/" + actor
         page = read(path)
-        items = _actor_page(page, path, 1, [])["items"]
+        identity_on_page = javdb.actor_id(page)
+        if identity_on_page and identity_on_page != actor:
+            raise UserValueError("errors.javdbPublic.identityMismatch")
+        parsed = feeds.parse_javdb_actor(page, javdb.BASE.rstrip("/") + path)
+        if parsed is None:
+            raise UserValueError("errors.javdbPublic.unrecognizedFormat")
+        items = [release_code_from_text(r.title) for r in parsed.entries]
         return [dict(id=actor, names=javdb.all_names(page)[:8], inspected=True,
-                     overlap=[r["code"] for r in items if release_identity(r["code"]) in codes][:8])]
+                     overlap=[code for code in items if code and release_identity(code) in codes][:8])]

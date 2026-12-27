@@ -5,8 +5,8 @@ import json
 import time
 from datetime import date, timedelta
 
-from . import wants, web_xunlei
-from .catalog_rules import release_identity
+from . import wants
+from .catalog_rules import classify_video_editions, release_identity
 from .magnet_chain import size_bytes
 from .resource_search import qualities
 from .user_messages import UserValueError
@@ -45,7 +45,7 @@ def resource(row, code):
     name = str(row.get("name") or "")
     tags = [*(row.get("attributes") or ()), *(row.get("edition_badges") or ())]
     quality = qualities(name, tags, code)
-    editions = web_xunlei.classify_video_editions(name, " ".join(tags), code=code)
+    editions = classify_video_editions(name, " ".join(tags), code=code)
     height = row.get("resolution")
     if type(height) is not int:
         height = quality["resolution"]
@@ -79,7 +79,7 @@ def evidence(spec, work, day, today, resources):
 
 
 def local_version(asset):
-    tags = web_xunlei.classify_video_editions(asset["name"], asset["path"], asset["width"],
+    tags = classify_video_editions(asset["name"], asset["path"], asset["width"],
                                                 asset["height"], asset["code"])
     return dict(id=asset["id"], height=2160 if "4k" in tags else int(asset["height"] or 0),
                 size=asset["size"] or 0, cn=bool({"cn", "uc"}.intersection(tags)), ltx="ltx" in tags)
@@ -216,7 +216,7 @@ def watch_state(db, sub, want, versions, work, day, today, saved, resources):
 
 
 def targets(feed):
-    from .web_activity import DEFAULT_PROFILE_ID
+    from .profiles import DEFAULT_PROFILE_ID
     with feed.contract.read_connection() as conn:
         wanted = {r["id"]: dict(r) for r in conn.execute(
             "SELECT id,code,title,state,release_date FROM want_item WHERE code IS NOT NULL")}

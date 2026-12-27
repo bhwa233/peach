@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
 from .sources.dmm import JST
-from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_UC_EXACT, EDITION_RE_CRACKED, EDITION_RE_CN)
+from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_CN, classify_video_editions)
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
 from .downloads_xunlei import (
@@ -109,41 +109,6 @@ def _text_quality_flags(text: str) -> dict[str, bool]:
         "is_uc": bool(EDITION_RE_UC.search(sample)),
         "is_cn": bool(EDITION_RE_CN.search(sample)),
     }
-
-
-def classify_video_editions(
-    name: Any,
-    path: Any = "",
-    width: Any = 0,
-    height: Any = 0,
-    code: Any = "",
-) -> list[str]:
-    """识别单个作品文件的组合规格标签：ltx / 4k / uc / cracked / cn；全无则返回 ['ordinary']。"""
-    sample = f"{name or ''} {path or ''}"
-    code_str = str(code or "").strip()
-    after_code = sample
-    if code_str:
-        idx = sample.upper().find(code_str.upper())
-        if idx >= 0:
-            after_code = sample[idx + len(code_str):]
-    w, h = int(width or 0), int(height or 0)
-    is_ltx = bool(EDITION_RE_LTX.search(after_code))
-    is_4k = w >= 3800 or h >= 2100 or bool(EDITION_RE_4K.search(after_code))
-    is_uc_exact = bool(EDITION_RE_UC_EXACT.search(after_code))
-    is_cracked = bool(EDITION_RE_CRACKED.search(after_code))
-    is_cn = bool(EDITION_RE_CN.search(after_code))
-    tags: list[str] = []
-    if is_ltx:
-        tags.append("ltx")
-    if is_4k:
-        tags.append("4k")
-    if is_uc_exact or (is_cracked and is_cn):
-        tags.append("uc")
-    elif is_cracked:
-        tags.append("cracked")
-    elif is_cn:
-        tags.append("cn")
-    return tags or ["ordinary"]
 
 
 def _format_first_seen_date(value: Any) -> str:
