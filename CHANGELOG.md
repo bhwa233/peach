@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Following**: A release card opens an available local copy when the newest file is missing. / **关注**：同一作品的最新文件失联时，新作卡片会打开仍可读取的本地版本。
+
 ## [2026.12.27.2] - 2026-12-27
 
 ### Added / 新增

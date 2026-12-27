@@ -14,6 +14,8 @@ from . import web_catalog, web_entity, web_jav_catalog, web_xunlei
 from .catalog_rules import release_identity
 from .follow_scheduler import FollowScheduleConfig, FollowUpdateScheduler
 from .jobs import BackgroundJob
+from .media import MediaUnavailable
+from .repository import MediaAsset
 from .scraping_access import SourcePaused
 from .source_checks import check_javdb_session
 from .sources.base import FailureReason, SourceFailure
@@ -87,8 +89,9 @@ def _record(db, person, work, baseline, now):
 
 
 class ReleaseFeed:
-    def __init__(self, contract, available):
+    def __init__(self, contract, filesystem, available):
         self.contract = contract
+        self.filesystem = filesystem
         self.path = contract.follow_state_root / "release-feed.sqlite3"
         self.available = available
         self.job = BackgroundJob("release-feed")
@@ -339,11 +342,23 @@ class ReleaseFeed:
         # 同步期间每条增量都会投影入库状态；仅在资产变化后重读馆藏。
         ids = {}
         with self.contract.read_connection() as conn:
-            for asset in conn.execute("""SELECT id,code,name,path,width,height,duration,size,vcodec FROM asset
+            for asset in conn.execute("""SELECT id,code,name,path,location,width,height,duration,size,vcodec FROM asset
                     WHERE medium='video' AND disposal IS NULL AND location!='online' AND code!=''
                     ORDER BY first_seen DESC,id DESC"""):
-                ids.setdefault(release_identity(asset["code"]), asset)
+                ids.setdefault(release_identity(asset["code"]), []).append(asset)
         return ids
+
+    def choose_asset(self, copies):
+        # 较新的记录可能已失联。只有多版本才需要在生成卡片时按播放端的授权路径检查，
+        # 不缓存挂载状态；若全部失联，保留原首选记录，详情仍能显示缺失原因和资源同步入口。
+        if len(copies) > 1:
+            for asset in copies:
+                try:
+                    self.filesystem.file_for(MediaAsset(asset["id"], asset["path"], None, asset["location"]))
+                except MediaUnavailable:
+                    continue
+                return asset
+        return copies[0]
 
     def read(self, args):
         if not self.available or not self.path.exists():
@@ -394,7 +409,7 @@ class ReleaseFeed:
                         changed=stored["changed"], unread=bool(stored["unread"]), solo=bool(work.get("solo")),
                         release_state=work["state"], editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
             if stored["key"] in ids:
-                asset = ids[stored["key"]]
+                asset = self.choose_asset(ids[stored["key"]])
                 editions = web_xunlei.classify_video_editions(
                     asset["name"], asset["path"], asset["width"], asset["height"], asset["code"])
                 item.update(asset_id=asset["id"], status="owned", name=asset["name"],
