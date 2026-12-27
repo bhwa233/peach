@@ -16,6 +16,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.27.9] - 2026-12-27
+
 ### Added / 新增
 
 - **Playback**: Drag any edge or corner to resize the desktop player. It remembers your size and can show the file in its folder (#17). / **播放**：桌面播放器支持拖动四边和四角并记住宽高，详情栏可直接打开文件所在文件夹（#17）。
@@ -1721,7 +1723,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...HEAD
+[2026.12.27.9]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...v2026.12.27.9
 [2026.12.27.8]: https://github.com/bhwa233/peach/compare/v2026.12.27.7...v2026.12.27.8
 [2026.12.27.7]: https://github.com/bhwa233/peach/compare/v2026.12.27.6...v2026.12.27.7
 [2026.12.27.6]: https://github.com/bhwa233/peach/compare/v2026.12.27.5...v2026.12.27.6
