@@ -43,7 +43,7 @@ export function mountPreviewPlayer(video: HTMLVideoElement, source: PlayerSource
     current.ready(() => {
       if (released || current.isDisposed()) return;
       mountPlayerQualityControl(current, video);
-      mountPlayerSeekPreview(current, null, { thumbnail: false });
+      mountPlayerSeekPreview(current, null);
       mountPlayerSpinner(current);
     });
     current.src(source);

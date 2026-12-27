@@ -122,7 +122,6 @@ body[data-detail-open]{overflow:hidden}
 [data-detail-continuation] [data-media-card][data-variant="next"]::before{content:"";position:absolute;inset:-8px;z-index:-1;
   border-radius:calc(var(--surface-radius) + 8px);background:var(--library-hover,var(--hover));opacity:var(--card-hover-active,0);pointer-events:none;
   transition:opacity .15s ease}
-.peach-react [data-detail-continuation] [data-media-card][data-variant="next"][data-longhover]{transform:none;filter:none}
 [data-detail-continuation]:has(>[data-mix-queue]) [data-media-card][data-variant="next"] [data-media-pic]{aspect-ratio:16/9}
 [data-mix-queue]{min-width:0;max-height:76vh;display:flex;flex-direction:column;border-left:1px solid var(--line-soft);
   background:var(--surface)}
@@ -284,7 +283,6 @@ body[data-detail-open]{overflow:hidden}
 [data-miniplayer-frame] .video-js .vjs-tech{object-fit:contain}
 [data-miniplayer-frame] .video-js :is(.vjs-big-play-button,.vjs-peach-bezel,.vjs-peach-settings-menu,.vjs-peach-tooltip,.vjs-loading-spinner,.vjs-text-track-display){display:none!important}
 /* 拖动预览与详情同一块，框收到窄屏那一档：小窗 400 宽，预览要整块落在画面里。时间由它报，原生时刻浮签不再重复。 */
-[data-miniplayer-frame] .vjs-peach-seek-frame{--seek-max-w:160px;--seek-max-h:120px}
 [data-miniplayer-frame] .video-js .vjs-mouse-display{display:none!important}
 [data-miniplayer-frame] .video-js .vjs-control-bar{position:absolute;left:0;right:0;top:auto;bottom:0;z-index:2;display:flex;width:auto;height:5px;padding:0;
   background:transparent;opacity:1!important;visibility:visible!important;pointer-events:auto!important;transition:none}

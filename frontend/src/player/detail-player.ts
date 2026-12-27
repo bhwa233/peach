@@ -290,7 +290,7 @@ export async function mountDetailPlayer(
       const size = Number(next?.size) || 0;
       if (size > 0 && !mediaSize) { mediaSize = size; meter.bitrate = averageBitrate(size, item.duration) }
     }).catch(() => {});
-    mountPlayerSeekPreview(player, item, { thumbnail: !options.source });
+    mountPlayerSeekPreview(player, item);
     if (!options.guidePreview) mountPlayerMediaSession(player, item);
     mountPlayerSpinner(player);
     if (!options.source) mountPlayerSubtitles(player, item.id);

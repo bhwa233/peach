@@ -11,7 +11,7 @@ export type { ActivityKind } from './ui-kit/activity-motion';
 /** 排队、等外部 → Clock；搜索、检查、探测 → Radar；传输 → LinearDots；写入入库 → Gather；整理、分析 → Blocks。 */
 const TABLE: Record<ActivityKind, readonly string[]> = {
   clock: [
-    'stage:job.waitingForUpdate', 'stage:library.startAll', 'stage:library.startCollect', 'stage:library.startPreviews',
+    'stage:job.waitingForUpdate', 'stage:library.startAll', 'stage:library.startCollect',
     'stage:library.startScan',
   ],
   radar: [
@@ -36,9 +36,9 @@ const TABLE: Record<ActivityKind, readonly string[]> = {
   ],
   blocks: [
     'organize', 'batch', 'library-processing', 'media-repair', 'mp4-header-repair', 'taste-refresh', 'diagnostic-export',
-    'amane-bridge', 'timeline-thumbnails', 'upgrade-library', 'upgrade-repairs', 'follow-evidence-reclaim', 'follow-backfill',
+    'amane-bridge', 'upgrade-library', 'upgrade-repairs', 'follow-evidence-reclaim', 'follow-backfill',
     'cover-artwork-repair',
-    'stage:library.preparePreviews', 'stage:library.makePreviews', 'stage:backup.migrateBackup', 'stage:mediaRepair.repair',
+    'stage:backup.migrateBackup', 'stage:mediaRepair.repair',
     'stage:organize.running', 'stage:organize.rollingBack', 'stage:download.isolateExtras',
     'step:media',
   ],

@@ -78,8 +78,7 @@ def download_route(metered):
 
 
 class ProcessingTraffic:
-    def __init__(self, config, db_path, stage, asset_ids=None, *, resume_state=None, inventory_rows=(),
-                 allow_metered=False):
+    def __init__(self, config, db_path, stage, asset_ids=None, *, resume_state=None, inventory_rows=()):
         self.config, self.db_path, self.stage, self.asset_ids = config, db_path, stage, asset_ids
         self.lock = threading.RLock()
         self.publish = lambda: None
@@ -117,8 +116,7 @@ class ProcessingTraffic:
         from .library_processing import _configured_code_patterns, _processing_settings, source_budget_settings
         settings = _processing_settings(db_path)
         self.plan = TrafficPlan(config, stage, self._media_key,
-                                code_patterns=_configured_code_patterns(settings.get('codePatterns')),
-                                allow_metered=allow_metered)
+                                code_patterns=_configured_code_patterns(settings.get('codePatterns')))
         self.plan.budget_bytes = source_budget_settings(settings)['sourceBudgetGigabytes'] * 1024 ** 3
         from .processing_storage import ProcessingStorage
         self.storage = ProcessingStorage(config)

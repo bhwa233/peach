@@ -48,10 +48,17 @@ export function useLibraryProcessingJob(
     previous.current = state;
     const witnessed = was?.job_id === state.job_id && processingActive(was) && !processingActive(state);
     if (witnessed) setSettled(state);
+    // 只由常驻任务面刷新目录。入库、资料写入和封面落盘都可能发生在任务结束之前。
+    const previousJob = was?.job_id === state.job_id ? was : undefined;
+    const changed = state.registered_count !== previousJob?.registered_count
+      || state.covers !== previousJob?.covers || state.auto_applied !== previousJob?.auto_applied;
+    if (driver && (witnessed || (processingActive(state) && changed))) {
+      void queryClient.invalidateQueries({ queryKey: ['catalog-grid'] });
+    }
     /* 任务面还要认「刚结束」：首次引导那一趟常在跳到目录页之前就跑完，它从没见过
        「运行中」。卡片只认自己看着跑完的那一趟。 */
     if (witnessed || mode === 'notice') announceCompletion(state, toast, witnessed);
-  }, [state, mode, toast]);
+  }, [state, mode, toast, driver]);
 
   return { job, settled: settled?.job_id === state?.job_id ? settled : null, forget: () => setSettled(null) };
 }

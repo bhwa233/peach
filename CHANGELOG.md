@@ -16,6 +16,14 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Changed / 变更
+
+- **Library**: New files appear as soon as they are registered while metadata and covers continue in the background. / **馆藏**：新文件登记后立即显示，资料与封面在后台继续补全。
+
+### Removed / 移除
+
+- **Library**: Removed local video preview generation, timeline thumbnails, and preview settings while keeping official online samples and playback. / **馆藏**：移除本地视频预览生成、时间轴缩略图和预览设置，保留官方在线样片与正片播放。
+
 ## [2026.12.27.1] - 2026-12-27
 
 ### Changed / 变更
@@ -33,19 +41,19 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
-- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews. / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评。
-- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window. / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接。
-- **Library**: Your star rating appears before the tags on each rated video card. / **馆藏**：已评分的作品卡片在标签行首显示个人星级。
+- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (#5). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（#5）。
+- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (#5). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（#5）。
+- **Library**: Your star rating appears before the tags on each rated video card (#5). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（#5）。
 - **Updates**: Track update download progress in the desktop app (#5). / **更新**：桌面端可查看更新包下载进度（#5）。
 
 ### Changed / 变更
 
-- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags. / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选。
+- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags (#5). / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选（#5）。
 
 ### Fixed / 修复
 
-- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details. / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前。
-- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect. / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询。
+- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details (#5). / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前（#5）。
+- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect (#5). / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询（#5）。
 
 ## [2026.12.26.1] - 2026-12-26
 

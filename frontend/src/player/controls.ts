@@ -673,18 +673,15 @@ function mountPlayerChromeLayout(player: VjsPlayer, standalone = false): void {
   setExpanded(false); syncWidthMode();
 }
 
-/** 进度条上的拖动预览：时间与那一秒的画面，取图与夹边见 `seek-preview.ts`。
- *
- *  有可用图时鼠标悬停显示；触屏按住拖动时显示、松手收起。没有可用图时不显示浮层。 */
-export function mountPlayerSeekPreview(player: VjsPlayer, item: PlayerItem | null, options: { thumbnail?: boolean } = {}): void {
+/** 悬停或拖动进度条时显示目标时间。 */
+export function mountPlayerSeekPreview(player: VjsPlayer, item: PlayerItem | null): void {
   const progress = player.el().querySelector<HTMLElement>('.vjs-control-bar .vjs-progress-control');
   if (!progress || progress.querySelector('[data-player-seek-preview]')) return;
-  const preview = createSeekPreview(progress, item, options);
+  const preview = createSeekPreview(progress);
   const move = (event: PointerEvent) => {
     const duration = realDuration(player.duration()) || realDuration(item?.duration);
     if (!duration) return;
     const rect = progress.getBoundingClientRect();
-    preview.prime();
     preview.show((event.clientX - rect.left) / rect.width, duration);
   };
   const hide = () => preview.hide();

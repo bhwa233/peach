@@ -479,6 +479,7 @@
     "cancelTitle": "Cancel task: Scan & fetch"
   },
   "processingNotice": {
+    "registered": "{{count, number}} videos registered",
     "collapseDetails": "Collapse task details",
     "currentStageName": "Current stage · {{stage}}",
     "expandDetails": "Expand task details",

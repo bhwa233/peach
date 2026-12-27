@@ -112,6 +112,9 @@ export function ProcessingNoticePanel({ state, problem = '', measure = false, on
           : <RiInformationLine aria-hidden className="size-5 shrink-0" />}
       <div className="min-w-0 flex-1">
         <p className="text-body-medium">{title}</p>
+        {state?.registered_count ? <p className="text-caption-1-regular text-text-secondary">
+          {t('manage:processingNotice.registered', { count: state.registered_count })}
+        </p> : null}
         {active ? <p data-processing-eta="" className="text-caption-1-regular text-text-secondary tabular-nums wrap-anywhere">{remainingTime(state!)}</p> : null}
       </div>
       <Button size="small" variant="secondary" iconOnly leadingIcon={CollapseChevron} data-processing-toggle="" data-collapse-upward=""
@@ -148,7 +151,7 @@ export function ProcessingNoticePanel({ state, problem = '', measure = false, on
       <LinkButton href="/data-cleanup#libraryProcessing" variant="secondary" size="small" trailingIcon={RiArrowRightLine}>
         {problem || failed || partial ? t('manage:completionPrompt.openScanFetch') : t('manage:processingNotice.taskDetails')}
       </LinkButton>
-      {partial ? <LinkButton href={ALL_CONTENT_URL} size="small" trailingIcon={RiArrowRightLine}>{t('manage:scanFetch.viewAllContent')}</LinkButton> : null}
+      {partial || state?.registered_count ? <LinkButton href={ALL_CONTENT_URL} size="small" trailingIcon={RiArrowRightLine}>{t('manage:scanFetch.viewAllContent')}</LinkButton> : null}
       {active ? <ProcessingControls state={state!} disabled={!!problem} /> : null}
     </div></div></CollapseRegion>
   </aside>;

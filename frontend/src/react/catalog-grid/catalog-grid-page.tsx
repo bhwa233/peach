@@ -29,7 +29,7 @@ import type { CatalogGridProps, MediaItem } from './types';
 import { finiteWallFilters, wallHasCover } from '../video-wall/wall-layout';
 import { wallEmpty } from '../video-wall/wall-empty';
 import { EmptyStateView } from '../components/empty-state';
-import { meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
+import { missingCoverIds } from '../library-processing/library-completion';
 import { useCatalogView } from './catalog-view';
 import { queryClient } from '../query';
 import { useCatalogListPosition } from './catalog-list-position';
@@ -101,7 +101,7 @@ function ItemsGrid(props: CatalogGridProps) {
   const variant: MediaCardVariant = props.variant === 'next' ? 'next' : 'grid';
   const cards = (props.items || []).map((item) => (
     <MediaCard key={item.id} item={item} variant={variant} layout={props.layout}
-      selected={props.selected.has(item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
+      selected={props.selected.has(item.id)} selectMode={props.selectMode}
       helpers={props.helpers} actions={actions} onOpen={onOpen} />
   ));
   if (variant === 'next') return <div data-media-next-row="">{cards}</div>;
@@ -189,8 +189,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   const wallAvailable = !trash && !props.selectMode && !!actions.wallPlayer && !!actions.wallDetails;
   const wallPool = useMemo(() => shownItems.filter(item => wallHasCover(item)), [shownItems]);
   const body = useRef<HTMLDivElement | null>(null);
-  const missing = useMemo(() => trash ? [] : missingPreviewIds(shownItems, layout.javImage, false), [trash, shownItems, layout.javImage]);
-  const metered = useMemo(() => trash ? [] : meteredPreviewIds(shownItems, layout.javImage, false), [trash, shownItems, layout.javImage]);
+  const missing = useMemo(() => trash ? [] : missingCoverIds(shownItems, layout.javImage), [trash, shownItems, layout.javImage]);
 
   /* 读数排到微任务里报：壳画读数会顺带重排页头与选中态，那一路可能走到批量条的 `flushSync`，
      提交阶段里它画不出来。微任务在浏览器绘制前跑完；这一代已卸下就不报。 */
@@ -241,7 +240,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     return (
         <MediaCard key={item.id} item={item} grouped={props.groupCollapse !== false} artPriority={artPriority}
           variant={trash && item.medium && item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
-          selected={props.selected.has(item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
+                  selected={props.selected.has(item.id)} selectMode={props.selectMode}
           helpers={helpers} actions={actions} onOpen={trash ? openResource : open} />
       );
   };
@@ -291,7 +290,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     <div ref={body} data-media-body="" aria-busy={result.isFetching && !result.isFetchingNextPage}>
       {props.filterBar ? <div className="mb-3">{props.filterBar}</div> : null}
       <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion}
-        props={{ assetIds: missing, meteredIds: metered }} when={missing.length > 0 || metered.length > 0} />
+        props={{ assetIds: missing }} when={missing.length > 0} />
       {props.wall ? content() : <SkeletonContent pending={result.isPending} skeletonHtml={props.skeletonHtml}>
         {content()}
       </SkeletonContent>}

@@ -112,7 +112,7 @@ export async function fetchCatalogPage(
   const result: GridPage = { ...page, items: page.items || [], offset, batch };
   if (!offset && result.items.length && !trash) saveCatalogSnapshot(params, result);
   if (!offset && !result.items.length && !trash) {
-    const library = await apiGet<MediaPage>('/api/items?limit=1&thumb=0', signal);
+    const library = await apiGet<MediaPage>('/api/items?limit=1', signal);
     result.libraryEmpty = library.total === 0;
   }
   return result;

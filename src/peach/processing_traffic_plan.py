@@ -53,14 +53,13 @@ def typical_size(directory, pattern, fallback):
 
 
 class TrafficPlan:
-    def __init__(self, config, stage, media_key, *, code_patterns, allow_metered=False):
+    def __init__(self, config, stage, media_key, *, code_patterns):
         from .library_processing import _MissCache, _RemoteSession, misses_path
         from .library_processing import MAX_SOURCE_BYTES
         self.config, self.stage, self.media_key = config, stage, media_key
         self.code_patterns = code_patterns
         #: 本趟采集预算里的下载字节上限；`ProcessingTraffic` 按账本设置换掉默认档。
         self.budget_bytes = MAX_SOURCE_BYTES
-        self.allow_metered = allow_metered
         self.remote = _RemoteSession(config, None, _MissCache(misses_path(config)), retrying=False)
         self.cover_root = config.directory('generated') / 'covers'
         self.cover_bytes = typical_size(self.cover_root, '*.jpg', MIB // 2)
@@ -121,12 +120,10 @@ class TrafficPlan:
         self.extend(rows)
 
     def extend(self, rows):
-        from .library_processing import _filename_code, _provider_code, _scrapes_as_jav, _missing_fields, preview_readable
+        from .library_processing import _filename_code, _provider_code, _scrapes_as_jav, _missing_fields
         changed = set()
         for row in rows:
             self.assets.append(row)
-            if self.stage == 'previews' and not preview_readable(row, self.config, allow_metered=self.allow_metered):
-                continue
             key = self.media_key(row['path'], row['location'])
             if key is None:
                 continue
@@ -138,7 +135,7 @@ class TrafficPlan:
                 counts['jav_files'] += 1
                 counts['titles'].add(code)
             path = str(row['path'])
-            if self.stage not in ('scan', 'previews'):
+            if self.stage != 'scan':
                 # 无发行番号的创作者文件只检查配套文件，不进入 JAV 下载链。
                 if eligible:
                     self._add('local:' + path, key, self.nfo_bytes)
@@ -161,21 +158,15 @@ class TrafficPlan:
             self._downloads(code, self.titles[code])
 
     def _media(self, row, key):
-        from .library_processing import preview_readable
-        from .media_processing_policy import metadata_only
         from .media_sources import cost_for
         from .strm import skip_background_read
         path = str(row['path'])
         if skip_background_read(path):
             return
-        size = max(0, row.get('size') if row.get('size') is not None else 9 * 8 * MIB)
+        size = max(0, row.get('size') if row.get('size') is not None else 8 * MIB)
         if (self.stage not in ('metadata', 'covers') and row.get('duration') is None
                 and cost_for(row['location'], path, self.config) == 'free'):
             self._add('media:' + path, key, min(size, self.history.average(key + ':probe', 8 * MIB)))
-        if (self.stage in ('all', 'collect', 'previews')
-                and preview_readable(row, self.config, allow_metered=self.allow_metered)
-                and not row.get('snapshot_path') and not metadata_only(self.config.directory('state'))):
-            self._add('media:' + path, key, min(size, 9 * self.history.average(key + ':frame', 8 * MIB)))
 
     def _downloads(self, code, title):
         from .library_processing import _dated_studio, _studio_evidence

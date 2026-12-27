@@ -530,7 +530,7 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
                   is_jav: true, performers: [performer], has_cover: work.cover_url.startsWith('/cover?') }]) });
               actions.open(row, anchor);
             }} selected={props.selected.has(media.id)}
-            selectMode={props.selectMode} seekSeconds={props.seekSeconds} extra={{ overlay, operations,
+            selectMode={props.selectMode} extra={{ overlay, operations,
               tags: item.editions.filter(ed => {
                 const badges = Array.isArray(media.edition_badges) ? media.edition_badges : [];
                 if (ed === '4k') return !(Math.min(Number(media.width), Number(media.height)) >= 2160);

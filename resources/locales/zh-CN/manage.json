@@ -441,6 +441,7 @@
     "cancelTitle": "取消任务「扫描与采集」"
   },
   "processingNotice": {
+    "registered": "已登记 {{count, number}} 部影片",
     "collapseDetails": "收起任务详情",
     "currentStageName": "当前阶段 · {{stage}}",
     "expandDetails": "展开任务详情",

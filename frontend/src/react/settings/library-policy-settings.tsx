@@ -1,6 +1,6 @@
 /* 媒体库一级的来源色与处理方式，由「媒体库与目录」按媒体库分组时放在每个媒体库的标题行里，
  * 随「保存配置」写进 `media.library_catalog`（ADR-0116）。三档处理方式的说明在分组上方只写一次；
- * 只有选了「自定义」的媒体库才展开五个步骤。来源色默认不上色，点开色球选一档强调色。 */
+ * 只有选了「自定义」的媒体库才展开四个步骤。来源色默认不上色，点开色球选一档强调色。 */
 import { useRef, useState } from 'react';
 import { Dialog, Popover, VisuallyHidden } from 'react-aria-components';
 import { UNSAFE_PortalProvider } from 'react-aria';
@@ -22,10 +22,9 @@ export const STAGES = [
   ['metadata', t('settings:libraryPolicy.stepMetadata')],
   ['cover', t('settings:libraryPolicy.stepCovers')],
   ['people', t('settings:libraryPolicy.stepAvatars')],
-  ['preview', t('settings:libraryPolicy.stepContactSheet')],
 ] as const;
 export type Stage = (typeof STAGES)[number][0];
-export const AUTO_STAGES: readonly Stage[] = ['probe', 'metadata', 'cover', 'people', 'preview'];
+export const AUTO_STAGES: readonly Stage[] = ['probe', 'metadata', 'cover', 'people'];
 const PRESETS: readonly (readonly [Preset, string, string])[] = [
   ['auto', t('settings:libraryPolicy.auto'), t('settings:libraryPolicy.autoHint')],
   ['local', t('settings:libraryPolicy.localOnly'), t('settings:libraryPolicy.localHint')],
@@ -71,21 +70,19 @@ export function PresetSelect({ name, value, onChange }: { name: string; value: P
   );
 }
 
-/** `previewsOff`：「视频预览」卡关掉了预览生成，服务端跳过九宫格这一步，这一格变灰并说明。勾选值照旧保留，打开预览后按原样生效。 */
-export function StageChooser({ name, value, onChange, previewsOff = false }: {
-  name: string; value: readonly Stage[]; onChange(value: readonly Stage[]): void; previewsOff?: boolean;
+export function StageChooser({ name, value, onChange }: {
+  name: string; value: readonly Stage[]; onChange(value: readonly Stage[]): void;
 }) {
   return (
     <Disclosure defaultOpen summary={t('settings:libraryPolicy.stepsSummary', { name, selected: value.length, total: STAGES.length })}>
       <div className="flex flex-wrap gap-x-6 gap-y-2" role="group" aria-label={t('settings:libraryPolicy.stepsLabel', { name })}>
         {STAGES.map(([key, label]) => (
-          <Checkbox key={key} isSelected={value.includes(key)} isDisabled={previewsOff && key === 'preview'}
+          <Checkbox key={key} isSelected={value.includes(key)}
             onChange={(on) => onChange(on ? [...value, key] : value.filter(stage => stage !== key))}>
             {label}
           </Checkbox>
         ))}
       </div>
-      {previewsOff ? <Help>{t('settings:libraryPolicy.previewsOff')}</Help> : null}
     </Disclosure>
   );
 }

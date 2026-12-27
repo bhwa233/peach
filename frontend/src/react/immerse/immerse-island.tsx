@@ -309,13 +309,12 @@ function wireProgress(video: HTMLVideoElement, item: ImmerseItem): void {
   scrubTarget = { video, duration };
   seekPreview?.dispose();
   // 进度条横贯视口，预览两端各让出 12px，与关闭键离边的距离同级。
-  seekPreview = dom ? createSeekPreview(dom.bar, item, { inset: 12 }) : null;
+  seekPreview = dom ? createSeekPreview(dom.bar, 12) : null;
 }
 
 function showSeekPreview(ratio: number): void {
   const total = scrubTarget?.duration();
   if (!seekPreview || !total) return;
-  seekPreview.prime();
   seekPreview.show(ratio, total);
 }
 
