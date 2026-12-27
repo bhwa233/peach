@@ -16,6 +16,12 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Playback**: Drag any edge or corner to resize the desktop player. It remembers your size and can show the file in its folder (#17). / **播放**：桌面播放器支持拖动四边和四角并记住宽高，详情栏可直接打开文件所在文件夹（#17）。
+- **Following**: Rank editions, compare upgrades and confirm single or batch Xunlei replacements. Discovery alone never starts a download (#17). / **关注**：可调整版本偏好、对比升级资源，确认后单独或批量提交迅雷替换。发现资源只提醒（#17）。
+- **Library**: Track replacements in Xunlei, check downloaded videos before recycling originals and restore older copies (#17). / **馆藏**：在迅雷下载页跟踪替换任务，新文件通过校验后才将旧版移入回收站，并支持恢复（#17）。
+
 ## [2026.12.27.8] - 2026-12-27
 
 ### Fixed / 修复

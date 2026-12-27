@@ -1137,7 +1137,7 @@ def _catalog_group_rows(contract: WebContract) -> list[dict]:
 def _read_group_rows(contract: WebContract) -> list[dict]:
     with contract.read_connection() as connection:
         rows = [dict(row) for row in connection.execute(
-            "SELECT id,name,path,code,size,duration,width,height,ctx_orient,disposal,catalog_title,field_owners "
+            "SELECT id,name,path,code,size,duration,width,height,fps,ctx_orient,disposal,catalog_title,field_owners "
             "FROM asset "
             "WHERE medium='video' "
             "AND COALESCE(disposal,'')<>'vanished' AND NOT peach_is_local_extra(name,path) ORDER BY id",
@@ -1177,6 +1177,8 @@ def _derive_edition_groups(contract: WebContract) -> dict[str, list[dict]]:
     for row in _catalog_group_rows(contract):
         if row.get('disposal') is None:
             candidates.setdefault(normalise_code_key(row.get("code")), []).append(row)
+    from .version_policy import preference, media_rank
+    prefs = preference(contract)
     groups: dict[str, list[dict]] = {}
     for code, items in candidates.items():
         if len(items) < 2:
@@ -1187,6 +1189,7 @@ def _derive_edition_groups(contract: WebContract) -> dict[str, list[dict]]:
         versions.sort(key=lambda version: (
             EDITION_ORDER.index(version['signature'][0])
             if version['signature'][0] in EDITION_ORDER else len(EDITION_ORDER), version['id']))
+        versions.sort(key=lambda version: media_rank(version["items"][0], prefs), reverse=True)
         labels = version_label_parts(versions)
         groups[code] = [dict(row, version_id=version['id'], version_label=label_text(parts),
                              version_label_parts=parts, version_multipart=version['multipart'])

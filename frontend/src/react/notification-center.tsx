@@ -14,6 +14,7 @@ import { t } from '../i18n';
 import { backgroundIssuesInterval } from './activity/background-issues';
 import { BACKGROUND_ISSUES_KEY, fetchBackgroundIssues, momentText, statusLabel, taskName, type BackgroundIssue, type TaskRunPayload } from './activity/tasks';
 import { fetchResultUpdates, RESULT_UPDATES_KEY } from '../running-tasks';
+import { authorize, proposal, edition, submitVersion, word } from './follow-feed/replacement-actions';
 import { alertId, alertPath, alertRefs, centerLabel, stamp, useReleaseCenter, useReleaseCommand } from './follow-feed/release-center';
 import { deliverBrowserNotices } from './browser-notifications';
 import { MenuDialog } from './components/menu-dialog';
@@ -150,6 +151,11 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
     actionLink, linkFor, close: () => setOpen(false), preferences: preferences.value });
   const updatesCards: NotificationCenterItem[] = groups.map(group => {
     const first = group[0];
+    const upgrade = updates.data?.upgrades.find(r => r.code === first.code);
+    const completed = updates.data?.replacements?.find(j => j.state === 'done' && j.asset &&
+      group.some(r => r.kind === 'ingested' && r.value.asset === j.asset));
+    const plan = updates.data && group.some(n => n.kind === 'upgrade' || n.kind === 'subscription')
+      ? proposal(updates.data, first.code, upgrade) : null;
     const href = alertPath(group);
     const attention = first.kind === 'attention';
     const read = () => command.mutate({ action: 'dismiss', alerts: alertRefs(group) }, {
@@ -169,7 +175,13 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
     return {
       id: alertId(group), category: attention ? 'attention' : 'updates', status: attention ? 'warning' : 'information',
       icon: RiRssLine, title: [first.code, heading].filter(Boolean).join(' · '), titleLink: { href, onClick: follow },
-      description, unread: true, timestamp: stamp(first.at), actions: [
+      description: plan?.body ? (upgrade ? edition(upgrade.local) + ' → ' : '') + edition(plan.candidate) : description,
+      unread: true, timestamp: stamp(first.at), actions: [
+        ...(plan?.body ? [{ id: 'replace', label: plan.label, run: () => authorize(plan, command, msg => actions.receipt(msg)) }] : []),
+        ...(plan?.job ? [actionLink('/xunlei', plan.label)] : []),
+        ...(completed?.trashed ? [{ id: 'restore', label: word('restore'), run: () => {
+          void submitVersion(command, { action: 'version_job', id: completed.id, operation: 'restore' }, msg => actions.receipt(msg));
+        } }] : []),
         { id: 'open', label: t('shell:shared.open'), href, follow },
         ...(first.code && group.some(r => r.kind === 'upgrade' || r.kind === 'subscription')
           ? [actionLink('/works/' + encodeURIComponent(first.code), t('shell:mediaCard.openDetails'))] : []),

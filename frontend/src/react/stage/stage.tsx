@@ -129,12 +129,63 @@ function requestEscape(): void {
   layer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 }
 
+const sizeKey = 'peach.player.window.v1';
+const dimensions = ['width', 'height'] as const;
+function restoreSize(dialog: HTMLDialogElement) {
+  try {
+    const size = JSON.parse(localStorage.getItem(sizeKey) || '{}');
+    for (const key of dimensions) {
+      if (Number.isFinite(size?.[key]) && size[key] > 0) dialog.style.setProperty('--player-' + key, size[key] + 'px');
+    }
+  } catch { /* 存储不可用时沿用自适应布局。 */ }
+}
+
+function resizeStage(event: PointerEvent<HTMLSpanElement>, edge: string) {
+  if (!event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  const dialog = handle.closest('dialog')!;
+  const start = dialog.getBoundingClientRect();
+  const saved = dimensions.map(axis => dialog.style.getPropertyValue('--player-' + axis));
+  const dx = edge.includes('e') ? 1 : edge.includes('w') ? -1 : 0;
+  const dy = edge.includes('s') ? 1 : edge.includes('n') ? -1 : 0;
+  const id = event.pointerId;
+  handle.setPointerCapture(id);
+  const move = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== id) return;
+    // 居中浮窗两边等距移动。
+    if (dx) dialog.style.setProperty('--player-width', start.width + 2 * dx * (e.clientX - event.clientX) + 'px');
+    if (dy) dialog.style.setProperty('--player-height', start.height + 2 * dy * (e.clientY - event.clientY) + 'px');
+  };
+  const end = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== id) return;
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('lostpointercapture', end);
+    const rect = dialog.getBoundingClientRect();
+    const size: Record<string, number> = {};
+    dimensions.forEach((axis, i) => {
+      const changed = e.type === 'pointerup' && (i ? dy : dx);
+      const value = changed ? Math.round(rect[axis]) : parseFloat(saved[i]);
+      if (value > 0) size[axis] = value;
+      dialog.style.setProperty('--player-' + axis, value > 0 ? value + 'px' : '');
+    });
+    if (e.type === 'pointerup') {
+      try { localStorage.setItem(sizeKey, JSON.stringify(size)) } catch { /* 仅当前窗口生效。 */ }
+    }
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('lostpointercapture', end);
+}
+
 function StageDialog({ view: current }: { view: View }) {
   const ref = useRef<HTMLDialogElement>(null);
   /* 全局键盘入口与浮窗共用 requestEscape，在 keydown 上 preventDefault，避免焦点在 body 时
      绕过弹层判断。原生 cancel 保留给其他关闭请求；不可取消的事件不能阻止浏览器关闭浮窗。 */
   useLayoutEffect(() => {
     const dialog = ref.current!;
+    restoreSize(dialog);
     // 文件选择框的 cancel 会冒泡；详情只处理自己的关闭请求。
     const cancel = (event: Event) => {
       if (event.target !== dialog) return;
@@ -237,6 +288,13 @@ function StageDialog({ view: current }: { view: View }) {
           <UNSAFE_PortalProvider getContainer={() => overlayHost(ref.current)}>{body}</UNSAFE_PortalProvider>
         </div></div>
       )}
+      {content.kind === 'item' && ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'].map(edge =>
+        <span key={edge} data-player-edge={edge} aria-hidden="true"
+          onPointerDown={e => resizeStage(e, edge)}
+          onDoubleClick={() => {
+            for (const axis of dimensions) ref.current?.style.removeProperty('--player-' + axis);
+            try { localStorage.removeItem(sizeKey) } catch { /* 仅当前窗口生效。 */ }
+          }} />)}
     </dialog>
   );
 }

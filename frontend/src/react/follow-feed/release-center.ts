@@ -13,6 +13,7 @@ export type Criteria = {
   height: number; minimum: number; maximum: number;
 };
 export type Evidence = {
+  uc?: boolean; fps?: number; token?: string;
   name?: string; id?: number; height?: number; size?: number; cn?: boolean; ltx?: boolean;
   magnet?: boolean; catalog?: boolean; release?: boolean;
 };
@@ -21,7 +22,11 @@ export type Subscription = {
   state: 'upcoming' | 'waiting' | 'matched' | 'acquired'; owned: boolean;
   criteria: Criteria; evidence: Evidence | null;
 };
-export type Upgrade = { key: string; code: string; title: string; local: Evidence; candidate: Evidence; reasons: string[] };
+export type Choice = { candidate: Evidence; risks: string[]; reasons: string[] };
+export type Upgrade = Choice & { key: string; code: string; title: string; local: Evidence; alternatives: Choice[] };
+export type VersionOptions = { order: string[]; height: number; policy: string; fps: boolean };
+export type Replacement = { id: number; code: string; state: string; progress: number; updated: number;
+  candidate: Evidence; local?: Evidence; policy: string; error?: string; asset?: number; trashed?: boolean };
 export type Alert = {
   id?: number; key: string; code: string; at: number; kind: ReleaseKind;
   value: { asset?: number; reason?: string; errors?: number; until?: number; events?: string[] };
@@ -30,6 +35,9 @@ export type Center = {
   today: string;
   subscriptions: Subscription[];
   upgrades: Upgrade[];
+  versions: VersionOptions;
+  ignored: { key: string; rule: string }[];
+  replacements: Replacement[];
   ingested: number[];
   notices: Alert[][];
   preferences: Record<ReleaseKind, boolean>;

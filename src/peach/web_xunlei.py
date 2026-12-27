@@ -795,15 +795,25 @@ class XunleiAutoIngestWatcher:
         if not self.available:
             return 0
         cfg = load_xunlei_config(_state_root(self.contract))
-        if not cfg.address or not cfg.auto_ingest or not cfg.path_mappings:
+        feed = getattr(self.contract, "release_feed", None)
+        if not cfg.address or not cfg.path_mappings:
             return 0
+        if not cfg.auto_ingest:
+            if not feed or not isinstance(getattr(feed, "path", None), Path) or not feed.path.is_file():
+                return 0
+            with feed.connect() as db:
+                if not db.execute("""SELECT 1 FROM replacements WHERE state IN
+                        ('submitting','downloading','checking','paused','uncertain','importing') LIMIT 1""").fetchone():
+                    return 0
         try:
             _, client = _build_client(self.contract, cfg)
             tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
         except Exception:
             return 0
         log = CompletionLog(_state_root(self.contract), cfg)
-        pending = log.pending(tasks)
+        from .replacement_landing import poll
+        excluded = poll(feed, cfg, log, tasks)
+        pending = log.pending([t for t in tasks if t["id"] not in excluded]) if cfg.auto_ingest else []
         if pending:
             annotate_tasks_with_library(self.contract, pending)
         total, imported = 0, set()

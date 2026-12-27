@@ -14,6 +14,8 @@ import {
   type Center, type Criteria, type Evidence, type Subscription,
 } from './release-center';
 
+import { BatchVersions, VersionAction, VersionSettings, edition, word } from './replacement-actions';
+
 const GiB = 1024 ** 3;
 const flags = ['release', 'magnet', 'cn', 'ltx'] as const;
 const pixels = (height: number) => height >= 2160 ? '4K' : height + 'p';
@@ -25,6 +27,7 @@ function criteriaLabel(spec: Criteria) {
 }
 
 function evidenceLabel(data: Evidence) {
+  if (data.id || data.token) return edition(data);
   return [data.height ? pixels(data.height) : '', data.size ? formatBytes(data.size) : '',
     data.cn && label('rules.cn'), data.ltx && 'LTX', data.magnet && label('rules.magnet'),
     data.release && label('rules.release'), data.catalog && label('catalogHint')].filter(Boolean).join(' · ') || label('unspecified');
@@ -102,7 +105,12 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
   const needle = search.trim().toLowerCase();
   const matches = (r: { code: string; title: string }) => (r.code + ' ' + r.title).toLowerCase().includes(needle);
   const watches = center.subscriptions.filter(r => matches(r) && (!ready || r.state === 'matched'));
-  const comparisons = center.upgrades.filter(matches);
+  const [selected, select] = useState<string[]>([]);
+  const [choices, choose] = useState<Record<string, string>>({});
+  const comparisons = center.upgrades.filter(matches).map(row => {
+    const picked = row.alternatives.find(c => c.candidate.token === choices[row.key]);
+    return picked ? { ...row, ...picked } : row;
+  });
   const run = (r: Subscription) => {
     setMessage('');
     command.mutate({ action: 'check_rule', code: r.code }, { onSuccess: result => {
@@ -122,6 +130,8 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
   };
   return <div data-release-watch="" className="flex flex-col gap-3">
     <p className="text-sm text-text-secondary">{label(upgrades ? 'upgradeHint' : 'watchHint')}</p>
+    {center.versions && <VersionSettings key={JSON.stringify(center.versions)} center={center} report={receipt} />}
+    {upgrades && <BatchVersions center={center} rows={comparisons} selected={selected} select={select} report={receipt} />}
     {!upgrades && <div className="flex flex-wrap items-center gap-2">
       <Button variant={ready ? 'secondary' : 'primary'} size="small" onClick={() => setReady(false)}>{t('follow:shared.all')} · {center.subscriptions.length}</Button>
       <Button variant={ready ? 'primary' : 'secondary'} size="small" onClick={() => setReady(true)}>{label('states.matched')} · {center.subscriptions.filter(s => s.state === 'matched').length}</Button>
@@ -147,6 +157,7 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
         {r.checked > 0 && <p className="text-xs text-text-secondary">{t('catalog:releases.last')} {stamp(r.checked)}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {r.state === 'matched' && <VersionAction center={center} code={r.code} report={receipt} />}
         {dismiss(r.key, 'subscription')}
         <Button variant="ghost" size="small" onClick={() => setEditing(r)}>{label('edit')}</Button>
         {!['upcoming', 'acquired'].includes(r.state) && <>
@@ -158,6 +169,9 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
     {upgrades && comparisons.map(({ local: copy, ...r }) => <article key={r.key} data-upgrade-code={r.code}
       className="flex flex-col gap-3 rounded-xl border border-separator-border p-4">
       <div className="flex flex-wrap items-baseline gap-3">
+        {r.candidate.token && <Checkbox aria-label={word('select') + ' ' + r.code}
+          isSelected={selected.includes(r.candidate.token)} onChange={on => select(on ?
+            [...selected, r.candidate.token!] : selected.filter(token => token !== r.candidate.token))} />}
         <a className="font-semibold hover:underline" href={'/assets/' + copy.id}>{r.code}</a>
         <span className="text-sm text-accent-500">{r.reasons.map(k => label('better.' + k)).join(' · ')}</span>
       </div>
@@ -168,7 +182,15 @@ export function WatchList({ center, search, upgrades, blocked, receipt, matched 
           {item.name && <p className="mt-1 truncate text-xs text-text-secondary" title={item.name}>{item.name}</p>}
         </div>)}
       </div>
-      <div className="flex flex-wrap items-center gap-2">{dismiss(r.key, 'upgrade')}<WatchButton code={r.code} owned />
+      {r.risks.length > 0 && <Note tone="neutral">{word('risks')} · {r.risks.map(k => word(k === 'quality' ? 'lower' : k)).join(' / ')}</Note>}
+      {r.alternatives.length > 0 && <select className={controlClass + ' w-full'} aria-label={word('more')}
+        value={r.candidate.token} onChange={e => choose({ ...choices, [r.key]: e.target.value })}>
+        {[center.upgrades.find(u => u.key === r.key)!, ...r.alternatives].map(c =>
+          <option key={c.candidate.token} value={c.candidate.token}>{edition(c.candidate)} · {c.candidate.name}</option>)}
+      </select>}
+      <div className="flex flex-wrap items-center gap-2">
+        <VersionAction center={center} code={r.code} upgrade={{ ...r, local: copy }} report={receipt} />
+        {dismiss(r.key, 'upgrade')}<WatchButton code={r.code} owned />
         {searchButton(r, evidenceLabel(copy))}</div>
     </article>)}
     {editing && <WatchDialog code={editing.code} owned={editing.owned}

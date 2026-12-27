@@ -82,6 +82,8 @@ export interface XunleiPageProps {
   failure: (action: string, error: unknown) => void;
 }
 
+import { ReplacementJobs } from '../follow-feed/replacement-actions';
+
 export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<FilterTab>(() => {
@@ -220,6 +222,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
 
   return (
     <div className="peach-react mx-auto flex w-full max-w-295 flex-col gap-5 px-4 py-6 sm:px-6">
+      <ReplacementJobs />
       {/* Header + 3 compact shadcn KPI cards */}
       <div className="flex flex-col gap-4">
         <div className="space-y-1">

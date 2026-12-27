@@ -54,6 +54,14 @@ def _resource_filters(args):
 
 
 def q_resource_search(contract, args, *, edition_preferences: tuple[str, ...] = ()) -> dict:
+    from .version_policy import sort_resources
+    result = _search_resources(contract, args, edition_preferences=edition_preferences)
+    if edition_preferences or args.get("goal") in ("small", "size"):
+        return result
+    return sort_resources(contract, result, str(args.get("code") or ""))
+
+
+def _search_resources(contract, args, *, edition_preferences):
     service = getattr(contract, "downloads", None)
     if service is None:
         raise UserValueError("api.resourceSearch.downloadsDisabled")

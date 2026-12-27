@@ -43,6 +43,108 @@ class FollowReleaseTests(unittest.TestCase):
         self.original_catalog = web_jav_catalog.javdb_actor_catalog
         self.catalog = self.enterContext(patch.object(web_jav_catalog, "javdb_actor_catalog", side_effect=self.fetch))
 
+    def test_version_preference_and_loss_warning(self):
+        from peach import release_alerts as alerts, version_policy as vp
+        versions = [alerts.resource(dict(name="EXM-101-" + suffix + ".mp4", resolution=1080), "EXM-101")
+                    for suffix in ("LTX-UC", "LTX", "UC", "C", "original")]
+        self.assertEqual(sorted(versions[::-1], key=lambda r: vp.rank(r, vp.DEFAULT), reverse=True), versions)
+        local = dict(versions[-2], id=1, height=2160)
+        choice = vp.compare([local], [versions[1]], None)
+        self.assertEqual(set(choice["risks"]), {"cn", "quality"})
+        self.assertFalse(vp.compare([versions[1]], [versions[-1]], None))
+        self.assertFalse(vp.compare([local], [versions[1]], None, rules=[("all", "")]))
+        prefs = dict(vp.DEFAULT, order=["cn", "ltx", "uc", "original"])
+        self.send("version_options", options=prefs)
+        self.assertEqual(self.read(center="1")["versions"], prefs)
+        self.assertIsNone(vp.compare([local], [versions[1]], None, prefs=prefs))
+
+    def version_fixture(self):
+        from peach import web_xunlei as nas
+        from peach.downloads_xunlei import XunleiConfig, PathMapping
+        from peach.wants_magnets import search_for
+        root = self.contract.follow_state_root.parent
+        source = root / "EXM-101.mp4"
+        source.write_bytes(b"a" * 123)
+        target = root / "EXM-101-LTX-1080p.mp4"
+        with self.contract.write_transaction() as db:
+            db.execute("UPDATE asset SET name=?,path=?,height=720,duration=100,rating=5 WHERE id=?",
+                       (source.name, str(source), self.asset))
+        magnet = dict(name=target.name, resolution=1080, size=234, protocol="magnet",
+                      uri="magnet:?xt=urn:btih:" + "1"*40, info_hash="1"*40)
+        searcher = search_for(self.contract.follow_secrets_root)
+        self.enterContext(patch.object(searcher, "cached_codes", return_value=["EXM-101"]))
+        self.enterContext(patch.object(searcher, "known_resources", return_value=(123, [magnet])))
+        cfg = XunleiConfig(address="http://example.invalid", download_dir="/media",
+                           path_mappings=(PathMapping("/media", str(root)),))
+        client = Mock()
+        client.list_tasks.return_value = []
+        client.resolve_url.return_value = dict(ok=True, name=target.name, file_size=234, file_count=1)
+        client.create_task.return_value = {"id": "one"}
+        self.enterContext(patch.object(nas, "_build_client", return_value=(cfg, client)))
+        self.enterContext(patch.object(nas, "load_xunlei_config", return_value=cfg))
+        self.enterContext(patch.object(nas, "_state_root", return_value=root))
+        upgrade, = self.read(center="1")["upgrades"]
+        client.create_task.assert_not_called()
+        request = dict(code="EXM-101", token=upgrade["candidate"]["token"], candidate=upgrade["candidate"],
+                       local=upgrade["local"], risks=upgrade["risks"], policy="trash")
+        return client, source, target, request
+
+    def test_replace_requires_exact_confirmation_and_can_ignore(self):
+        client, source, _, request = self.version_fixture()
+        self.assertEqual(self.send("version_start", **dict(request, token="stale"))["outcome"], "review")
+        self.send("version_ignore", rule="resource", **request)
+        self.assertFalse(self.read(center="1")["upgrades"])
+        client.create_task.assert_not_called()
+        self.assertTrue(source.is_file())
+
+    def test_confirm_replace_restarts_verifies_and_restores(self):
+        from peach import web_xunlei as nas
+        from peach import replacement_landing as landing
+        client, source, target, request = self.version_fixture()
+        self.assertEqual(self.send("version_start", **request)["outcome"], "submitted")
+        self.assertEqual(self.send("version_start", **request)["outcome"], "duplicate")
+        self.assertEqual(client.create_task.call_count, 1)
+        target.write_bytes(b"x" * 234)
+        client.list_tasks.return_value = [dict(id="one", status="completed", name=target.name,
+            file_size=234, local_path=str(target), info_hash="1"*40, progress=100)]
+
+        def ingest(contract, path):
+            with contract.write_transaction() as db:
+                db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium,code,duration,height)
+                    VALUES('local',?,?,234,'2025-01-01','video','EXM-101',100,1080)""", (path, target.name))
+            return {"ingested": 1}
+
+        self.contract.header_repairs = Mock()
+        self.enterContext(patch.object(landing, "decodes", return_value=True))
+        from peach.subtitle_memory import SubtitleMemory
+        memory = self.contract.follow_state_root / "player-subtitles"
+        SubtitleMemory(memory, f"item:{self.asset}").patch({"position": {"seconds": 25, "updated_at": 1234}})
+
+        def poll():
+            return nas.XunleiAutoIngestWatcher(self.contract).poll_once()
+        with patch.object(nas, "_ingest_local_target", side_effect=ingest), patch.object(
+                landing.media_probe, "probe_file", return_value=(30, 1920, 1080, "h264", 30, None)) as probe:
+            poll()
+            self.assertEqual(self.read(center="1")["replacements"][0]["state"], "checking")
+            poll()
+            job = self.read(center="1")["replacements"][0]
+            self.assertEqual(job["state"], "failed", job)
+            self.assertTrue(source.is_file())
+            self.send("version_job", id=job["id"], operation="retry")
+            probe.return_value = (100, 1920, 1080, "h264", 30, None)
+            poll()
+            job = self.read(center="1")["replacements"][0]
+            self.assertEqual(job["state"], "done", job)
+            self.assertEqual(SubtitleMemory(memory, f"item:{job['asset']}").read()["position"]["seconds"], 25)
+            with self.contract.read_connection() as db:
+                self.assertEqual(db.execute("SELECT disposal FROM asset WHERE id=?", (self.asset,)).fetchone()[0], "trash")
+                self.assertEqual(db.execute("SELECT rating FROM asset WHERE id=?", (job["asset"],)).fetchone()[0], 5)
+            self.send("version_job", id=job["id"], operation="restore")
+            with self.contract.read_connection() as db:
+                self.assertIsNone(db.execute("SELECT disposal FROM asset WHERE id=?", (self.asset,)).fetchone()[0])
+            self.assertTrue(source.is_file())
+            self.assertTrue(target.is_file())
+
     def add_person(self, name):
         with self.contract.write_transaction() as db:
             person = db.execute("""INSERT INTO entity(kind,canonical_name,normalized_name,created_at,updated_at)
@@ -109,6 +211,11 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual(row["asset_id"], self.asset)
         self.assertIn("ltx", row["editions"])
         latest.write_bytes(b"back online")
+        # 两个版本都可播放时遵从用户的版本偏好，显式优先原版时再切回新文件。
+        row, = self.read()["items"]
+        self.assertEqual(row["asset_id"], self.asset)
+        from peach.version_policy import DEFAULT
+        self.send("version_options", options=dict(DEFAULT, order=["original", "ltx", "uc", "cn"]))
         row, = self.read()["items"]
         self.assertEqual(row["asset_id"], other)
         latest.unlink()
