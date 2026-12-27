@@ -165,6 +165,20 @@ class MagnetSearch:
         result = self._cached(normalise_code_key(code), released)
         return any(item.get('protocol') == 'magnet' for item in result['items']) if result else None
 
+    def cached_codes(self):
+        with self.cache_lock:
+            return tuple(self.cache)
+
+    def known_resources(self, code):
+        """返回已有资源的快照，供提醒匹配使用。这里只读取缓存。"""
+        from .jav_browser import _download_candidate
+        key = normalise_code_key(code)
+        with self.cache_lock:
+            cached = self.cache.get(key)
+            saved = self.saved_wall.get(key, 0)
+            items = cached[1].get('items', ()) if cached else ()
+        return saved, [r for r in items if r.get('protocol') == 'magnet' and _download_candidate([r], code)]
+
     def known_candidate(self, code, edition_preferences: tuple[str, ...] = ()):
         """已取得的正片磁链证据，不请求来源，也不把最近一次来源失败当作资源消失。"""
         from .jav_browser import _download_candidate

@@ -16,6 +16,16 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Following**: Browse a release calendar, review performer matches and compare available editions with your library. / **关注**：新增发行日历、艺人匹配核对和本地版本对比。
+- **Alerts**: Subscribe to release and resource conditions and review grouped notifications before choosing whether to download. / **提醒**：按发售、字幕、磁链、画质和体积订阅，通知按作品合并，下载由你确认。
+
+### Changed / 变更
+
+- **Sync**: Release checks now run in batches with daily limits, saved progress and visible cooldown times. / **同步**：新作按每日额度分批检查，显示冷却时间并保留进度。
+- **Xunlei**: Automatic imports wait for stable files and remember pending checks across restarts. / **迅雷**：自动入库会等待文件写入稳定，重启后继续核对待入库任务。
+
 ## [2026.12.27.5] - 2026-12-27
 
 ### Changed / 变更

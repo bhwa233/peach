@@ -14,6 +14,8 @@ import { t } from '../i18n';
 import { backgroundIssuesInterval } from './activity/background-issues';
 import { BACKGROUND_ISSUES_KEY, fetchBackgroundIssues, momentText, statusLabel, taskName, type BackgroundIssue, type TaskRunPayload } from './activity/tasks';
 import { fetchResultUpdates, RESULT_UPDATES_KEY } from '../running-tasks';
+import { alertId, alertPath, alertRefs, centerLabel, stamp, useReleaseCenter, useReleaseCommand } from './follow-feed/release-center';
+import { deliverBrowserNotices } from './browser-notifications';
 import { MenuDialog } from './components/menu-dialog';
 import { BoardNotificationCenter, type NotificationCenterAction, type NotificationCenterItem, type NotificationLink } from './components/board-notification-center';
 import { busyProps } from './settings/use-action';
@@ -62,6 +64,18 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
   const preferences = appSettingsStore();
   useSyncExternalStore(preferences.subscribe, preferences.version);
   const title = t('shell:notifications.title');
+  const browser = preferences.value.browserNotices;
+  const updates = useReleaseCenter(true, browser);
+  const command = useReleaseCommand();
+  const groups = (updates.data?.notices ?? []).map(group => group.filter(r => r.kind !== 'ingested' || preferences.value.ingestNotices))
+    .filter(group => group.length);
+  const releaseRows = new Map(groups.map(group => [alertId(group), group]));
+  useEffect(() => {
+    if (!browser || !updates.data?.notices) return;
+    const events = updates.data.notices.slice(0, 80).filter(group => group.some(row => row.kind !== 'ingested')).map(group =>
+      ({ id: alertId(group), kind: 'release' as const, href: alertPath(group) }));
+    deliverBrowserNotices(events, href => actions.navigate(href));
+  }, [browser, updates.data, actions]);
   const issues = useQuery({ queryKey: BACKGROUND_ISSUES_KEY,
     queryFn: ({ signal }) => fetchBackgroundIssues(signal),
     refetchInterval: backgroundIssuesInterval });
@@ -91,7 +105,11 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
     const changed = items.filter(item => !currentSeen.current.has(item.id));
     if (!changed.length) return;
     const ids = new Set(changed.map(item => item.id));
-    remember([...ids]);
+    const alerts = changed.flatMap(card => alertRefs(releaseRows.get(card.id) ?? []));
+    if (alerts.length) command.mutate({ action: 'dismiss', alerts }, {
+      onError: error => actions.receipt(errorMessage(error)),
+    });
+    remember([...ids].filter(id => !releaseRows.has(id)));
     const read = changed.filter(item => item.unread).length;
     const hidden = changed.length - read;
     const message = read && hidden ? t('shell:notifications.readAndHidden', { read, hidden })
@@ -99,6 +117,7 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
       : t('shell:notifications.cardsHidden', { count: hidden });
     actions.receipt(message, {
       undo: async () => {
+        if (alerts.length) await command.mutateAsync({ action: 'dismiss', alerts, restore: true });
         updateSeen(new Set([...currentSeen.current].filter(id => !ids.has(id))));
         popoverRef.current?.querySelector<HTMLButtonElement>('[data-notification-categories] button[data-selected]')?.focus();
       },
@@ -129,7 +148,35 @@ export function NotificationCenter({ actions, trigger }: { actions: ShellActions
   });
   const { cards, loading } = useNotificationCards({ open, actions, issueCards, loadingIssues: issues.isPending,
     actionLink, linkFor, close: () => setOpen(false), preferences: preferences.value });
-  const visibleCards = cards.filter(card => !seen.has(card.id) && !hidden.has(card.id));
+  const updatesCards: NotificationCenterItem[] = groups.map(group => {
+    const first = group[0];
+    const href = alertPath(group);
+    const attention = first.kind === 'attention';
+    const read = () => command.mutate({ action: 'dismiss', alerts: alertRefs(group) }, {
+      onError: error => actions.receipt(errorMessage(error)),
+    });
+    const follow = (event: MouseEvent<HTMLAnchorElement>) => {
+      if (event.button || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      read();
+      go(href);
+    };
+    const heading = group.map(r => centerLabel('notify.' + r.kind)).join(' · ');
+    const description = attention ? [first.value.errors ? centerLabel('attention', { count: first.value.errors }) : '',
+      first.value.until ? centerLabel('until', { time: stamp(first.value.until) }) : '',
+      first.value.reason === 'auth' ? t('catalog:releases.auth') : ''].filter(Boolean).join(' ') :
+      group.flatMap(r => r.value.events ?? []).map(key => t('catalog:releases.' + key)).join(' · ');
+    return {
+      id: alertId(group), category: attention ? 'attention' : 'updates', status: attention ? 'warning' : 'information',
+      icon: RiRssLine, title: [first.code, heading].filter(Boolean).join(' · '), titleLink: { href, onClick: follow },
+      description, unread: true, timestamp: stamp(first.at), actions: [
+        { id: 'open', label: t('shell:shared.open'), href, follow },
+        ...(first.code && group.some(r => r.kind === 'upgrade' || r.kind === 'subscription')
+          ? [actionLink('/works/' + encodeURIComponent(first.code), t('shell:mediaCard.openDetails'))] : []),
+      ],
+    };
+  });
+  const visibleCards = [...updatesCards, ...cards].filter(card => !seen.has(card.id) && !hidden.has(card.id));
   const clearable = visibleCards.filter(card => card.unread || card.hideable);
   const unreadCount = visibleCards.filter(card => card.unread).length;
   const triggerLabel = unreadCount ? t('shell:notifications.unread', { count: unreadCount }) : title;
@@ -216,7 +263,9 @@ function useNotificationCards({ open, actions, issueCards, loadingIssues, close,
     seconds: playbackPosition(item.key, { ...item }, restart, item.position ?? undefined) }))
     .filter(item => item.seconds > 0)
     .sort((a, b) => (b.position?.updated_at || 0) - (a.position?.updated_at || 0)).slice(0, limits.resume);
-  const notices = ingestNotices ? (resultUpdates?.ingest_notices?.items || []) : [];
+  const releaseIngests = useReleaseCenter().data?.ingested || [];
+  const notices = ingestNotices ? (resultUpdates?.ingest_notices?.items || []).filter(n =>
+    !releaseIngests.includes(n.asset_id)) : [];
   const latestIngest = notices.at(-1);
   const ingestId = notices.length === 1 ? latestIngest?.asset_id : undefined;
   const ingested = useQuery({ queryKey: itemKey(ingestId ?? 0), enabled: open && !!ingestId,

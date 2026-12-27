@@ -7,7 +7,7 @@ export const browserNoticePermission = () =>
 
 export interface BrowserNotice {
   id: string;
-  kind: 'download' | 'completed' | 'failed';
+  kind: 'download' | 'completed' | 'failed' | 'release';
   href: string;
 }
 
@@ -23,7 +23,8 @@ export function deliverBrowserNotices(events: BrowserNotice[], navigate: (href: 
     const fresh = events.filter(event => !seen.includes(event.id));
     if (!fresh.length) return;
     const first = fresh[0];
-    const body = fresh.length === 1 ? t(`shell:browserNotice.${first.kind}`)
+    const body = first.kind === 'release' ? t('catalog:releaseCenter.browser')
+      : fresh.length === 1 ? t(`shell:browserNotice.${first.kind}`)
       : t(fresh.some(event => event.kind === 'failed') ? 'shell:browserNotice.multipleFailed' : 'shell:browserNotice.multiple',
         { count: fresh.length });
     try {
@@ -31,7 +32,7 @@ export function deliverBrowserNotices(events: BrowserNotice[], navigate: (href: 
       notice.onclick = () => {
         notice.close();
         window.focus();
-        navigate(fresh.length === 1 ? first.href : '/tasks');
+        navigate(fresh.length === 1 ? first.href : first.kind === 'release' ? '/follow' : '/tasks');
       };
       localStorage.setItem(SEEN, JSON.stringify([...seen, ...fresh.map(event => event.id)].slice(-120)));
     } catch { /* 浏览器拒绝时，结果仍可从网页查看。 */ }

@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
-from . import web_catalog, web_entity, web_jav_catalog, web_xunlei
+from . import release_alerts, release_matches, release_policy, web_catalog, web_entity, web_jav_catalog, web_xunlei
 from .catalog_rules import release_identity
 from .follow_scheduler import FollowScheduleConfig, FollowUpdateScheduler
 from .jobs import BackgroundJob
@@ -61,7 +61,7 @@ def _state(date):
 RECENT, SOLO, LTX = 0, 3, 4
 FILTERS = {SOLO: "s", LTX: "l"}
 LIBRARY_TABLES = ("asset_catalog", "asset_entity", "entity", "entity_classification", "entity_alias", "entity_redirect")
-PENDING = ("paused", "auth", "unavailable", "failed")
+PENDING = ("paused", "auth", "unavailable", "failed", "waiting")
 UNAVAILABLE = {FailureReason.RATE_LIMITED, FailureReason.ACCOUNT_SUSPENDED, FailureReason.CLOUDFLARE_CHALLENGE,
                FailureReason.IP_BANNED, FailureReason.GEO_RESTRICTED, FailureReason.NETWORK, FailureReason.SERVER_ERROR}
 
@@ -110,12 +110,13 @@ class ReleaseFeed:
         self.available = available
         self.job = BackgroundJob("release-feed")
         self.lock = threading.RLock()
+        self._availability = {}
         self.closing = False
         self.library_version = None
         self.schedule = FollowUpdateScheduler(
             contract.follow_state_root, self.automatic, available=available,
             job_id="peach-release-feed", filename="release-schedule.json",
-            default=FollowScheduleConfig(True, 24 * 60))
+            default=FollowScheduleConfig(True, 24 * 60), tick_minutes=release_policy.TICK_MINUTES)
 
     @contextmanager
     def connect(self):
@@ -146,6 +147,8 @@ class ReleaseFeed:
                     SELECT * FROM works WHERE substr(json_extract(payload,'$.date'),1,10)>=(SELECT cutoff FROM release_window)
                     AND date(substr(json_extract(payload,'$.date'),1,10),'+0 days')=substr(json_extract(payload,'$.date'),1,10);
             """)
+            release_policy.prepare(db)
+            release_alerts.prepare(db)
             legacy = not db.execute("SELECT 1 FROM release_window").fetchone()
             self.refresh_library(db)
             if legacy:
@@ -161,6 +164,8 @@ class ReleaseFeed:
                                ((time.time(), person) for person in {r["person"] for r in removed}))
                 db.execute("""UPDATE sync SET state='complete',finished=? WHERE state IN ('running','paused','auth','unavailable')
                               AND NOT EXISTS(SELECT 1 FROM queue)""", (time.time(),))
+            db.execute("""UPDATE pacing SET last_run=(SELECT started FROM sync)
+                          WHERE NOT last_run AND (SELECT started FROM sync)>0""")
             return db.execute("SELECT state FROM sync").fetchone()[0]
 
     @staticmethod
@@ -227,19 +232,43 @@ class ReleaseFeed:
             self.job.thread.join()
 
     def automatic(self):
+        if self.closing or not self.schedule.config.enabled:
+            return {"idle": True}
+        with self.lock, self.connect() as db:
+            state = db.execute("SELECT state FROM sync").fetchone()[0]
+            policy = release_policy.gate(db, self.contract.follow_secrets_root)
+            if state in ("paused", "auth", "running", "failed") or policy["reason"]:
+                return {"idle": True}
+            due = policy["last_run"] + self.schedule.config.interval_minutes * 60 <= time.time()
+            # 首轮积压的标签不能饿住主动订阅。每批开始时最多补查一项，优先复用已取得的资源。
+            target = release_alerts.due_subscription(db, _today())
+            pending = state in PENDING
+            if pending and due:
+                release_policy.prioritize_recent(db, policy)
+        if target and (not due or pending):
+            response = self.check_subscription(target["code"], automatic=True)
+            if not pending:
+                return response
+        if not pending and not due:
+            return {"idle": True}
         return self.launch(automatic=True)
 
-    def launch(self, *, automatic=False, resume=False, person=None, initial=False):
+    def launch(self, *, automatic=False, resume=False, person=None, initial=False, retry=False):
         with self.lock, self.connect() as db:
             state = db.execute("SELECT state FROM sync").fetchone()[0]
             if self.closing or (self.job.thread and self.job.thread.is_alive()):
                 return {"busy": True}
             if (initial and state != "idle") or (automatic and state in ("paused", "auth")):
                 return {"idle": True}
-            if person is not None and state in PENDING:
+            if (person is not None or retry) and state in PENDING:
                 raise UserValueError("api.follow.invalidReleaseAction")
             if resume and state not in (*PENDING, "running"):
                 raise UserValueError("api.follow.invalidReleaseAction")
+            gate = release_policy.gate(db, self.contract.follow_secrets_root)
+            if gate["reason"]:
+                if state == "running":
+                    db.execute("UPDATE sync SET state='waiting',revision=revision+1")
+                return {"deferred": True, "reason": gate["reason"], "resume_at": gate["resume_at"]}
             self.roll_window(db)
             db.execute("UPDATE sync SET state='running', revision=revision+1")
             if not resume and state not in PENDING:
@@ -249,11 +278,8 @@ class ReleaseFeed:
                 if person is not None and not db.execute(
                         "SELECT 1 FROM people WHERE id=? AND active AND NOT paused", (person,)).fetchone():
                     raise UserValueError("api.follow.invalidReleaseAction")
-                db.execute("""INSERT INTO queue SELECT id,?,1,0 FROM people
-                              WHERE active AND NOT paused AND (? IS NULL OR id=?)""",
-                           (RECENT, person, person))
                 now = time.time()
-                db.execute("UPDATE sync SET total=(SELECT count(*) FROM queue),started=?", (now,))
+                release_policy.enqueue_recent(db, person, automatic, now, retry)
                 # 已知预告到发行日即更新，即使它已经离开最新页。
                 for saved in db.execute("""SELECT w.*,min(q.person) AS person FROM visible_works w JOIN credit c ON c.key=w.key
                         JOIN queue q ON q.person=c.person WHERE c.remote AND json_extract(payload,'$.state')='upcoming'
@@ -263,6 +289,10 @@ class ReleaseFeed:
             return self.job.start_result(lambda: self.run(state == "auth"))
 
     def session(self):
+        with self.lock, self.connect() as db:
+            if release_policy.charge(db, self.contract.follow_secrets_root):
+                db.execute("UPDATE sync SET state='auth' WHERE state='running'")
+                return False
         check = check_javdb_session(self.contract.follow_secrets_root)["results"][0]
         if not check["ok"]:
             login = check["kind"] in ("auth", "unchecked") and check.get("reason") != "cloudflare_challenge"
@@ -280,14 +310,19 @@ class ReleaseFeed:
 
     def _drain(self, confirmed):
         while not self.closing:
-            with self.connect() as db:
+            with self.lock, self.connect() as db:
                 if db.execute("SELECT state FROM sync").fetchone()[0] != "running":
                     return
-                task = db.execute("""SELECT p.*,q.phase,q.page FROM queue q JOIN people p ON q.person=p.id
-                    ORDER BY q.phase,q.page,p.id LIMIT 1""").fetchone()
+                task = db.execute(release_policy.NEXT_TASK).fetchone()
                 if task is None:
                     db.execute("""UPDATE sync SET state='complete', finished=?, revision=revision+1
                                   WHERE state='running'""", (time.time(),))
+                    return
+                units = 1 if task["actor"] else 2
+                blocked = release_policy.charge(db, self.contract.follow_secrets_root, units)
+                if blocked:
+                    db.execute("UPDATE sync SET state=?,revision=revision+1",
+                               ("waiting" if blocked in ("budget", "batch") else "unavailable",))
                     return
             try:
                 result = web_jav_catalog.javdb_actor_catalog(
@@ -315,6 +350,11 @@ class ReleaseFeed:
                     if not db.execute("SELECT 1 FROM sync WHERE state='running'").fetchone():
                         return
                     db.execute("UPDATE people SET error=? WHERE id=? AND NOT paused", (error, task["id"]))
+                    db.execute("""INSERT INTO performer_checks(person,failed_at) VALUES(?,?)
+                                  ON CONFLICT(person) DO UPDATE SET failed_at=excluded.failed_at""",
+                               (task["id"], time.time()))
+                    if error == "match" and getattr(exc, "actor_candidates", None):
+                        release_matches.store(db, task["id"], exc.actor_candidates)
                     db.execute("DELETE FROM queue WHERE person=?", (task["id"],))
                     db.execute("UPDATE sync SET revision=revision+1")
                 continue
@@ -326,7 +366,9 @@ class ReleaseFeed:
 
     def pause(self, state):
         with self.lock, self.connect() as db:
-            db.execute("UPDATE sync SET state=? WHERE state='running'", (state,))
+            if state == "unavailable":
+                release_policy.defer(db, self.contract.follow_secrets_root)
+            db.execute("UPDATE sync SET state=?,revision=revision+1 WHERE state='running'", (state,))
 
     def save_page(self, db, task, result):
         person, phase, page = task["id"], task["phase"], task["page"]
@@ -350,13 +392,17 @@ class ReleaseFeed:
         keys = [_record(db, person, item, not task["checked"], now) for item in items]
         scan = not task["checked"] or not known.issuperset(keys)
         db.execute("UPDATE people SET actor=?,error='' WHERE id=?", (result["actor_id"], person))
+        release_policy.record(db, person, phase, page, items, now)
         db.execute("DELETE FROM queue WHERE person=? AND phase=?", (person, phase))
 
         def enqueue(step, number):
             db.execute("INSERT OR IGNORE INTO queue VALUES(?,?,?,0)", (person, step, number))
 
         if phase == RECENT and items:
-            if page == 1:
+            last = db.execute("SELECT ltx_at FROM performer_checks WHERE person=?", (person,)).fetchone()
+            resource_change = db.execute("""SELECT 1 FROM works WHERE version=(SELECT revision FROM sync)
+                AND EXISTS(SELECT 1 FROM json_each(events) WHERE value IN ('has_magnet','cn','released')) LIMIT 1""").fetchone()
+            if page == 1 and (scan or resource_change or not last or last[0] <= now - 7 * release_policy.DAY):
                 enqueue(LTX, 1)
             if scan:
                 enqueue(SOLO, 1)
@@ -376,9 +422,13 @@ class ReleaseFeed:
             AND key IN (SELECT key FROM credit JOIN people ON people.id=credit.person WHERE active)""",
             (sync["started"],)).fetchone()[0]
         sync["interval"] = self.schedule.config.interval_minutes if self.schedule.config.enabled else 0
-        current = db.execute("""SELECT name,phase,page FROM queue JOIN people ON people.id=queue.person
-                                ORDER BY phase,page,person LIMIT 1""").fetchone()
-        sync["current"] = dict(current) if current else None
+        policy = release_policy.gate(db, self.contract.follow_secrets_root)
+        sync.update({k: policy[k] for k in ("daily_limit", "batch_limit", "used", "resume_at", "reason", "reset_at")})
+        sync["next_check"] = release_policy.next_check(policy, time.time(), sync["interval"])
+        sync["today"] = _today()
+        sync["phases"] = {str(r[0]): r[1] for r in db.execute("SELECT phase,count(*) FROM queue GROUP BY phase")}
+        current = db.execute(release_policy.NEXT_TASK).fetchone()
+        sync["current"] = {k: current[k] for k in ("name", "phase", "page")} if current else None
         return sync
 
     def local_assets(self):
@@ -403,19 +453,130 @@ class ReleaseFeed:
                 return asset
         return copies[0]
 
+    def missing_version(self, key, copies):
+        # 仅在已有可用资源时检查失联，避免每一轮轮询都访问 NAS。
+        now = time.monotonic()
+        marker = tuple((a["id"], a["path"]) for a in copies)
+        cached = self._availability.get(key)
+        if cached and cached[0] == marker and now < cached[1]:
+            return cached[2]
+        for asset in copies:
+            try:
+                self.filesystem.file_for(MediaAsset(asset["id"], asset["path"], None, asset["location"]))
+            except MediaUnavailable:
+                continue
+            missing = False
+            break
+        else:
+            missing = True
+        self._availability[key] = marker, now + 300, missing
+        return missing
+
+    def tracked(self, sub):
+        from . import wants
+        if sub["want_id"] is None:
+            return True
+        with self.contract.read_connection() as conn:
+            want = wants.get(conn, sub["want_id"])
+        return bool(want and want["state"] != wants.ACQUIRED and release_identity(want["code"]) == sub["key"])
+
+    def check_subscription(self, code, *, automatic=False):
+        from . import wants, web_wants
+        from .wants_magnets import search_for
+        key = release_identity(wants.parse_code(code)[0])
+        with self.lock, self.connect() as db:
+            sub = db.execute("SELECT * FROM subscriptions WHERE key=?", (key,)).fetchone()
+            if not sub:
+                if automatic:
+                    return {"idle": True}
+                raise UserValueError("api.follow.invalidReleaseAction")
+            if not self.tracked(sub):
+                release_alerts.observe(self, db, _today())
+                return {"idle": True}
+            if sub["day"] and sub["day"] > _today():
+                return {"idle": True}
+            if automatic and (sub["checked"] > time.time() - 86400 or sub["state"] == "matched"):
+                return {"idle": True}
+            if sub["checked"] > time.time() - 60:
+                return {"busy": True}
+            saved, _ = search_for(self.contract.follow_secrets_root).known_resources(sub["code"])
+            metadata = not sub["day"] and sub["want_id"] is not None and json.loads(sub["criteria"])["release"]
+            if metadata or not automatic or saved <= time.time() - 86400:
+                if release_policy.charge(db, self.contract.follow_secrets_root):
+                    return {"deferred": True}
+                lookup = True
+            else:
+                lookup = False
+            db.execute("UPDATE subscriptions SET checked=? WHERE key=?", (time.time(), key))
+        if metadata:
+            web_wants._scrape_one(self.contract, web_wants._provider(self.contract), sub["want_id"])
+            self.contract.cache_bust()
+            result = ("metadata", "", None)
+        else:
+            result = web_wants._search_one(self.contract, sub["code"], sub["day"] or None) if lookup else None
+        with self.lock, self.connect() as db:
+            if lookup and result and result[0] == "error" and result[2]:
+                release_policy.defer(db, self.contract.follow_secrets_root, delay=result[2])
+            self.roll_window(db)
+            release_alerts.observe(self, db, _today())
+            db.execute("UPDATE sync SET revision=revision+1")
+        return {"ok": True, "outcome": result[0] if result else "cached" if not lookup else "busy"}
+
+    def find_actors(self, person, body):
+        actor = body.get("actor")
+        with self.lock, self.connect() as db:
+            current = release_matches.suggestions(self.contract, db, person)
+            if release_policy.charge(db, self.contract.follow_secrets_root):
+                return dict(current, deferred=True)
+        try:
+            found = release_matches.search(self.contract, person, body.get("query"), actor)
+        except (SourceFailure, SourcePaused, OSError) as exc:
+            with self.lock, self.connect() as db:
+                release_policy.defer(db, self.contract.follow_secrets_root)
+            raise UserValueError("api.feeds.javdbSearchFailed", {"error": type(exc).__name__}) from exc
+        with self.lock, self.connect() as db:
+            if actor:
+                found += [row for row in current["candidates"] if row["id"] != actor]
+            release_matches.store(db, person, found)
+            return release_matches.suggestions(self.contract, db, person)
+
+    def ingested(self, code, asset_id):
+        if not self.available or not self.path.exists() or not code:
+            return
+        key = release_identity(code)
+        with self.lock, self.connect() as db:
+            release_alerts.notify(db, key, code, "ingested", {"asset": asset_id})
+            db.execute("UPDATE sync SET revision=revision+1")
+            self._availability.pop(key, None)
+
+    def media_cards(self, args):
+        if not re.fullmatch(r"[0-9]+(?:,[0-9]+)*", args["media"]):
+            raise UserValueError("api.follow.invalidReleaseAction")
+        ids = [int(value) for value in args["media"].split(",")]
+        with self.contract.read_connection() as conn:
+            media = [dict(row) for row in conn.execute(web_catalog.CATALOG_LIST_SELECT +
+                "FROM asset a WHERE a.id IN (SELECT value FROM json_each(?)) AND a.disposal IS NULL",
+                (json.dumps(ids),))]
+        web_catalog.attach_catalog_list_fields(self.contract, media)
+        return {"media": media}
+
+    @staticmethod
+    def mark_read(db, body):
+        rows = body.get("rows")
+        if not isinstance(rows, list) or type(body.get("unread")) is not bool or not all(
+                isinstance(r, dict) and isinstance(r.get("key"), str) and type(r.get("changed")) in (int, float)
+                for r in rows):
+            raise UserValueError("api.follow.invalidReleaseAction")
+        # 另一台设备还停留在旧页面时，不能把新到的动态一同标成已读。
+        db.executemany("""UPDATE works SET unread=?,version=(SELECT revision FROM sync)
+                          WHERE key=? AND changed=? AND EXISTS(SELECT 1 FROM visible_works v WHERE v.key=works.key)""",
+                       ((body["unread"], r["key"], r["changed"]) for r in rows))
+
     def read(self, args):
         if not self.available or not self.path.exists():
             return {"state": "disabled", "unread": 0, "people": [], "items": [], "errors": 0}
         if args.get("media"):
-            if not re.fullmatch(r"[0-9]+(?:,[0-9]+)*", args["media"]):
-                raise UserValueError("api.follow.invalidReleaseAction")
-            ids = [int(value) for value in args["media"].split(",")]
-            with self.contract.read_connection() as conn:
-                media = [dict(row) for row in conn.execute(web_catalog.CATALOG_LIST_SELECT +
-                    "FROM asset a WHERE a.id IN (SELECT value FROM json_each(?)) AND a.disposal IS NULL",
-                    (json.dumps(ids),))]
-            web_catalog.attach_catalog_list_fields(self.contract, media)
-            return {"media": media}
+            return self.media_cards(args)
         # 新入库演员即时出现在本地名册，网络请求只由同步队列发起。
         revision = self.contract.ledger_revision(LIBRARY_TABLES)
         if revision != self.library_version:
@@ -426,6 +587,12 @@ class ReleaseFeed:
             db.execute("BEGIN")
             self.roll_window(db)
             result = self.status(db)
+            if args.get("center"):
+                return release_alerts.center(self, db, _today(), result)
+            if args.get("matches"):
+                if not args["matches"].isdecimal() or len(args["matches"]) > 18:
+                    raise UserValueError("api.follow.invalidReleaseAction")
+                return release_matches.suggestions(self.contract, db, int(args["matches"]))
             if args.get("summary"):
                 return result
             if args.get("since") and not args["since"].isdecimal():
@@ -464,11 +631,34 @@ class ReleaseFeed:
             items.append(item)
         return dict(result, items=items)
 
+    def save_preferences(self, action, body):
+        with self.lock, self.connect() as db:
+            if action == "subscribe":
+                release_alerts.subscribe(self, db, body)
+            elif action == "unsubscribe":
+                release_alerts.unsubscribe(db, body.get("code"))
+            elif action == "dismiss":
+                release_alerts.dismiss(db, body)
+            elif action == "preferences":
+                release_alerts.configure(db, body)
+            else:
+                release_policy.configure(db, body)
+            db.execute("UPDATE sync SET revision=revision+1")
+        return {"ok": True}
+
     def control(self, body):
         action = body.get("action")
         if not self.available or not self.path.exists():
             raise UserValueError("errors.followScheduler.feedWriterOnly")
         person = body.get("person")
+        if action == "check_rule":
+            return self.check_subscription(body.get("code"))
+        if action == "suggest" and type(person) is int:
+            return self.find_actors(person, body)
+        if action in ("subscribe", "unsubscribe", "dismiss", "preferences", "limits"):
+            return self.save_preferences(action, body)
+        if action == "retry_errors":
+            return self.launch(retry=True)
         if action in ("start", "resume", "initial"):
             if ((person is not None and type(person) is not int)
                     or (action in ("resume", "initial") and person is not None)):
@@ -482,17 +672,9 @@ class ReleaseFeed:
         with self.lock, self.connect() as db:
             db.execute("UPDATE sync SET revision=revision+1")
             if action == "read":
-                rows = body.get("rows")
-                if not isinstance(rows, list) or type(body.get("unread")) is not bool or not all(
-                        isinstance(r, dict) and isinstance(r.get("key"), str) and type(r.get("changed")) in (int, float)
-                        for r in rows):
-                    raise UserValueError("api.follow.invalidReleaseAction")
-                # 另一台设备还停留在旧页面时，不能把新到的动态一同标成已读。
-                db.executemany("""UPDATE works SET unread=?,version=(SELECT revision FROM sync)
-                                  WHERE key=? AND changed=? AND EXISTS(SELECT 1 FROM visible_works v WHERE v.key=works.key)""",
-                               ((body["unread"], r["key"], r["changed"]) for r in rows))
+                self.mark_read(db, body)
             elif action == "pause":
-                db.execute("UPDATE sync SET state='paused' WHERE state='running'")
+                db.execute("UPDATE sync SET state='paused' WHERE state IN ('running','waiting','unavailable')")
             elif action == "cancel":
                 db.execute("DELETE FROM queue")
                 db.execute("UPDATE sync SET state='cancelled'")
@@ -510,10 +692,12 @@ class ReleaseFeed:
             db.execute("UPDATE people SET paused=NOT paused WHERE id=?", (person,))
             db.execute("DELETE FROM queue WHERE person=?", (person,))
         else:
-            if (not isinstance(actor, str) or not re.fullmatch("[A-Za-z0-9]+", actor)
+            if (not isinstance(actor, str) or not re.fullmatch("[A-Za-z0-9]{1,64}", actor)
                     or self.job.thread and self.job.thread.is_alive()):
                 raise UserValueError("api.follow.invalidReleaseAction")
             if actor != row["actor"]:
+                db.execute("DELETE FROM actor_suggestions WHERE person=?", (person,))
+                db.execute("DELETE FROM performer_checks WHERE person=?", (person,))
                 db.execute("DELETE FROM credit WHERE person=?", (person,))
                 db.execute("UPDATE people SET actor=?,checked=0,error='',history_page=2,ltx_page=2 WHERE id=?",
                            (actor, person))

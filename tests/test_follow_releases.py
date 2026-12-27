@@ -166,7 +166,8 @@ class FollowReleaseTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM works").fetchone()[0], 3)
         self.catalog.reset_mock()
         self.assertEqual(self.sync()["unread"], 0)
-        self.assertEqual([c.args[2:] for c in self.catalog.call_args_list], [(1, ""), (1, ""), (1, "l")])
+        # 近期列表不变、标签刚检查过时，只查普通页面。
+        self.assertEqual([c.args[2:] for c in self.catalog.call_args_list], [(1, ""), (1, "")])
         with self.assertRaises(UserValueError):
             self.send("history", person=self.person)
 
@@ -356,3 +357,191 @@ class FollowReleaseTests(unittest.TestCase):
         row, = result["items"]
         self.assertTrue(row["has_magnet"] and row["cn"] and row["ltx"])
         self.assertIn("catalog=", row["cover_url"])
+
+    def test_subscription_requires_one_real_resource_and_only_notifies(self):
+        from peach.wants_magnets import search_for
+        from peach import wants
+        code = "EXM-112"
+        self.pages["Alice", ""] = [[work(code, cn=True, ltx=True, has_magnet=True)]]
+        self.sync()
+        searcher = search_for(self.contract.follow_secrets_root)
+        def resource(name, height, cn, size):
+            return {"protocol": "magnet", "name": name, "chinese": cn, "resolution": height, "size": size,
+                    "uri": "magnet:?xt=urn:btih:" + "a" * 40}
+        criteria = dict(cn=True, ltx=True, magnet=True, height=1080, minimum=1024, maximum=4096)
+        self.send("subscribe", code=code, criteria=criteria)
+        self.send("subscribe", code=code, criteria=criteria)
+        with self.contract.read_connection() as db:
+            self.assertEqual([r["code"] for r in wants.list_rows(db)], [code])
+        resources = [resource("EXM-112", 1080, True, 2048), resource("EXM-112 LTX", 2160, False, 2048),
+                     resource("EXM-112 LTX", 2160, True, 0), resource("EXM-112 LTX", 2160, True, 4097)]
+        with patch.object(searcher, "query", side_effect=AssertionError("background read queried a source")), \
+                patch.object(searcher, "known_resources", side_effect=lambda c: (123, resources if c == code else [])):
+            before = self.read(center="1")
+            self.assertEqual(before["subscriptions"][0]["state"], "waiting")
+            resources.append(resource("EXM-112 LTX", 2160, True, 2048))
+            result = self.read(center="1")
+            self.assertEqual(result["subscriptions"][0]["state"], "matched")
+            self.assertNotIn("magnet:?", str(result))
+            alerts = [n for group in result["notices"] for n in group if n["kind"] == "subscription"]
+            self.assertEqual(len(alerts), 1)
+            self.send("dismiss", alerts=alerts)
+            self.assertFalse(self.read(center="1")["notices"])
+            self.assertEqual(self.read(center="1")["subscriptions"][0]["state"], "matched")
+        self.send("unsubscribe", code=code)
+        self.assertEqual(self.read(center="1")["subscriptions"], [])
+        with self.contract.read_connection() as db:
+            self.assertEqual(len(wants.list_rows(db)), 1)
+        for bad in ({}, {"cn": 1}, {"download": True}, {"minimum": -1}, {"maximum": 4, "minimum": 8}, {"height": 900}):
+            with self.assertRaises(UserValueError):
+                self.send("subscribe", code=code, criteria=bad)
+
+    def test_release_alerts_survive_rollover_and_can_be_muted(self):
+        self.pages["Alice", ""] = [[work("EXM-115", "2026-12-28")]]
+        self.sync()
+        self.send("subscribe", code="EXM-115", criteria={"release": True})
+        self.assertEqual(self.read(center="1")["subscriptions"][0]["state"], "upcoming")
+        self.clock.return_value = "2026-12-28"
+        self.send("preferences", kind="subscription", enabled=False)
+        ready = self.read(center="1")
+        self.assertEqual(ready["subscriptions"][0]["state"], "matched")
+        self.assertFalse(ready["notices"])
+        self.send("preferences", kind="subscription", enabled=True)
+        self.assertEqual(len(self.read(center="1")["notices"]), 1)
+        self.clock.return_value = "2027-02-01"
+        self.assertFalse(self.read()["items"])
+        self.assertEqual(len(self.read(center="1")["subscriptions"]), 1)
+
+    def test_local_upgrade_uses_all_existing_copies_and_never_submits(self):
+        from peach.wants_magnets import search_for
+        from peach import wants
+        with self.contract.write_transaction() as db:
+            db.execute("UPDATE asset SET height=720,width=1280 WHERE id=?", (self.asset,))
+        self.send("subscribe", code="EXM-101", criteria={"height": 2160})
+        candidate = dict(name="EXM-101 4K", resolution=2160, chinese=True, size=2500)
+        with patch.object(search_for(self.contract.follow_secrets_root), "known_resources", return_value=(123, [candidate])):
+            result = self.read(center="1")
+            upgrade, = result["upgrades"]
+            self.assertEqual(set(upgrade["reasons"]), {"cn", "quality", "missing"})
+            self.assertEqual(upgrade["local"]["height"], 720)
+            self.assertEqual(upgrade["candidate"]["height"], 2160)
+            self.assertEqual(len(result["notices"]), 1)
+            self.assertEqual(len(result["notices"][0]), 2)
+            with self.contract.read_connection() as db:
+                self.assertFalse(wants.list_rows(db))
+            with self.contract.write_transaction() as db:
+                db.execute("UPDATE asset SET height=2160,width=3840,name='EXM-101-C.mp4' WHERE id=?", (self.asset,))
+            self.feed._availability.clear()
+            with patch.object(self.filesystem, "file_for", return_value=Path("example")):
+                self.assertFalse(self.read(center="1")["upgrades"])
+
+    def test_batch_and_daily_limits_survive_restart_and_defer_requests(self):
+        from peach import release_policy
+        self.send("limits", daily=48, batch=6)
+        self.pages["Alice", ""] = [[work(f"EXM-{n}")] for n in range(130, 138)]
+        state = self.sync()
+        self.assertEqual((state["state"], state["reason"], state["used"]), ("waiting", "batch", 6))
+        self.assertTrue(self.send("resume")["deferred"])
+        self.assertTrue(self.feed.automatic()["idle"])
+        self.assertEqual(self.catalog.call_count, 5)
+        with self.feed.connect() as db:
+            db.execute("UPDATE pacing SET used=48, burst=0, resume_at=0")
+        self.feed.prepare()
+        self.assertEqual(self.read(summary="1")["reason"], "budget")
+        with self.feed.connect() as db:
+            db.execute("UPDATE pacing SET reset_at=0")
+        self.assertEqual(self.sync("resume")["state"], "complete")
+        self.assertEqual(self.catalog.call_args_list[5].args[2], 6)
+        with patch.object(release_policy, "paused_until", return_value=10**11):
+            self.assertEqual(self.send("start")["reason"], "cooldown")
+            self.assertEqual(self.read(summary="1")["resume_at"], 10**11)
+        with self.assertRaises(UserValueError):
+            self.send("limits", daily=100000, batch=1)
+
+    def test_candidate_evidence_needs_confirmation_and_no_auto_bind(self):
+        from peach import release_matches
+        sample = [dict(id="One", names=["Alice"], record=""), dict(id="Two", names=["Other"], record="")]
+        with patch.object(release_matches, "search", return_value=sample):
+            reply = self.send("suggest", person=self.person)
+        self.assertEqual(reply["actor"], "")
+        self.assertTrue(reply["candidates"][0]["exact"])
+        self.assertFalse(reply["candidates"][1]["exact"])
+        inspected = [dict(id="One", names=["Alice"], inspected=True, overlap=["EXM-101", "EXM-102"])]
+        with patch.object(release_matches, "search", return_value=inspected):
+            reply = self.send("suggest", person=self.person, actor="One")
+        self.assertEqual(reply["candidates"][0]["overlap"], ["EXM-101"])
+        self.send("bind", person=self.person, actor="One")
+        self.feed.prepare()
+        self.assertEqual(self.read(matches=str(self.person))["actor"], "One")
+
+    def test_limits_hold_for_manual_queries_and_scheduled_subscriptions(self):
+        from peach import release_policy
+        self.pages["Alice", ""] = [[work("EXM-142")]]
+        self.sync()
+        self.send("subscribe", code="EXM-142", criteria={"height": 1080, "cn": True})
+        with patch("peach.web_wants._search_one", return_value=("none", "", None)) as lookup:
+            with patch.object(release_policy, "paused_until", return_value=10**11):
+                self.assertTrue(self.send("check_rule", code="EXM-142")["deferred"])
+                self.assertTrue(self.send("suggest", person=self.person)["deferred"])
+                self.assertTrue(self.feed.automatic()["idle"])
+                lookup.assert_not_called()
+            # 实际冷却期由资料来源管理。模拟到期。
+            with self.feed.connect() as db:
+                db.execute("UPDATE pacing SET resume_at=0")
+            self.feed.automatic()
+            lookup.assert_called_once()
+            self.assertTrue(self.feed.automatic()["idle"])
+            lookup.assert_called_once()
+
+    def test_repeated_notices_are_stable_and_acquisition_merges_by_title(self):
+        from peach import wants
+        self.pages["Alice", ""] = [[work("EXM-156", has_magnet=True)]]
+        self.sync()
+        self.send("subscribe", code="EXM-156", criteria={"magnet": True})
+        with self.feed.connect() as db:
+            db.execute("UPDATE people SET error='match'")
+        initial = self.read(center="1")
+        self.assertEqual(initial["notices"], self.read(center="1")["notices"])
+        self.assertEqual(initial["subscriptions"][0]["state"], "matched")
+        with self.contract.write_transaction() as db:
+            aid = db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium,code)
+                VALUES('local','found','EXM-156.mp4',500,'2026-12-26','video','EXM-156')""").lastrowid
+            wants.reconcile(db, [aid])
+        self.feed.ingested("EXM-156", aid)
+        center = self.read(center="1")
+        self.assertEqual(center["subscriptions"][0]["state"], "acquired")
+        reminders = [r for group in center["notices"] for r in group if r["code"] == "EXM-156"]
+        self.assertEqual([r["kind"] for r in reminders], ["ingested"])
+        self.send("dismiss", alerts=reminders)
+        self.assertFalse(any(r["code"] == "EXM-156" for g in self.read(center="1")["notices"] for r in g))
+        self.send("dismiss", alerts=reminders, restore=True)
+        self.assertEqual(self.read(center="1")["notices"], center["notices"])
+
+    def test_cache_filters_trailers_wrong_titles_and_invalid_magnets(self):
+        from peach.wants_magnets import search_for
+        from peach.catalog_rules import normalise_code_key
+        searcher = search_for(self.contract.follow_secrets_root)
+        code = "EXM-150"
+        magnet = dict(protocol="magnet", name=code + " 1080p", uri="magnet:?xt=urn:btih:" + "a" * 40)
+        searcher.cache[normalise_code_key(code)] = (1, {"items": [
+            dict(magnet, name="EXM-151 4K"), dict(magnet, uri="invalid"),
+            dict(magnet, name=code + " trailer"), magnet]})
+        self.assertEqual(searcher.known_resources(code)[1], [magnet])
+
+    def test_dormant_performers_wait_until_weekly_recheck_and_active_ones_come_first(self):
+        self.add_person("Bob")
+        self.pages["Alice", ""] = [[work("EXM-145")]]
+        self.sync()
+        with self.feed.connect() as db:
+            db.execute("UPDATE pacing SET last_run=1")
+        self.catalog.reset_mock()
+        self.feed.automatic()
+        self.feed.job.thread.join()
+        self.assertEqual([c.args[1] for c in self.catalog.call_args_list], ["Alice"])
+        with self.feed.connect() as db:
+            db.execute("UPDATE pacing SET last_run=1")
+            db.execute("UPDATE performer_checks SET recent_at=1")
+        self.catalog.reset_mock()
+        self.feed.automatic()
+        self.feed.job.thread.join()
+        self.assertEqual({c.args[1] for c in self.catalog.call_args_list}, {"Alice", "Bob"})

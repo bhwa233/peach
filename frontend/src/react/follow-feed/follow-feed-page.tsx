@@ -1,3 +1,4 @@
+import { releaseTabs, type ReleaseTab } from './release-center';
 import { ReleaseCalendar } from './release-calendar';
 /* 关注页 `/follow`：页头、创作者与题材两排、两排的筛选玻璃、交集条、卡片列表与底栏（ADR-0031 第 10g 步）。
  *
@@ -124,20 +125,20 @@ type Facets = ReturnType<typeof useFacets>;
 export function FollowFeedPage(props: FollowFeedProps) {
   const tab = followTab(props.view);
   const summary = useReleaseSummary();
-  const change = (key: 'releases' | 'posts' | 'manage') => props.actions.route({
+  const change = (key: ReleaseTab) => props.actions.route({
     seed: props.view.seed, sort: 'new', dir: 'desc', media: 'videos', status: '', tags: [],
     author: '', provider: '', work: '', durMin: 0, durMax: 0, ...(key === 'releases' ? {} : { tab: key }),
   });
   return <>
     <div data-release-tabs="" className="peach-react pt-3 pr-4">
       <BoardTabs label={t('catalog:releases.navigation')} value={tab} onChange={change}
-        tabs={(['releases', 'posts', 'manage'] as const).map(value => ({
+        tabs={releaseTabs.map(value => ({
           value, label: t('catalog:releases.' + value),
           badge: value === 'releases' && summary.data?.unread ? summary.data.unread : null,
         }))} />
     </div>
     {tab === 'posts' || !props.releaseCards ? <Posts {...props} /> :
-      <ReleaseCalendar summary={summary} cards={props.releaseCards} manage={tab === 'manage'} onManage={() => change('manage')} />}
+      <ReleaseCalendar summary={summary} cards={props.releaseCards} mode={tab} change={change} />}
   </>;
 }
 

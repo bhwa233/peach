@@ -685,6 +685,7 @@ function TaskRow({
 
       <td className="px-3 py-3 align-middle max-lg:w-full">
         <div className="flex flex-wrap items-center gap-1.5">
+          {task.intake && <span className="w-full text-xs text-text-secondary">{t('catalog:releaseCenter.intake.' + task.intake)}</span>}
           {task.peach_asset && task.peach_status !== 'ingested' ? <details className="min-w-0 text-xs text-text-secondary">
             <summary className="cursor-pointer text-accent-500">{t('catalog:organizer.compare')}</summary>
             <div className="inline-grid w-full gap-2 whitespace-normal break-all py-2">

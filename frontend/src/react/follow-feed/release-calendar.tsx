@@ -15,6 +15,11 @@ import { useXunleiTasks, type ActressCatalogItem } from '../xunlei/xunlei-api';
 import { FOLLOW_PAGE, RELEASE_URL, useReleaseSummary, type ReleaseSummary, type FollowFeedProps } from './follow-feed';
 import { pageNavigationReady } from '../../history/page-navigation';
 
+import { ActorPicker, SyncDetails } from './release-manage';
+import { WatchDialog, WatchList } from './release-watches';
+import { Overview, ReleaseDates, includesDay, type Focus, type Range } from './release-dates';
+import { asDate, centerLabel, dateKey, offsetDay, useReleaseCenter, type Center, type ReleaseTab } from './release-center';
+
 const itemsKey = ['release-feed', 'items'];
 const label = (key: string) => t('catalog:releases.' + key);
 const field = 'rounded-lg border border-separator-border bg-transparent px-2 py-1 text-sm';
@@ -26,9 +31,14 @@ type Cards = NonNullable<FollowFeedProps['releaseCards']>;
 type Send = (body: { action: string; person?: number; actor?: string; interval?: number; unread?: boolean;
   rows?: { key: string; changed: number }[] }, after?: () => void) => void;
 
-export function ReleaseCalendar({ cards, manage, onManage, summary }: {
-  cards: Cards; manage: boolean; onManage(): void; summary: ReturnType<typeof useReleaseSummary>;
+export function ReleaseCalendar({ cards, mode, change, summary }: {
+  cards: Cards; mode: ReleaseTab; change(tab: ReleaseTab): void; summary: ReturnType<typeof useReleaseSummary>;
 }) {
+  const center = useReleaseCenter();
+  const manage = mode === 'manage';
+  const watches = mode === 'subscriptions' || mode === 'upgrades';
+  const [notice, setNotice] = useState('');
+  const [readyOnly, setReadyOnly] = useState(false);
   const client = useQueryClient();
   const feed = useQuery({
     queryKey: itemsKey,
@@ -64,11 +74,14 @@ export function ReleaseCalendar({ cards, manage, onManage, summary }: {
     if (data && sync && !feed.error && sync.revision > data.revision) void feed.refetch({ cancelRefetch: false });
   }, [data, sync, feed.refetch, feed.error]);
   const [search, setSearch] = useState('');
-  useEffect(() => setSearch(''), [manage]);
+  useEffect(() => { setSearch(''); setNotice(''); if (mode !== 'subscriptions') setReadyOnly(false) }, [mode]);
   if (feed.error && !data) return <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={feed} />;
   if (!data || !sync) return <div role="status">{t('catalog:actressCatalog.loadingOnline')}</div>;
   const running = sync.state === 'running';
-  const resume = ['auth', 'paused', 'unavailable', 'failed'].includes(sync.state);
+  const resume = ['auth', 'paused', 'unavailable', 'failed', 'waiting'].includes(sync.state);
+  const locked = running || sync.worker || isPending;
+  const blocked = !!sync.reason;
+  const openMatches = () => { setReadyOnly(true); change('subscriptions') };
   return <section data-releases="" data-follow-feed="" className="peach-react flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
       <span>{label('window')} · {t('catalog:organizer.calendarPeople', { count: data.people.length })} · {label('unread')} {sync.unread}</span>
@@ -80,55 +93,77 @@ export function ReleaseCalendar({ cards, manage, onManage, summary }: {
         onChange={event => mutate({ action: 'schedule', interval: Number(event.target.value) })}>
         {[1440, 720, 360, 0].map(n => <option key={n} value={n}>{label('time' + n)}</option>)}
       </select>}
-      {sync.errors > 0 && <Button size="small" variant="ghost" onClick={onManage}>{label('errors')} · {sync.errors}</Button>}
+      {sync.errors > 0 && <Button size="small" variant="ghost" onClick={() => change('manage')}>{label('errors')} · {sync.errors}</Button>}
       {running && <span role="status">{sync.total - sync.remaining}/{sync.total} · {sync.current?.name} · {label('phase' + (sync.current?.phase ?? 0))} {sync.current?.page}</span>}
-      {sync.state !== 'disabled' && <Button size="small" disabled={isPending || (!running && sync.worker)}
+      {sync.state !== 'disabled' && <Button size="small" disabled={isPending || (!running && (sync.worker || blocked))}
         onClick={() => mutate({ action: running ? 'pause' : resume ? 'resume' : 'start' })}>
         {running ? t('follow:shared.pause') : resume ? label('resume') : t('catalog:organizer.refresh')}</Button>}
       {(running || resume) && <Button size="small" variant="ghost" onClick={() => mutate({ action: 'cancel' })}>{t('follow:shared.cancel')}</Button>}
     </div>
+    <SyncDetails sync={sync} manage={manage} center={center.data} />
     {running && <progress className="h-1 w-full" max={sync.total || 1} value={sync.total - sync.remaining} />}
     {['paused', 'cancelled'].includes(sync.state) && <span className="text-xs text-text-secondary" role="status">{label(sync.state)}</span>}
     {sync.state === 'auth' && <Note tone="warning">{label('auth')} <a className="underline" href="/sources#source-javdb"
       target="_blank" rel="noopener">{label('login')}</a></Note>}
-    {['unavailable', 'failed', 'disabled'].includes(sync.state) && <Note tone="warning">{label(sync.state)}</Note>}
+    {!blocked && ['unavailable', 'failed', 'disabled'].includes(sync.state) && <Note tone="warning">{label(sync.state)}</Note>}
     {(error || feed.error || summary.error) && <Note tone="error">{(error || feed.error || summary.error)?.message}</Note>}
 
-    {manage ? <People data={data} search={search} busy={running || resume || sync.worker || isPending} send={send} /> :
-      <Releases data={data} cards={cards} search={search} send={send} />}
+    {center.error && <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={center} />}
+    {notice && <p role="status">{notice}</p>}
+    {manage ? <People data={data} search={search} locked={locked} blocked={blocked || resume} send={send} /> :
+      watches ? (center.data?.subscriptions && <WatchList key={mode} center={center.data} blocked={blocked || locked}
+        upgrades={mode === 'upgrades'} matched={readyOnly} search={search} receipt={setNotice} />) :
+      <Releases key={mode} data={data} cards={cards} search={search} send={send} center={center.data}
+        openMatches={openMatches} clearSearch={() => setSearch('')} calendar={mode === 'calendar'} />}
   </section>;
 }
 
-function People({ data, search, busy, send }: { data: Feed; search: string; busy: boolean; send: Send }) {
-  const [errors, setErrors] = useState(false);
+function People({ data, search, locked, blocked, send }: {
+  data: Feed; search: string; locked: boolean; blocked: boolean; send: Send;
+}) {
+  const [errors, setErrors] = useState('');
+  const [picker, setPicker] = useState<number>();
   return <>
-    <div><Button variant={errors ? "primary" : "secondary"} size="small" aria-pressed={errors} onClick={() => setErrors(!errors)}>
-      {label('errors')} · {data.errors}</Button></div>
-    {data.people.filter(p => (!errors || p.error) && p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p =>
+    <div className="flex flex-wrap gap-2">
+      {['', 'match', 'access', 'source'].map(key => <Button key={key} variant={errors === key ? 'primary' : 'secondary'}
+        size="small" aria-pressed={errors === key} onClick={() => setErrors(key)}>
+        {key ? label(key) : t('follow:shared.all')} · {key ? data.people.filter(p => p.error === key).length : data.people.length}
+      </Button>)}
+    </div>
+    {data.people.filter(p => (!errors || p.error === errors) && p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p =>
       <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-separator-border py-2 text-sm">
         <ColumnFilterAvatar person={p} /><strong>{p.name}</strong><span>{label('works')} {p.works}</span>
         <span className="text-xs text-text-secondary">{p.checked ? stamp(p.checked) : '—'}</span>
         {p.error && <span className="text-status-yellow-text">{label(p.error)}</span>}
         <span className="flex-1" />
-        <Button size="small" variant="ghost" disabled={busy || !!p.paused} onClick={() => send({ action: 'start', person: p.id })}>{t('catalog:organizer.refresh')}</Button>
+        <Button size="small" variant="ghost" disabled={locked || blocked || !!p.paused} onClick={() => send({ action: 'start', person: p.id })}>{t('catalog:organizer.refresh')}</Button>
         <Button size="small" variant="secondary" onClick={() => send({ action: 'toggle', person: p.id })}>{p.paused ? label('enable') : t('follow:shared.pause')}</Button>
-        <details><summary className="cursor-pointer">{label('bind')} · {p.actor || '—'}</summary>
-          <form className="flex gap-2" onSubmit={event => {
-            event.preventDefault();
-            send({ action: 'bind', person: p.id, actor: String(new FormData(event.currentTarget).get('actor')) });
-          }}>
-            <Input className={field} aria-label={label('bind')} name="actor" required pattern="[A-Za-z0-9]+" defaultValue={p.actor} />
-            <Button size="small" type="submit" disabled={busy}>{label('save')}</Button>
-          </form>
-        </details>
+        <Button size="small" variant="secondary" aria-expanded={picker === p.id}
+          onClick={() => setPicker(picker === p.id ? undefined : p.id)}>{centerLabel('review')} · {p.actor || label('bind')}</Button>
+        {picker === p.id && <ActorPicker id={p.id} name={p.name} locked={locked}
+          blocked={!!data.reason} close={() => setPicker(undefined)} />}
       </div>)}
   </>;
 }
 
-function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; search: string; send: Send }) {
+function Releases({ data, cards, search, send, center, openMatches, calendar, clearSearch }: {
+  data: Feed; cards: Cards; search: string; send: Send; center?: Center; openMatches(): void; calendar: boolean; clearSearch(): void;
+}) {
+  const today = data.today || dateKey(new Date());
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [editing, setEditing] = useState<Work>();
+  const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
+  const [range, setRange] = useState<Range>(() => {
+    const first = today.slice(0, 7) + '-01';
+    const end = asDate(first);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    return { from: first, until: dateKey(end) };
+  });
+  const watched = new Map(center?.subscriptions?.map(r => [r.code, r]));
+  const upgrades = new Set(center?.upgrades?.map(r => r.key));
   const [person, setPerson] = useState('');
   const [month, setMonth] = useState('');
-  const [sort, setSort] = useState('recent');
+  const [sort, setSort] = useState(calendar ? 'asc' : 'recent');
   const [kind, setKind] = useState('all');
   const [filters, setFilters] = useState<string[]>([]);
   const [limit, setLimit] = useState(FOLLOW_PAGE);
@@ -140,7 +175,20 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
   const day = (row: Work) => sort !== 'recent' ? row.release_date
     : row.changed ? new Date(row.changed * 1000).toLocaleDateString() : row.release_date.slice(0, 7);
   const needle = search.trim().toLowerCase();
-  const visible = items.filter(item => {
+  const weekEnd = offsetDay(today, 7);
+  const selected = {
+    unread: (item: Work) => item.unread,
+    magnets: (item: Work) => item.unread && item.events.includes('has_magnet'),
+    subtitles: (item: Work) => item.unread && item.events.includes('cn'),
+    week: (item: Work) => item.release_date > today && item.release_date.slice(0, 10) <= weekEnd,
+    matches: (item: Work) => watched.get(item.code)?.state === 'matched',
+  };
+  const clear = () => {
+    setFocus(null); setFilters([]); setPerson(''); setMonth(''); setKind('all'); clearSearch();
+    setSort(calendar ? 'asc' : 'recent'); setLimit(FOLLOW_PAGE);
+  };
+  const filtered = items.filter(item => {
+    if (focus && !selected[focus](item)) return false;
     if (sort === 'soon' && item.release_state !== 'upcoming') return false;
     if (person && !item.people.includes(Number(person))) return false;
     if (month && !item.release_date.startsWith(month)) return false;
@@ -152,7 +200,13 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
       c: item.editions.includes('cn'), l: item.editions.includes('ltx'), downloading: ['running', 'pending'].includes(item.task?.status ?? ''),
     };
     return filters.every(key => flags[key]);
-  }).sort((a, b) => {
+  });
+  const counts = new Map<string, number>();
+  for (const row of filtered) {
+    const day = row.release_date.slice(0, 10);
+    counts.set(day, (counts.get(day) || 0) + 1);
+  }
+  const visible = filtered.filter(item => !calendar || includesDay(range, item.release_date.slice(0, 10))).sort((a, b) => {
     if (sort === 'recent' && a.changed !== b.changed) return b.changed - a.changed;
     if (sort === 'artist') return names(a).join().localeCompare(names(b).join());
     return sort === 'asc' || sort === 'soon' ? a.release_date.localeCompare(b.release_date) : b.release_date.localeCompare(a.release_date);
@@ -184,8 +238,17 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
     unowned: label('unowned'), owned: t('catalog:organizer.ingested'), s: t('catalog:organizer.solo'), d: t('catalog:organizer.magnets'),
     l: 'LTX', c: t('catalog:organizer.subs'), downloading: label('downloading') };
   return <>
+    {!calendar && <Overview focus={focus} totals={{
+      unread: items.filter(selected.unread).length, magnets: items.filter(selected.magnets).length,
+      subtitles: items.filter(selected.subtitles).length, week: items.filter(selected.week).length,
+      matches: center?.subscriptions?.filter(r => r.state === 'matched').length ?? 0,
+    }} select={key => {
+      if (key === 'matches') { openMatches(); return }
+      clear();
+      if (focus !== key) { setFocus(key); if (key === 'week') setSort('asc') }
+    }} />}
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="small" variant={!filters.length ? 'primary' : 'secondary'} onClick={() => { setFilters([]); setPerson(''); setMonth(''); setKind('all') }}>{t('follow:shared.all')} · {visible.length}</Button>
+      <Button size="small" variant={!filters.length && !focus ? 'primary' : 'secondary'} onClick={clear}>{t('follow:shared.all')} · {visible.length}</Button>
       {Object.entries(choices).map(([key, text]) => <Button key={key} size="small" variant={filters.includes(key) ? 'primary' : 'secondary'}
         aria-pressed={filters.includes(key)} onClick={() => {
           const opposite = new Map([['owned', 'unowned'], ['unowned', 'owned'], ['released', 'upcoming'], ['upcoming', 'released']]).get(key);
@@ -197,8 +260,8 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
         <option value="">{t('catalog:organizer.allPerformers')}</option>
         {data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <Input name="releaseMonth" className={field} type="month" min={data.cutoff?.slice(0, 7)}
-        aria-label={label('month')} value={month} onChange={e => setMonth(e.target.value)} />
+      {!calendar && <Input name="releaseMonth" className={field} type="month" min={data.cutoff?.slice(0, 7)}
+        aria-label={label('month')} value={month} onChange={e => setMonth(e.target.value)} />}
       <select name="releaseEvent" className={field} value={kind} aria-label={label('all')} onChange={e => setKind(e.target.value)}>
         {['all', 'new', 'preview', 'released', 'has_magnet', 'cn', 'ltx'].map(key => <option key={key} value={key}>{label(key)}</option>)}
       </select>
@@ -209,6 +272,9 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
       <Button variant="ghost" size="small" disabled={!visible.some(item => item.unread)} onClick={() => mark(visible.filter(item => item.unread), false)}>{label('clear')}</Button>
       <Button variant="secondary" size="small" disabled={!data.unread} onClick={() => mark(items.filter(item => item.unread), false)}>{label('clearAll')}</Button>
     </div>
+    {calendar && <ReleaseDates today={today} cutoff={data.cutoff || today} counts={counts} range={range} month={calendarMonth}
+      choose={(m, r) => { setCalendarMonth(m); setRange(r); setLimit(FOLLOW_PAGE) }} />}
+    {editing && <WatchDialog code={editing.code} owned={!!editing.asset_id} sub={watched.get(editing.code)} close={() => setEditing(undefined)} />}
     {pageError && <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={pageError} />}
     {notice && <p role="status">{notice}</p>}
     {tasks.error && <QueryErrorNote titleKey="catalog:actressCatalog.tasksFailed" query={tasks} />}
@@ -224,7 +290,9 @@ function Releases({ data, cards, search, send }: { data: Feed; cards: Cards; sea
           release={item => {
             const row = byKey.get(item.key)!;
             return { names: names(row), refs: row.people.map(id => people.get(id)!),
-              label: row.unread ? row.events.map(label).join(' · ') || label('unread') : '',
+              label: [upgrades.has(row.key) && centerLabel('canUpgrade'), row.unread && (row.events.map(label).join(' · ') || label('unread'))].filter(Boolean).join(' · '),
+              watch: () => setEditing(row), watched: watched.has(row.code),
+              watchLabel: centerLabel(watched.has(row.code) ? 'edit' : 'subscribe'),
               read: after => { if (row.unread) mark([row], false, after); else after?.() },
               toggle: () => mark([row], !row.unread), toggleLabel: row.unread ? t('catalog:organizer.clear') : label('markUnread') };
           }} />
