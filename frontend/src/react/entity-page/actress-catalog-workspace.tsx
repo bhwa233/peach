@@ -6,6 +6,8 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RiCheckLine,
+  RiNotification3Line,
+  RiNotification3Fill,
   RiPlayFill,
   RiExternalLinkLine,
   RiLoader4Line,
@@ -460,7 +462,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
   performer?: string; performerRef?: FaceRef;
   visible: GridWork[];
   library: { byId: Map<number, MediaItem>; byCode: Map<string, MediaItem> };
-  release?: (item: GridWork) => { names: string[]; refs: FaceRef[]; label: string; read(after?: () => void): void; toggle(): void; toggleLabel: string };
+  release?: (item: GridWork) => { names: string[]; refs: FaceRef[]; label: string; read(after?: () => void): void; toggle(): void; toggleLabel: string; watch(): void; watched: boolean; watchLabel: string };
 }) {
   const { layout, scope, actions, helpers, receipt, visible, library } = props;
   const [columns, setColumns] = useState(initialGridColumns);
@@ -523,6 +525,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
           run: openDetails });
         if (task) operations.push({ id: 'tasks', label: t('catalog:organizer.tasks'), icon: RiExternalLinkLine,
           run: () => { window.location.assign(taskUrl) } });
+        if (release) operations.push({ id: 'subscribe', label: release.watchLabel, icon: RiNotification3Line, run: release.watch });
         if (release) operations.push({ id: 'read', label: release.toggleLabel, icon: RiCheckLine, run: release.toggle });
         const pending = task && task.peach_status !== 'ingested';
         const showStatus = pending || (owned ? scope !== 'owned' : upcoming ? scope !== 'upcoming'
@@ -540,6 +543,8 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
             {release?.label ? release.label + ' · ' : ''}{status}{item.group.length > 1 ? ' · ' + item.group.length : ''}
           </span> : null}
           {code ? <div data-work-actions="" data-local={owned ? '' : undefined} onClick={event => event.stopPropagation()}>
+            {release && <IconButton size="small" icon={release.watched ? RiNotification3Fill : RiNotification3Line}
+              title={release.watchLabel} aria-label={release.watchLabel + ' · ' + code} onClick={release.watch} />}
             {owned || release ? <IconButton size="small" icon={RiPlayFill} aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer} /> : null}
             {ready ? <IconButton size="small" icon={RiCheckLine} disabled={!!ingest.busy} {...busyProps(ingest.busy === task.id)}
               title={t('manage:xunlei.actions.ingestNow')} aria-label={t('manage:xunlei.actions.ingestNow')} onClick={() => importTask(task.id)} /> : pending ? <a href={taskUrl} aria-label={status}

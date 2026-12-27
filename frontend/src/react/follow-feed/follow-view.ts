@@ -9,7 +9,7 @@ export function readFollowView(search: string, previousSeed: number, rollSeed: (
   const sort = params.get('sort');
   const tab = params.get('tab');
   return {
-    ...(tab === 'posts' || tab === 'manage' ? { tab } : {}),
+    ...(tab === 'posts' || tab === 'manage' || tab === 'calendar' || tab === 'subscriptions' || tab === 'upgrades' ? { tab } : {}),
     status: FOLLOW_FILTERS.find(([key]) => key && key === status)?.[0] || '',
     media: params.get('media') === 'images' ? 'images' : 'videos',
     author: csv('author')[0] || '', provider: csv('provider')[0] || '', work: csv('work')[0] || '',

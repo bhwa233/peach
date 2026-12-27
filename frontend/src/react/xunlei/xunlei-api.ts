@@ -59,6 +59,7 @@ export interface XunleiTask {
   peach_status: XunleiPeachStatus;
   peach_asset: XunleiPeachAsset | null;
   upgrade_reason?: string;
+  intake?: 'stable' | 'multiple' | 'identity' | 'outside' | 'size' | 'missing' | 'failed' | 'duplicate';
   performer?: string;
   followed?: boolean;
 }

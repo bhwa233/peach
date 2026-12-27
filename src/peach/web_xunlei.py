@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
 from .sources.dmm import JST
-from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_UC_EXACT, EDITION_RE_CRACKED, EDITION_RE_CN)
+from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_CN, classify_video_editions)
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
 from .downloads_xunlei import (
@@ -31,6 +31,7 @@ from . import interface_text
 from .follow_secrets import CredentialStore
 from .ingest_notices import NOTICES
 from .interaction import reveal_path
+from .xunlei_landing import CompletionLog
 from .scan import medium_of
 from .user_messages import UserFacingError, UserValueError
 
@@ -108,41 +109,6 @@ def _text_quality_flags(text: str) -> dict[str, bool]:
         "is_uc": bool(EDITION_RE_UC.search(sample)),
         "is_cn": bool(EDITION_RE_CN.search(sample)),
     }
-
-
-def classify_video_editions(
-    name: Any,
-    path: Any = "",
-    width: Any = 0,
-    height: Any = 0,
-    code: Any = "",
-) -> list[str]:
-    """识别单个作品文件的组合规格标签：ltx / 4k / uc / cracked / cn；全无则返回 ['ordinary']。"""
-    sample = f"{name or ''} {path or ''}"
-    code_str = str(code or "").strip()
-    after_code = sample
-    if code_str:
-        idx = sample.upper().find(code_str.upper())
-        if idx >= 0:
-            after_code = sample[idx + len(code_str):]
-    w, h = int(width or 0), int(height or 0)
-    is_ltx = bool(EDITION_RE_LTX.search(after_code))
-    is_4k = w >= 3800 or h >= 2100 or bool(EDITION_RE_4K.search(after_code))
-    is_uc_exact = bool(EDITION_RE_UC_EXACT.search(after_code))
-    is_cracked = bool(EDITION_RE_CRACKED.search(after_code))
-    is_cn = bool(EDITION_RE_CN.search(after_code))
-    tags: list[str] = []
-    if is_ltx:
-        tags.append("ltx")
-    if is_4k:
-        tags.append("4k")
-    if is_uc_exact or (is_cracked and is_cn):
-        tags.append("uc")
-    elif is_cracked:
-        tags.append("cracked")
-    elif is_cn:
-        tags.append("cn")
-    return tags or ["ordinary"]
 
 
 def _format_first_seen_date(value: Any) -> str:
@@ -656,6 +622,9 @@ def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -
             asset_id, label = _lookup_ingested_asset(contract, files)
             if asset_id > 0:
                 NOTICES.add("download", asset_id, label or Path(local_target).name)
+                feed = getattr(contract, "release_feed", None)
+                if feed and len(files) == 1:
+                    feed.ingested(_extract_code(PureWindowsPath(files[0]).name), asset_id)
     return {
         "ok": ingested > 0 or not errors,
         "ingested": ingested,
@@ -806,8 +775,6 @@ class XunleiAutoIngestWatcher:
         self.interval = max(5.0, float(interval))
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._bootstrapped = False
-        self._seen_completed: set[str] = set()
 
     def start(self) -> None:
         if not self.available or self._thread is not None:
@@ -824,6 +791,8 @@ class XunleiAutoIngestWatcher:
             thread.join(timeout=3.0)
 
     def poll_once(self) -> int:
+        if not self.available:
+            return 0
         cfg = load_xunlei_config(_state_root(self.contract))
         if not cfg.address or not cfg.auto_ingest or not cfg.path_mappings:
             return 0
@@ -832,38 +801,39 @@ class XunleiAutoIngestWatcher:
             tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
         except Exception:
             return 0
-        completed_ids = {t["id"] for t in tasks if t.get("status") == "completed" and t.get("id")}
-        if not self._bootstrapped:
-            self._seen_completed.update(completed_ids)
-            self._bootstrapped = True
-            return 0
-        newly_done = [t for t in tasks if t.get("id") in (completed_ids - self._seen_completed)]
-        if not newly_done:
-            return 0
-        annotate_tasks_with_library(self.contract, newly_done)
-        ingested_total = 0
-        for task in newly_done:
-            tid = task["id"]
-            if task.get("peach_status") == "ready_to_ingest" and task.get("local_path"):
-                if _local_path_exists(task["local_path"]):
-                    # 多文件、番号不一致和已有版本交由用户在待入库列表核对。
-                    files = _collect_video_paths(task["local_path"])
-                    if not files:
-                        continue
-                    if len(files) != 1 or not task["code"] or task["peach_asset"]:
-                        self._seen_completed.add(tid)
-                        continue
-                    filename = PureWindowsPath(files[0]).name
-                    if release_identity(_extract_code(filename)) != release_identity(task["code"]):
-                        self._seen_completed.add(tid)
-                        continue
-                    res = _ingest_local_target(self.contract, files[0], notify=True)
-                    ingested_total += int(res.get("ingested") or 0)
-                    if res.get("ingested"):
-                        self._seen_completed.add(tid)
+        log = CompletionLog(_state_root(self.contract), cfg)
+        pending = log.pending(tasks)
+        if pending:
+            annotate_tasks_with_library(self.contract, pending)
+        total, imported = 0, set()
+        for task in pending:
+            if self._stop.is_set():
+                break
+            if task.get("peach_status") == "ingested":
+                log.mark(task, "done")
+                continue
+            path = task.get("local_path") or ""
+            key = release_identity(task.get("code") or "")
+            if task.get("peach_asset") or key in imported:
+                log.mark(task, "duplicate")
+            elif not path or not _within_mapped_prefixes(path, cfg) or any(
+                    PureWindowsPath(path) == PureWindowsPath(m.local_prefix) for m in cfg.path_mappings):
+                log.mark(task, "outside")
+            elif not _local_path_exists(path):
+                log.mark(task, "missing")
             else:
-                self._seen_completed.add(tid)
-        return ingested_total
+                target = log.ready(task, path, cfg, _collect_video_paths(path), _extract_code)
+                if not target:
+                    continue
+                result = _ingest_local_target(self.contract, target, notify=True)
+                if result["ingested"]:
+                    total += result["ingested"]
+                    imported.add(key)
+                    log.mark(task, "done")
+                else:
+                    log.mark(task, "failed")
+        log.save()
+        return total
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval):

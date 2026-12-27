@@ -544,6 +544,22 @@ prefix = "src/peach/web_release_feed.py"
 scopes = ["follow", "web"]
 
 [[auto_scope_prefixes]]
+prefix = "src/peach/release_alerts.py"
+scopes = ["follow", "catalog", "web"]
+
+[[auto_scope_prefixes]]
+prefix = "src/peach/release_matches.py"
+scopes = ["follow", "catalog", "web"]
+
+[[auto_scope_prefixes]]
+prefix = "src/peach/release_policy.py"
+scopes = ["follow", "web"]
+
+[[auto_scope_prefixes]]
+prefix = "src/peach/xunlei_landing.py"
+scopes = ["catalog", "web"]
+
+[[auto_scope_prefixes]]
 prefix = "src/peach/sync"
 scopes = ["sync"]
 

@@ -21,11 +21,15 @@ import { queryClient } from '../query';
 import type { FollowJobView } from '../../jobs';
 import { t } from '../../i18n';
 
-export const RELEASE_URL = '/api/follow/releases';
+import type { ReleaseTab } from './release-center';
+import { RELEASE_URL } from './release-center';
+export { RELEASE_URL };
 export interface ReleaseSummary {
   state: string; revision: number; total: number; remaining: number; interval: number; worker: boolean;
   current: { name: string; page: number; phase: number } | null;
   errors: number; unread: number; finished: number; changed: number; cutoff?: string;
+  today: string; phases: Record<string, number>; daily_limit: number; batch_limit: number;
+  reason: string; resume_at: number; next_check: number; used: number;
 }
 
 export function useReleaseSummary() {
@@ -75,7 +79,7 @@ export type FollowMedia = 'videos' | 'images';
 
 /** 地址栏上的关注页筛选。创作者、来源、题材各按着一个（空串是不筛），标签是交集。 */
 export interface FollowView {
-  tab?: 'posts' | 'manage';
+  tab?: Exclude<ReleaseTab, 'releases'>;
   status: FollowStatus;
   media: FollowMedia;
   author: string;

@@ -363,6 +363,55 @@ class XunleiWebEndpointsTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_completion_log_ignores_old_paged_tasks_and_rechecks_changed_files(self):
+        from peach.xunlei_landing import CompletionLog
+        folder = self.root / "mapped"
+        folder.mkdir()
+        cfg = XunleiConfig(address="http://192.0.2.1", path_mappings=(PathMapping("/mnt/videos", str(folder)),))
+        old = dict(id="old", status="completed", created_time="2021-01-01T00:00:00Z")
+        running = dict(id="active", status="running", code="EXM-390", created_time="")
+        log = CompletionLog(self.root, cfg)
+        self.assertEqual(log.pending([old, running]), [])
+        log.save()
+        log = CompletionLog(self.root, cfg)
+        complete = dict(running, status="completed")
+        self.assertEqual(log.pending([complete, dict(old, id="older")]), [complete])
+        video = folder / "EXM-390.mp4"
+        video.write_bytes(b"part")
+        def ready(files):
+            return log.ready(complete, str(video), cfg, files, lambda name: name.split(".")[0])
+        self.assertIsNone(ready([str(video)]))
+        video.write_bytes(b"whole sample")
+        self.assertIsNone(ready([str(video)]))
+        self.assertEqual(ready([str(video)]), str(video))
+        self.assertIsNone(ready([str(video), str(video)]))
+        self.assertEqual(log.status(complete), "multiple")
+        self.assertIsNone(ready([str(folder / "EXM-391.mp4")]))
+        self.assertEqual(log.status(complete), "identity")
+        outside = self.root / video.name
+        outside.write_bytes(b"another file")
+        self.assertIsNone(ready([str(outside)]))
+        self.assertEqual(log.status(complete), "outside")
+        log.mark(complete, "done")
+        log.save()
+        self.assertEqual(CompletionLog(self.root, cfg).pending([complete]), [])
+        self.assertNotIn(str(folder), log.path.read_text(encoding="utf-8"))
+
+    def test_completed_task_notifies_follow_only_for_an_ingested_asset(self):
+        path = self.root / "EXM-391.mp4"
+        path.write_bytes(b"sample")
+        discovery = mock.Mock()
+        discovery.ingest_now.return_value = True
+        self.contract.downloads = mock.Mock(landing=Landing(discovery, declared_roots={"local": (str(self.root),)}))
+        self.contract.release_feed = mock.Mock()
+        with mock.patch("peach.web_xunlei._lookup_ingested_asset", return_value=(31, "EXM-391")), \
+                mock.patch("peach.web_xunlei.NOTICES.add"):
+            self.assertEqual(_ingest_local_target(self.contract, str(path), notify=True)["ingested"], 1)
+            self.contract.release_feed.ingested.assert_called_once_with("EXM-391", 31)
+        discovery.ingest_now.return_value = False
+        self.assertFalse(_ingest_local_target(self.contract, str(path), notify=True)["ingested"])
+        self.contract.release_feed.ingested.assert_called_once()
+
     def test_ingest_uses_download_landing_and_counts_confirmed_file(self):
         path = self.root / "flower.mp4"
         path.write_bytes(b"sample")
@@ -565,7 +614,7 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             self.assertTrue(res["items"][0]["selected"])
             self.assertIn("4K", res["items"][0]["upgrade_reason"])
 
-            # Auto-ingest watcher: first poll bootstraps without ingesting, second poll ingests newly completed task
+            # 启动前已完成的任务不回扫。新完成任务等待文件稳定，重启保留待检查记录。
             watcher = XunleiAutoIngestWatcher(self.contract, available=True, interval=30.0)
             self.assertEqual(watcher.poll_once(), 0)
             running = w_xunlei_batch(self.contract, {"action": "ingest", "task_ids": ["t-running"]})
@@ -574,6 +623,11 @@ class XunleiWebEndpointsTests(unittest.TestCase):
             tasks_state[1]["phase"] = "PHASE_TYPE_COMPLETE"
             tasks_state[1]["progress"] = 100
             with mock.patch("peach.web_xunlei._ingest_local_target", return_value={"ok": True, "ingested": 1}) as mock_ing:
+                self.assertEqual(watcher.poll_once(), 0)
+                mock_ing.assert_not_called()
+                tasks_state[1]["file_size"] = str(new_video.stat().st_size)
+                self.assertEqual(watcher.poll_once(), 0)
+                watcher = XunleiAutoIngestWatcher(self.contract, available=True)
                 self.assertEqual(watcher.poll_once(), 1)
                 mock_ing.assert_called_once()
                 self.assertEqual(watcher.poll_once(), 0)

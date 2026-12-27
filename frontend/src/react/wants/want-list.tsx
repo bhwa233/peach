@@ -30,6 +30,7 @@ import { pageWindow } from '../follow-manage/follow-manage';
 import { ErrorLine } from '../follow-manage/source-view';
 import { TaskProgress } from '../components/task-progress';
 import { activityKind } from '../../activity-kinds';
+import { WatchButton } from '../follow-feed/release-watches';
 import { WantMagnets, type ResourceSourcePage } from './want-magnets';
 import { ScrapeSourceLabel } from '../components/source-label';
 import { resourceSourceKey } from './resource-display';
@@ -113,6 +114,7 @@ function WantRow({ want, readOnly, busy, onReset, onRemove, onCloudDownload, dow
         {note ? <p data-want-note="" className="text-caption-1-regular text-text-secondary">{note}</p> : null}
         {want.scrape_error ? <ErrorLine text={want.scrape_error} prefix={t('catalog:wants.metadataNotFound')} /> : null}
         <div data-want-actions="" className="mt-1 flex flex-wrap items-center gap-2">
+          {want.code && <WatchButton code={want.code} owned={want.phase === 'acquired'} disabled={readOnly || !!busy} />}
           {pages.map(page => <ButtonLink key={page.source} data-button-link="" variant="secondary" size="small" trailingIcon={RiExternalLinkLine}
             href={page.url} target="_blank" rel="noopener noreferrer"><ScrapeSourceLabel source={page.source} label={page.label} /></ButtonLink>)}
           {want.phase === 'given_up' ? (

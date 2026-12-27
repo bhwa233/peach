@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/JAV_DISCOVERY.md sha256:e9b620697712 -->
+<!-- translated-from: docs/zh-CN/guide/JAV_DISCOVERY.md sha256:6cbe7113a118 -->
 
 # JAV discovery and Wanted
 
@@ -7,6 +7,16 @@
 This document is for people who use Peach. It covers the **Discover** and **Wanted** tabs in the JAV section: Discover recommends videos you might like based on your taste, and Wanted keeps track of videos you want to find and searches for resources on a schedule.
 
 Not covered here: where taste data comes from (see [Taste](TASTE.md)), adding with one click on a site (see [Add JAV from browser](JAV_BROWSER.md)), how to configure indexers for resource search (see [Resource search configuration](RESOURCE_SEARCH.md)), and which sites metadata for each content type comes from (see [Supported sources](SOURCES.md)).
+
+## Releases and subscriptions
+
+In Following, switch between the release feed and the calendar. The feed shows releases starting on the same day of the previous month, or its last day if that date does not exist, plus dated upcoming titles. Use the overview to filter unread updates, new magnets, new subtitles, releases in the next seven days and matching subscriptions. Calendar counts reflect the selected filters. Select a date to see its titles.
+
+Select the bell on a card or **Subscribe** in Wanted. Choose a release condition, magnet availability, subtitles, LTX, minimum resolution or a size range. A single resource must meet all selected resource criteria. Unknown size or quality does not satisfy the corresponding limit. Subscriptions for titles outside your library add them to Wanted. Unsubscribing leaves the Wanted entry intact. Subscriptions remain active across months and can also track a better edition of a title you own.
+
+**Upgrades** compares existing resource information with local copies. Notification Center groups alerts by title. You can mark them as read. Matching a subscription only generates an alert. Review the resources and confirm any download yourself. When Xunlei automatic import is enabled and folders are mapped, Peach checks that a single video matches its task code, has stopped changing and has no existing copy. Review multiple videos, duplicates, size discrepancies and mapping issues in Xunlei tasks. Import uses the library's existing registration and metadata workflow. It does not replace older copies.
+
+In **Manage performers**, set the check interval, daily allowance, batch size and notification categories. The defaults are 96 pages per day, 24 pages per batch and a 15-minute break between batches. The budget counts catalog pages and queries, reserving an extra page for unlinked performers. Source cooldowns preserve progress. Automatic checks resume on an eligible scheduler tick. In manual mode, resume checks yourself. For ambiguous names, use **Review match** to check aliases, candidates and shared titles before confirming. Matches apply only to the release feed.
 
 ## Discover
 

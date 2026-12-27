@@ -196,9 +196,12 @@ def javdb_actor_catalog(contract, name: str, page: int, filters: str = "", *, ac
     def fetch():
         with with_account(), page_reader(contract.follow_secrets_root) as read:
             if link["fallback"]:
-                hits = javdb.search_hits(read(target.path + "?" + target.query), {javdb.name_key(name)})
+                results = read(target.path + "?" + target.query)
+                hits = javdb.search_hits(results, {javdb.name_key(name)})
                 if len(hits) != 1:
-                    raise UserValueError("api.feeds.javdbActorMatch")
+                    error = UserValueError("api.feeds.javdbActorMatch")
+                    error.actor_candidates = javdb.search_cards(results)[:12]
+                    raise error
                 path = hits[0]
             else:
                 path = target.path
