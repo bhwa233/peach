@@ -388,9 +388,11 @@ def q_want_magnets(contract, args) -> dict:
     options = {"retry_source": retry_source} if retry_source else {}
     # JavDB 匿名资料与详情页共用快照目录。
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
-        return search_for(contract.follow_secrets_root).query(
+        from .version_policy import sort_resources
+        result = search_for(contract.follow_secrets_root).query(
             row["code"], refresh=str(args.get('refresh') or '') == '1', released=row['release_date'],
             edition_preferences=_edition_preferences(contract), **options)
+        return sort_resources(contract, result, row["code"])
 
 
 def _add(connection, body) -> dict:

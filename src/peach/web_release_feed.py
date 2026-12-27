@@ -435,7 +435,7 @@ class ReleaseFeed:
         # 同步期间每条增量都会投影入库状态；仅在资产变化后重读馆藏。
         ids = {}
         with self.contract.read_connection() as conn:
-            for asset in conn.execute("""SELECT id,code,name,path,location,width,height,duration,size,vcodec FROM asset
+            for asset in conn.execute("""SELECT id,code,name,path,location,width,height,duration,size,vcodec,fps FROM asset
                     WHERE medium='video' AND disposal IS NULL AND location!='online'
                     ORDER BY first_seen DESC,id DESC"""):
                 # 初次登记到元数据采集完成之间，与想要对账一样从文件名读取番号。
@@ -448,11 +448,13 @@ class ReleaseFeed:
         return self.contract.cached_until_changed("release-assets", self.local_assets,
                                                   tables=("asset_catalog",), allow_stale=False)
 
-    def choose_asset(self, copies):
+    def choose_asset(self, copies, prefs=None):
         # 较新的记录可能已失联。只有多版本才需要在生成卡片时按播放端的授权路径检查，
         # 不缓存挂载状态；若全部失联，保留原首选记录，详情仍能显示缺失原因和资源同步入口。
         if len(copies) > 1:
-            for asset in copies:
+            from .version_policy import media_rank, preference
+            prefs = prefs or preference(self.contract)
+            for asset in sorted(copies, key=lambda r: media_rank(dict(r), prefs), reverse=True):
                 try:
                     self.filesystem.file_for(MediaAsset(asset["id"], asset["path"], None, asset["location"]))
                 except MediaUnavailable:
@@ -616,6 +618,8 @@ class ReleaseFeed:
                 GROUP BY w.key ORDER BY w.key""", (since if result["partial"] else -1,)).fetchall()
         items = []
         ids = self.library_versions() if works else {}
+        from .version_policy import preference
+        prefs = preference(self.contract) if works else None
         for stored in works:
             work = json.loads(stored["payload"])
             if work.get("cover_source"):
@@ -627,7 +631,7 @@ class ReleaseFeed:
                         changed=stored["changed"], unread=bool(stored["unread"]), solo=bool(work.get("solo")),
                         release_state=_state(work["date"][:10]), editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
             if stored["key"] in ids:
-                asset = self.choose_asset(ids[stored["key"]])
+                asset = self.choose_asset(ids[stored["key"]], prefs)
                 editions = web_xunlei.classify_video_editions(
                     asset["name"], asset["path"], asset["width"], asset["height"], asset["code"])
                 item.update(asset_id=asset["id"], status="owned", name=asset["name"],
@@ -657,6 +661,9 @@ class ReleaseFeed:
         if not self.available or not self.path.exists():
             raise UserValueError("errors.followScheduler.feedWriterOnly")
         person = body.get("person")
+        if isinstance(action, str) and action.startswith("version_"):
+            from .replacement_jobs import command
+            return command(self, body, _today())
         if action == "check_rule":
             return self.check_subscription(body.get("code"))
         if action == "suggest" and type(person) is int:

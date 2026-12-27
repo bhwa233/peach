@@ -592,6 +592,7 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
 }) {
   const online = item.location === 'online';
   const [preferred, setPreferred] = useState(() => Number(localStorage.getItem('peach.edition.default.' + queue?.seedId)));
+  const [locating, setLocating] = useState(false);
   const readOnly = write.readOnly;
   const showExternal = (item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso');
   const hasJavdb = Boolean(item.javdb_links?.work || item.javdb_links?.performers?.length);
@@ -659,11 +660,18 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
         </details>
         {search && <CloudDownloadDialog provider="xunlei" close={() => setSearch(false)} receipt={message => actions.toast(message)}
           prefill={{ code: String(item.code), title: item.title, local: [item.width && item.height ? item.width + '×' + item.height : '', sizeText(item.size), item.name].filter(Boolean).join(' · ') }} />}
-        {showExternal || hasJavdb ? (
+        {!online || hasJavdb ? (
           <div data-item-primary-actions="">
             {showExternal
               ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} />
               : null}
+            {!online && <Button variant="secondary" size="small" disabled={locating} onClick={async () => {
+              setLocating(true);
+              try { write.setSourceState(await actions.reveal(item.id)) }
+              finally { setLocating(false) }
+            }}>
+              <Glyph name="folder-open" />{t(locating ? 'catalog:detailSource.locating' : 'catalog:detailSource.folder')}
+            </Button>}
             <JavdbLinks item={item} />
           </div>
         ) : null}

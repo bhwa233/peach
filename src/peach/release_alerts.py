@@ -5,7 +5,7 @@ import json
 import time
 from datetime import date, timedelta
 
-from . import wants
+from . import wants, version_policy as versions_policy
 from .catalog_rules import classify_video_editions, release_identity
 from .magnet_chain import size_bytes
 from .resource_search import qualities
@@ -18,6 +18,7 @@ MAX_DISMISS = 1000
 
 
 def prepare(db):
+    versions_policy.prepare(db)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS subscriptions(
             key TEXT PRIMARY KEY, code TEXT, title TEXT, day TEXT, want_id INTEGER, criteria TEXT,
@@ -52,7 +53,8 @@ def resource(row, code):
     return dict(name=name[:160], height=height or (2160 if "4k" in editions else 0),
                 size=size_bytes(row.get("size") or row.get("size_text")),
                 cn=bool(quality["chinese"] or row.get("chinese") or {"cn", "uc"}.intersection(editions)),
-                ltx="ltx" in editions, magnet=True)
+                ltx="ltx" in editions, magnet=True, token=versions_policy.fingerprint(row),
+                **versions_policy.flags(editions, name))
 
 
 def meets(row, spec):
@@ -82,33 +84,11 @@ def local_version(asset):
     tags = classify_video_editions(asset["name"], asset["path"], asset["width"],
                                                 asset["height"], asset["code"])
     return dict(id=asset["id"], height=2160 if "4k" in tags else int(asset["height"] or 0),
-                size=asset["size"] or 0, cn=bool({"cn", "uc"}.intersection(tags)), ltx="ltx" in tags)
+                size=asset["size"] or 0, cn=bool({"cn", "uc"}.intersection(tags)), ltx="ltx" in tags,
+                **versions_policy.flags(tags, asset["name"], dict(asset).get("fps")))
 
 
-def improvement(copies, resources, work, missing=False):
-    """只列出本地所有版本都欠缺的属性，不把未知分辨率当成低清。"""
-    if not copies:
-        return None
-    local = max(copies, key=lambda r: (r["height"], r["cn"], r["ltx"], r["size"]))
-    height = local["height"]
-    best = None
-    for candidate in resources:
-        reasons = [tag for tag in ("cn", "ltx") if candidate.get(tag) and not any(a[tag] for a in copies)]
-        if height and candidate.get("height", 0) > height and candidate["height"] >= 1080:
-            reasons.append("quality")
-        if missing:
-            reasons.append("missing")
-        if reasons:
-            rank = (len(reasons), candidate.get("height", 0), candidate.get("size", 0))
-            if best is None or rank > best[0]:
-                best = rank, dict(local=local, candidate=candidate, reasons=reasons)
-    if best:
-        return best[1]
-    if work:
-        for tag in ("cn", "ltx"):
-            if work.get(tag) and not any(a[tag] for a in copies):
-                return dict(local=local, candidate={tag: True, "catalog": True}, reasons=[tag])
-    return None
+improvement = versions_policy.compare
 
 
 def notify(db, key, code, kind, value):
@@ -237,6 +217,10 @@ def observe(feed, db, today):
     subscriptions = {r["key"]: dict(r) for r in db.execute("SELECT * FROM subscriptions ORDER BY created DESC")}
     wanted, goals = targets(feed)
     searcher = search_for(feed.contract.follow_secrets_root)
+    prefs = versions_policy.options(db)
+    ignored = {}
+    for k, rule, value in db.execute("SELECT * FROM version_ignore"):
+        ignored.setdefault(k, []).append((rule, value))
     watch, upgrades = [], []
     # 旧作仅检查用户已主动订阅、设定画质目标或已经手动查询过的缓存，不为馆藏逐部联网。
     known = {release_identity(code) for code in searcher.cached_codes()}
@@ -250,7 +234,7 @@ def observe(feed, db, today):
                 work = json.loads(old[0])
         code = sub["code"] if sub else copies[0]["code"]
         saved, items = searcher.known_resources(code)
-        resources = [resource(r, code) for r in items]
+        resources = sorted((resource(r, code) for r in items), key=lambda r: versions_policy.rank(r, prefs), reverse=True)
         versions = [local_version(row) for row in copies]
         if sub:
             want = wanted.get(sub["want_id"])
@@ -262,10 +246,10 @@ def observe(feed, db, today):
             watch.append(watch_state(db, sub, want, versions, work, day, today, saved, resources))
         if copies:
             missing = bool(resources and feed.missing_version(key, copies))
-            better = improvement(versions, resources, work, missing=missing)
+            better = improvement(versions, resources, work, missing, prefs, ignored.get(key, ()))
             if better:
                 upgrades.append(dict(key=key, code=code, title=work.get("title") or code, **better))
-                notify(db, key, code, "upgrade", better)
+                notify(db, key, code, "upgrade", {k: v for k, v in better.items() if k != "alternatives"})
     db.execute("""DELETE FROM alerts WHERE kind='upgrade' AND key NOT IN (SELECT value FROM json_each(?))""",
                (json.dumps([u["key"] for u in upgrades]),))
     return watch, upgrades
@@ -311,7 +295,7 @@ def center(feed, db, today, status):
         grouped.setdefault(item["key"], []).append(item)
     ingested = [r[0] for r in db.execute("""SELECT json_extract(value,'$.asset') FROM alerts
                                            WHERE kind='ingested' ORDER BY at DESC LIMIT 120""") if r[0]]
-    return dict(today=today, subscriptions=watch, upgrades=upgrades, preferences=settings, ingested=ingested,
+    return dict(**versions_policy.dashboard(db), today=today, subscriptions=watch, upgrades=upgrades, preferences=settings, ingested=ingested,
                 notices=list(grouped.values()), overview=overview(db, today))
 
 
