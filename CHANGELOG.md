@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Following**: A signed-in JavDB profile with a background check script no longer stops release sync. / **关注**：JavDB 个人页附带检测脚本时，已登录的用户也能继续同步新作。
+
 ## [2026.12.27.3] - 2026-12-27
 
 ### Fixed / 修复

@@ -166,14 +166,22 @@ def _check_lookup(root, source):
     return result
 
 
-def _javdb_profile_verdict(response):
+def _has_challenge(response, text: str) -> bool:
     from .browser_transport import CHALLENGE_MARKS
+
+    if any(k.lower() == "cf-mitigated" and v.strip().lower() == "challenge" for k, v in response.headers.items()):
+        return True
+    # 正常页面也可能附带 Cloudflare 的 JS 检测脚本。只排除该路径，仍检查页面里的其他验证标记。
+    lowered = text.lower().replace("/cdn-cgi/challenge-platform/scripts/jsd/", "")
+    return any(mark.lower() in lowered for mark in CHALLENGE_MARKS)
+
+
+def _javdb_profile_verdict(response):
     from .metadata import auth_wall, reason_blames_credentials
 
     text = body_text(response.body, response.headers)
     url = urlsplit(response.url)
-    lowered = text.lower()
-    if any(mark.lower() in lowered for mark in CHALLENGE_MARKS):
+    if _has_challenge(response, text):
         return "auth", "cloudflare_challenge", Said("labels.sourceChecks.challenge")
     if url.scheme != "https" or url.netloc.lower() not in JAVDB_WEB_HOSTS:
         return "unavailable", "unexpected_page", Said("labels.sourceChecks.sessionUnconfirmed")
@@ -221,7 +229,6 @@ def check_javdb_session(root):
 
 
 def _source_response(result, response, url, target):
-    from .browser_transport import CHALLENGE_MARKS
     from .metadata import auth_wall
 
     # 鉴权失败与「站点挂了」是两件事，页面上要分得开：前者要人去官网登录
@@ -234,8 +241,7 @@ def _source_response(result, response, url, target):
                   ok=response.status in {200, 206} and not reason,
                   kind="ok" if response.status in {200, 206} and not reason
                   else "auth" if reason else "unavailable")
-    challenge = any(mark.lower() in response.body.decode("utf-8", errors="replace").lower()
-                    for mark in CHALLENGE_MARKS)
+    challenge = _has_challenge(response, response.body.decode("utf-8", errors="replace"))
     detail = ("cloudflare_challenge" if challenge else "auth_required" if reason
               else "ok" if result["ok"] else "rate_limited" if response.status == 429
               else "server_error" if response.status >= 500
