@@ -303,14 +303,8 @@ stage("frontend/src/player/videojs.ts", player);
 
 // 灯箱的 Swiper 同理按需加载，版本钉在 React 灯箱的加载器里。改了之后要在 frontend/
 // 重新 `npm run build`，`web/dist/peach-app.js` 里的版本才与源码一致。
-const swiperPin = value => value.replaceAll(/\/vendor\/swiper\/[0-9.]+\//g, `/vendor/swiper/${versions.swiper}/`);
-for (const path of ["frontend/src/react/photo-lightbox/photo-lightbox.ts", "frontend/test/react/photo-lightbox.test.tsx"]) {
-  stage(path, swiperPin(text(...path.split("/"))));
-}
-
-let webTests = text("tests", "test_web_ui.py");
-webTests = webTests.replaceAll(/\/vendor\/videojs\/[0-9.]+\//g, `/vendor/videojs/${versions[videoPackage]}/`);
-stage("tests/test_web_ui.py", webTests);
+const lightbox = "frontend/src/react/photo-lightbox/photo-lightbox.ts";
+stage(lightbox, text(...lightbox.split("/")).replaceAll(/\/vendor\/swiper\/[0-9.]+\//g, `/vendor/swiper/${versions.swiper}/`));
 
 stage("web/vendor/lucide-LICENSE.txt", lfText("node_modules", "lucide-static", "LICENSE"));
 stage("web/vendor/lucide-ORIGIN.md",
