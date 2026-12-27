@@ -13,6 +13,12 @@
 
 /* ── 页 ── */
 .peach-react [data-follow-feed] { padding: 4px 0 42px; font: var(--board-body); }
+.peach-react [data-follow-feed][data-releases] { padding-inline-end: 16px; }
+.peach-react [data-releases] :is(input,select) { max-width: 100%; }
+.peach-react [data-releases] [data-work-state] { max-width: calc(100% - 64px); white-space: normal; }
+@media (max-width: 760px) {
+  .peach-react :is([data-release-tabs],[data-follow-feed][data-releases]) { padding-inline: 12px; }
+}
 .peach-react [data-follow-head] {
   display: flex;
   align-items: center;

@@ -540,6 +540,10 @@ prefix = "src/peach/web_follow.py"
 scopes = ["follow"]
 
 [[auto_scope_prefixes]]
+prefix = "src/peach/web_release_feed.py"
+scopes = ["follow", "web"]
+
+[[auto_scope_prefixes]]
 prefix = "src/peach/sync"
 scopes = ["sync"]
 

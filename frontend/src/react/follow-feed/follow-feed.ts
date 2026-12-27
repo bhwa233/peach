@@ -12,7 +12,7 @@
  * 详情（`/posts/:id`）是另一座岛（`../follow-detail/`），先扫这里缓存的几页找条目
  * （`findFollowItem`），扫不到才单独取。侧栏仍归壳画：岛每取到一版列表就经 `actions.loaded`
  * 交回这一视图可见条目的标签计数、全库口径的来源与时长有无。 */
-import { keepPreviousData, type InfiniteData, type QueryKey } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
 import { seededRank } from '@peach/legacy/core';
 
 import { apiGet } from '../../api';
@@ -20,6 +20,28 @@ import { FOLLOW_CREDENTIALS_URL, type AuthorSource, type CheckResult } from '../
 import { queryClient } from '../query';
 import type { FollowJobView } from '../../jobs';
 import { t } from '../../i18n';
+
+export const RELEASE_URL = '/api/follow/releases';
+export interface ReleaseSummary {
+  state: string; revision: number; total: number; remaining: number; interval: number; worker: boolean;
+  current: { name: string; page: number; phase: number } | null;
+  errors: number; unread: number; finished: number; changed: number;
+}
+
+export function useReleaseSummary() {
+  return useQuery({
+    queryKey: ['release-feed', 'summary'],
+    queryFn: ({ signal }) => apiGet<ReleaseSummary>(RELEASE_URL + '?summary=1', signal),
+    // 和迅雷任务一样，运行中显示实时进度，空闲时仅刷新其他设备的已读变化。
+    refetchInterval: query => query.state.data?.worker ? 4_000 : 15_000,
+  });
+}
+
+export function followTab(view: FollowView) {
+  const { author, provider, work, tags, durMin, durMax, q, status, media, sort, dir } = view;
+  return author || provider || work || tags.length || durMin || durMax || q || status || media === 'images'
+    || sort !== 'new' || dir !== 'desc' ? 'posts' : view.tab ?? 'releases';
+}
 
 const pendingItemWrites = new Set<number>();
 
@@ -53,6 +75,7 @@ export type FollowMedia = 'videos' | 'images';
 
 /** 地址栏上的关注页筛选。创作者、来源、题材各按着一个（空串是不筛），标签是交集。 */
 export interface FollowView {
+  tab?: 'posts' | 'manage';
   status: FollowStatus;
   media: FollowMedia;
   author: string;
@@ -228,6 +251,7 @@ export const fetchFollowCredentials = (signal?: AbortSignal) =>
  *  看着的那一份，原样拿来接着看，连同已经加载的几页；要重读由壳推一个新代次换键。凭据每次都重取：
  *  它在管理页上改，回到这里就该是新的。 */
 export async function prefetchFollowFeed(props: { view: FollowView; revision: number }, signal: AbortSignal) {
+  if (followTab(props.view) !== 'posts') return;
   const query = followFeedQuery(props.view, props.revision);
   queryClient.removeQueries({ queryKey: FOLLOW_CREDENTIALS_KEY, exact: true });
   const kept = queryClient.getQueryData(query.queryKey) !== undefined;
@@ -545,6 +569,7 @@ export type FollowPhotoSize = 'big' | 'small';
 export type FollowPhotoLayout = 'fixed' | 'masonry';
 
 export interface FollowFeedProps {
+  releaseCards?: Pick<import('../components/media-card').MediaCardProps, 'layout' | 'helpers' | 'actions' | 'seekSeconds'>;
   view: FollowView;
   /** 这一次进入的取样种子。 */
   seed: number;

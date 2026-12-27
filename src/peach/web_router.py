@@ -86,6 +86,7 @@ from .web_feeds import (
     w_feed_schedule_run,
     w_feed_source,
 )
+from .web_release_feed import q_releases, w_releases
 from .web_follow import (
     q_follow,
     q_follow_authors,
@@ -444,6 +445,7 @@ GET_HANDLERS = {
     "/api/follow/tags": q_follow_tags,
     "/api/follow/authors": q_follow_authors,
     "/api/follow/schedule": q_follow_schedule,
+    "/api/follow/releases": q_releases,
     "/api/follow/check": q_follow_check,
     "/api/follow/suggest": _get_follow_suggest,
     "/api/follow/resolve": lambda contract, args: contract.follow_resolve_job.snapshot() or {"status": "idle"},
@@ -520,6 +522,7 @@ POST_HANDLERS = {
     "/api/feeds/discovery": w_feed_discovery,
     "/api/feeds/schedule": w_feed_schedule,
     "/api/feeds/schedule/run": w_feed_schedule_run,
+    "/api/follow/releases": w_releases,
     "/api/follow/check": w_follow_check,
     "/api/follow/schedule": w_follow_schedule,
     "/api/follow/schedule/run": w_follow_schedule_run,

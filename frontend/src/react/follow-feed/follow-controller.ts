@@ -6,7 +6,7 @@ export interface FollowSession {
   revision: number;
   scrollY: number;
 }
-export type FollowPreferences = Pick<FollowFeedProps, 'selectMode' | 'selected' | 'photoSize' | 'photoLayout' | 'imagesOnly'>;
+export type FollowPreferences = Pick<FollowFeedProps, 'selectMode' | 'selected' | 'photoSize' | 'photoLayout' | 'imagesOnly' | 'releaseCards'>;
 
 /** 地址认领、会话存储与宿主操作分别由唯一拥有者提供。 */
 export interface FollowControllerPorts {
