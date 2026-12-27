@@ -39,7 +39,7 @@
   width:calc(100vw - 2 * var(--stage-inline-inset));max-width:100vw;max-height:var(--stage-height);height:var(--stage-height);
   color:var(--ink);border-radius:var(--floating-radius);overscroll-behavior:contain;
   background:var(--surface);scroll-margin-top:calc(var(--topH) + 8px);
-  border:1px solid var(--line);overflow:auto}
+  border:1px solid var(--line);overflow:auto;\n  /* 桌面详情允许从右下角横向拖宽，内部滚动层继续负责内容滚动。 */\n  resize:horizontal}
 /* 遮罩和设置弹层同一档：两个都是盖住整页的弹层，底下都是同一片馆藏，压成两种深浅
    只会让人以为自己打开的是两种东西。值与依据在 `01-base.css` 的 `--scrim`。 */
 [data-stage]::backdrop{background:var(--scrim)}
@@ -337,12 +337,12 @@ body[data-detail-open]{overflow:hidden}
 [data-stage-reveal][data-stage-revealing]>[data-stage-fade]{opacity:0;filter:none}
 [data-stage-reveal]>:not([data-stage-fade]){animation:skel-reveal-in var(--motion-reveal) backwards}
 /* ── Board 外观 ── */
-[data-stage]{overflow:clip;background:var(--ground);box-shadow:0 2px 8px var(--stage-shadow);--detail-surface:var(--ground)}
+[data-stage]{overflow:hidden;background:var(--ground);box-shadow:0 2px 8px var(--stage-shadow);--detail-surface:var(--ground)}
 [data-stage]:not([data-ambient]){background:var(--ground)}
 [data-stage] [data-stage-side]{background:var(--ground);backdrop-filter:none;border-color:var(--line-soft)}
 [data-stage-side-content]{padding:20px;gap:4px}
 [data-stage-title]{font-weight:500;line-height:1.5}
-@media(max-width:760px){[data-stage-side-content]{padding:16px}[data-stage] [data-stage-side]{border-left:0;border-top:1px solid var(--line-soft)}}
+@media(max-width:760px){[data-stage-side-content]{padding:16px}[data-stage]{resize:none}[data-stage] [data-stage-side]{border-left:0;border-top:1px solid var(--line-soft)}}
 /* 单列时媒体、详情栏和队列上下排成一列，总高超过浮窗，滚的是里面那一格内容：`<dialog>`
    在顶层，它自己滚就只能用系统滚动条，全站那条 3px 浮在内容上的轨道挂不上去（轨道得是
    滚动容器的兄弟，挂到浮窗父级上会落进遮罩底下）。浮窗在加载和显示内容时共用一个高度，
