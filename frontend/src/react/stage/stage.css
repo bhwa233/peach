@@ -39,7 +39,9 @@
   width:calc(100vw - 2 * var(--stage-inline-inset));max-width:100vw;max-height:var(--stage-height);height:var(--stage-height);
   color:var(--ink);border-radius:var(--floating-radius);overscroll-behavior:contain;
   background:var(--surface);scroll-margin-top:calc(var(--topH) + 8px);
-  border:1px solid var(--line);overflow:auto;\n  /* 桌面详情允许从右下角横向拖宽，内部滚动层继续负责内容滚动。 */\n  resize:horizontal}
+  border:1px solid var(--line);overflow:auto;
+  /* 桌面详情允许从右下角横向拖宽，内部滚动层继续负责内容滚动。 */
+  resize:horizontal}
 /* 遮罩和设置弹层同一档：两个都是盖住整页的弹层，底下都是同一片馆藏，压成两种深浅
    只会让人以为自己打开的是两种东西。值与依据在 `01-base.css` 的 `--scrim`。 */
 [data-stage]::backdrop{background:var(--scrim)}
