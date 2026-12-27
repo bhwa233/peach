@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Downloads**: The Xunlei task list opens even when some videos have no catalog code yet (#15). / **下载**：媒体库中有尚未补齐番号的视频时，迅雷任务列表也能正常打开（#15）。
+
 ## [2026.12.27.7] - 2026-12-27
 
 ### Fixed / 修复

@@ -363,6 +363,16 @@ class XunleiWebEndpointsTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_tasks_match_video_filename_before_metadata_arrives(self):
+        from peach.web_xunlei import annotate_tasks_with_library
+
+        with self.contract.write_transaction() as conn:
+            conn.execute("UPDATE asset SET code = '', catalog_title = 'Title without code'")
+        task = {"name": "SSIS-904.mp4", "status": "completed"}
+        result = annotate_tasks_with_library(self.contract, [task])
+        self.assertEqual(result[0]["peach_status"], "duplicate")
+        self.assertEqual(result[0]["peach_asset"]["code"], "SSIS-904")
+
     def test_completion_log_ignores_old_paged_tasks_and_rechecks_changed_files(self):
         from peach.xunlei_landing import CompletionLog
         folder = self.root / "mapped"
