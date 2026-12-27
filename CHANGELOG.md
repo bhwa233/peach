@@ -16,9 +16,11 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.27.2] - 2026-12-27
+
 ### Added / 新增
 
-- **Following**: Browse releases on library cards, check for changes daily and resume after JavDB sign-in. / **关注**：打开即看新作动态，沿用首页卡片，每天增量检查，JavDB 重新登录后可继续。
+- **Following**: Browse releases on library cards, check for changes daily and resume after JavDB sign-in (#9). / **关注**：打开即看新作动态，沿用首页卡片，每天增量检查，JavDB 重新登录后可继续（#9）。
 
 ### Changed / 变更
 
@@ -1671,7 +1673,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.2...HEAD
+[2026.12.27.2]: https://github.com/bhwa233/peach/compare/v2026.12.27.1...v2026.12.27.2
 [2026.12.27.1]: https://github.com/bhwa233/peach/compare/v2026.12.26.3...v2026.12.27.1
 [2026.12.26.3]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...v2026.12.26.3
 [2026.12.26.2]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...v2026.12.26.2
