@@ -16,6 +16,12 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.27.1] - 2026-12-27
+
+### Changed / 变更
+
+- **Updates**: Windows now downloads updates in up to eight parallel parts and shows their combined progress (#6). / **更新**：Windows 自动更新最多同时下载 8 个分段，进度、速度和剩余时间按所有分段合计显示（#6）。
+
 ## [2026.12.26.3] - 2026-12-26
 
 ### Fixed / 修复
@@ -1657,7 +1663,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.26.3...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.1...HEAD
+[2026.12.27.1]: https://github.com/bhwa233/peach/compare/v2026.12.26.3...v2026.12.27.1
 [2026.12.26.3]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...v2026.12.26.3
 [2026.12.26.2]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...v2026.12.26.2
 [2026.12.26.1]: https://github.com/bhwa233/peach/compare/v2026.12.21.1...v2026.12.26.1
