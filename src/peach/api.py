@@ -862,7 +862,7 @@ def create_app(
         proxy=settings.review_writer_proxy,
     )
     from .web_release_feed import ReleaseFeed
-    contract.release_feed = ReleaseFeed(contract, available=_writer(sync))
+    contract.release_feed = ReleaseFeed(contract, filesystem, available=_writer(sync))
     follow_scheduler = FollowUpdateScheduler(
         settings.follow_state_root,
         lambda: web_follow.w_follow_check(contract, {"automatic": True}),

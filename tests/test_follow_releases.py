@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from peach import web_jav_catalog, web_release_feed as release_feed
+from peach.media import FilesystemBackend
 from peach.sources.base import FailureReason, SourceFailure
 from peach.user_messages import UserValueError
 from peach.web_router import dispatch_api_get, dispatch_api_post
@@ -25,6 +26,7 @@ def work(code, date="2026-11-01", **flags):
 class FollowReleaseTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.filesystem = FilesystemBackend((root,), root / "snapshots")
         self.contract = WebContract(
             fresh_ledger(root), root / "snapshots", avatar_root=root / "avatars", poster_root=root / "posters",
             cover_root=root / "covers", follow_state_root=root / "state", follow_secrets_root=root / "secrets",
@@ -34,7 +36,7 @@ class FollowReleaseTests(unittest.TestCase):
                 VALUES('local','sample','EXM-101-LTX.mp4',123,'2025-01-01','video','EXM-101','2025-01-01')""").lastrowid
         self.person = self.add_person("Alice")
         self.clock = self.enterContext(patch.object(release_feed, "_today", return_value="2026-12-27"))
-        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, True)
+        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
         self.addCleanup(self.feed.stop)
         self.feed.prepare()
         self.pages = {}
@@ -66,7 +68,9 @@ class FollowReleaseTests(unittest.TestCase):
         return self.read()
 
     def test_local_history_and_new_performers_share_one_work_and_one_read_position(self):
-        initial = self.read()
+        with patch.object(self.filesystem, "file_for") as probe:
+            initial = self.read()
+            probe.assert_not_called()
         self.assertEqual((initial["interval"], initial["unread"], len(initial["items"])), (1440, 0, 1))
         self.assertEqual(initial["items"][0]["asset_id"], self.asset)
         self.assertIn("ltx", initial["items"][0]["editions"])
@@ -86,8 +90,33 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual([row["key"] for row in delta["items"]], [new["key"]])
         self.assertEqual(self.read(summary="1")["unread"], 0)
         self.send("read", rows=[new], unread=True)
-        other = release_feed.ReleaseFeed(self.contract, True)
+        other = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
         self.assertEqual(other.read({"summary": "1"})["unread"], 1)
+
+    def test_duplicate_work_prefers_playable_file_and_keeps_one_card_when_all_are_missing(self):
+        root = self.contract.db_path.parent
+        old = root / "EXM-101-LTX.mp4"
+        latest = root / "EXM-101.mp4"
+        old.write_bytes(b"available")
+        with self.contract.write_transaction() as db:
+            db.execute("UPDATE asset SET path=?, first_seen='2026-01-01' WHERE id=?", (str(old), self.asset))
+            other = db.execute("""INSERT INTO asset(location,path,name,size,mtime,first_seen,medium,code)
+                VALUES('local',?,'EXM-101.mp4',123,'2026-02-01','2026-02-01','video','EXM-101')""",
+                (str(latest),)).lastrowid
+            db.execute("INSERT INTO asset_entity(asset_id,entity_id,role,source) VALUES(?,?,'performer','manual')",
+                       (other, self.person))
+        row, = self.read()["items"]
+        self.assertEqual(row["asset_id"], self.asset)
+        self.assertIn("ltx", row["editions"])
+        latest.write_bytes(b"back online")
+        row, = self.read()["items"]
+        self.assertEqual(row["asset_id"], other)
+        latest.unlink()
+        old.unlink()
+        row, = self.read()["items"]
+        self.assertEqual(row["asset_id"], other)
+        self.assertFalse(row["unread"])
+        self.catalog.assert_not_called()
 
     def test_release_and_positive_only_resource_changes_do_not_repeat(self):
         self.pages["Alice", ""] = [[work("EXM-102", "2026-12-28")]]
@@ -152,7 +181,7 @@ class FollowReleaseTests(unittest.TestCase):
         check.return_value = {"results": [{"ok": True}]}
         self.catalog.reset_mock()
         self.catalog.side_effect = self.fetch
-        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, True)
+        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
         self.addCleanup(self.feed.stop)
         self.assertEqual(self.feed.prepare(), "auth")
         self.assertEqual(self.sync("resume")["state"], "complete")
@@ -225,7 +254,7 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual(self.sync()["state"], "running")
         self.catalog.reset_mock()
         self.catalog.side_effect = self.fetch
-        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, True)
+        self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
         self.addCleanup(self.feed.stop)
         self.feed.start()
         self.feed.job.thread.join()
@@ -237,7 +266,7 @@ class FollowReleaseTests(unittest.TestCase):
         for value in (360, 720, 1440, 0):
             self.send("schedule", interval=value)
             self.assertEqual(self.read(summary="1")["interval"], value)
-        self.assertFalse(release_feed.ReleaseFeed(self.contract, True).schedule.config.enabled)
+        self.assertFalse(release_feed.ReleaseFeed(self.contract, self.filesystem, True).schedule.config.enabled)
         for actor in (None, "../actors/abc", "", 100):
             with self.assertRaises(UserValueError):
                 self.send("bind", person=self.person, actor=actor)
