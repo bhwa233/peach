@@ -29,6 +29,7 @@ export function useJavAddress(): { pathname: string; search: string } {
 }
 
 export interface Discovery extends CoverItem {
+  play_count?: number;
   id: number; code: string; title: string; performers: string; release_date: string;
   studio: string; link: string; cover_url: string; has_cover: boolean; wanted: boolean;
   online_cover_url?: string;
@@ -106,13 +107,14 @@ export interface DiscoveryResult {
   items: Discovery[]; candidate_total: number; limited: boolean; ranking_method?: 'mmr' | 'field-sort';
   metadata_job?: DiscoveryMetadataJob | null; poll_after_ms?: number;
 }
-export const discoveryKey = (scope: DiscoveryScope, sort: DiscoverySort = 'taste', direction: DiscoveryDirection = 'desc') =>
+export const discoveryKey = (scope: DiscoveryScope | 'popular', sort: DiscoverySort = 'taste', direction: DiscoveryDirection = 'desc') =>
   ['jav-discoveries', scope, sort, direction] as const;
 /** 推荐列表只读：资料读取由 `controlDiscoveryMetadata` 起停，进度由 `fetchDiscoveryMetadata` 单独轮询。 */
-export function fetchDiscoveries(scope: DiscoveryScope, signal: AbortSignal, options: {
+export function fetchDiscoveries(scope: DiscoveryScope | 'popular', signal: AbortSignal, options: {
   sort?: DiscoverySort; direction?: DiscoveryDirection;
 } = {}) {
   const params = new URLSearchParams({ scope, limit: '100', sort: options.sort || 'taste', direction: options.direction || 'desc' });
+  if (scope === 'popular') params.delete('sort');
   return apiGet<DiscoveryResult>(`/api/jav/discoveries?${params}`, signal);
 }
 

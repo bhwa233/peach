@@ -109,7 +109,7 @@ class SettingsRoundTripTests(unittest.TestCase):
         saved = w_settings(self.contract, {'navigationOrders': {'favorites': ['tag', 'all', 'filters'], 'jav': ['online', 'discover']}})
         self.assertEqual(saved['navigationOrders']['review'][:2], ['studio_logos', 'metadata_fields'])
         self.assertEqual(saved['navigationOrders']['favorites'][:3], ['all', 'tag', 'filters'])
-        self.assertEqual(saved['navigationOrders']['jav'], ['online', 'discover', 'library', 'wants', 'releases'])
+        self.assertEqual(saved['navigationOrders']['jav'], ['online', 'discover', 'releases', 'popular', 'wants'])
         self.assertEqual(q_settings(self.contract)['navigationOrders'], saved['navigationOrders'])
         reset = w_settings(self.contract, {'navigationOrders': {'review': []}})
         self.assertEqual(reset['navigationOrders']['review'], list(web_settings.NAVIGATION_ORDERS['review']))

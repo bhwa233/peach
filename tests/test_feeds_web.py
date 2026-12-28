@@ -2479,6 +2479,21 @@ class JavDiscoveryTest(FeedWebFixture):
         self.assertEqual(rows[0]["tags"], ["恋足"])
         self.assertEqual(rows[0]["reasons"], ["标签偏好：恋足（浏览记录）", "系列偏好：示例系列（观看与反馈）"])
 
+    def test_popular_combines_versions_before_limiting(self):
+        from peach import web_jav_discovery
+        with self.contract.database.write_transaction() as connection:
+            for aid, code, plays, feedback, disposal in (
+                    (1, "SSIS-001", 3, None, None), (2, "SSIS-001", 4, "seen", None),
+                    (3, "SSIS-002", 6, None, None), (4, "SSIS-003", 0, None, None),
+                    (5, "SSIS-004", 8, "dislike", None), (6, "SSIS-005", 9, None, "vanished")):
+                connection.execute("INSERT INTO asset(id,location,path,name,medium,code,studio,play_count,feedback,disposal)"
+                                   " VALUES(?,'local',?,'test','video',?,'studio',?,?,?)",
+                                   (aid, f"{aid}.mp4", code, plays, feedback, disposal))
+        result = web_jav_discovery.q_jav_discoveries(self.contract, {"scope": "popular", "limit": "1"})
+        self.assertEqual(result["candidate_total"], 2)
+        self.assertTrue(result["limited"])
+        self.assertEqual([(row["asset_id"], row["play_count"]) for row in result["items"]], [(2, 7)])
+
     def test_library_exploration_excludes_completed_disliked_and_frequently_watched(self):
         with self.contract.database.write_transaction() as connection:
             entity_id = connection.execute(

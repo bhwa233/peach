@@ -1,7 +1,7 @@
 /** JAV 卡片页的壳入口；选择集由当前页面持有，不混入馆藏资产 ID。 */
 export const JAV_SELECTION_EVENT = 'peach:jav-selection';
 let pendingTab = '';
-const tabOf = (search: string) => new URLSearchParams(search).get('tab') || '';
+const tabOf = (search: string) => new URLSearchParams(search).get('tab') || 'discover';
 
 export function requestJavSelection(search: string, enter = false) {
   const tab = tabOf(search);
@@ -25,5 +25,5 @@ export function javCardPage(path: string, search: string) {
 
 /** JAV 作品与想要清单的选择集归当前页签，进多选模式后显示勾选。 */
 export function javSelectPage(path: string, search: string) {
-  return path === '/jav' && ['releases', 'discover', 'online', 'wants'].includes(tabOf(search));
+  return path === '/jav' && ['releases', 'discover', 'online', 'popular', 'wants'].includes(tabOf(search));
 }

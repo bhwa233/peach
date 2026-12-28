@@ -32,7 +32,7 @@ const ROUTE_ENTRIES = {
   ...Object.fromEntries(Object.entries(PREFERENCE_SECTIONS).map(([key, title]) => [`/settings/${key}`, { title, refresh: 'skip' }])),
   ...Object.fromEntries(Object.entries(CONFIGURATION_SECTIONS).map(([key, title]) => [`/settings/${key}`, { title, section: 'configuration', refresh: 'reopen' }])),
   [REPAIR_CENTER_PATH]: { title: t('shell:routeTitle.repair'), section: 'configuration', refresh: 'reopen' },
-  '/jav': { nav: 'jav', title: 'JAV', refresh: 'reopen' },
+  '/jav': { nav: 'jav', title: t('navigation:sidebar.jav'), refresh: 'reopen' },
   '/ai': { nav: 'ai', title: t('catalog:libraryAssistant.title'), refresh: 'reopen' },
   '/xunlei': { nav: 'xunlei', title: t('navigation:sidebar.xunlei'), refresh: 'reopen' },
   '/stats': { section: 'stats', title: t('shell:routeTitle.stats') },

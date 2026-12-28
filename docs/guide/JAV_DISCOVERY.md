@@ -1,10 +1,12 @@
-<!-- translated-from: docs/zh-CN/guide/JAV_DISCOVERY.md sha256:6cbe7113a118 -->
+<!-- translated-from: docs/zh-CN/guide/JAV_DISCOVERY.md sha256:81c6a9b87aae -->
 
 # JAV discovery and Wanted
 
 **English** · [简体中文](../zh-CN/guide/JAV_DISCOVERY.md)
 
-This document is for people who use Peach. It covers the **Discover** and **Wanted** tabs in the JAV section: Discover recommends videos you might like based on your taste, and Wanted keeps track of videos you want to find and searches for resources on a schedule.
+**Discover** opens on **For me**. Browse the **Online catalog**, check **Latest releases** for titles from subscriptions missing from your library, or track scheduled searches in **Wishlist**. Choose **JAV collection** to see imported works on the home page.
+
+**Most played** lists up to 100 titles by total plays in your library. Versions sharing a code count together. Each card opens the most played version. Unplayed, removed and disliked versions are excluded.
 
 Not covered here: where taste data comes from (see [Taste](TASTE.md)), adding with one click on a site (see [Add JAV from browser](JAV_BROWSER.md)), how to configure indexers for resource search (see [Resource search configuration](RESOURCE_SEARCH.md)), and which sites metadata for each content type comes from (see [Supported sources](SOURCES.md)).
 

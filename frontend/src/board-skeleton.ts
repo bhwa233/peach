@@ -159,7 +159,7 @@ export function boardPageSkeleton(
     </div></div>`;
   } else if (path === '/jav') {
     const tab = javTab(new URLSearchParams(location.search).get('tab'));
-    body = javPageSkeleton(tab === 'library' ? 'discover' : tab);
+    body = javPageSkeleton(tab === 'library' || tab === 'popular' ? 'discover' : tab);
   } else if (path === '/taste') {
     body = tasteSkeleton();
   } else if (path === '/subscriptions') {

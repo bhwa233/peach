@@ -1487,12 +1487,17 @@
     "taste": "Taste"
   },
   "javTabs": {
-    "collection": "Collection",
-    "discover": "Discover",
-    "label": "JAV sections",
-    "newReleases": "New releases",
+    "collection": "JAV collection",
+    "discover": "For me",
+    "label": "Discover tabs",
+    "newReleases": "Latest releases",
     "online": "Online catalog",
-    "wants": "Wanted"
+    "wants": "Wishlist",
+    "popular": "Most played",
+    "filterPopular": "Filter most played",
+    "popularHint": "Top 100 in your library by total plays, combining versions with the same code.",
+    "plays": "{{count}} plays",
+    "emptyPopular": "No plays in your library yet"
   },
   "javWant": {
     "added": "Added to Wanted",

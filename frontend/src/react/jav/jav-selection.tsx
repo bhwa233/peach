@@ -57,7 +57,7 @@ export function JavSelectionProvider({ children, readOnly, receipt, dock = true 
   const [page, setPage] = useState<Discovery[]>([]);
   const [resources, setResources] = useState<BatchResourceWork[] | null>(null);
   const anchor = useRef<string | null>(null);
-  const owner = useRef(new URLSearchParams(location.search).get('tab') || '');
+  const owner = useRef(new URLSearchParams(location.search).get('tab') || 'discover');
   const selected = new Set(picked.keys());
   const summary = selectionSummary(selected, page.map(item => item.code));
   const visible = useCallback((items: Discovery[]) => {

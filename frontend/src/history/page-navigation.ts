@@ -82,7 +82,7 @@ function columnKeys(location: typeof active.location): string[] {
   if (!page(location.pathname)) return [];
   if (location.pathname === '/') {
     const query = new URLSearchParams(location.search);
-    return [query.get('jav') === '1' ? 'jav' : ''];
+    return query.get('jav') === '1' ? [] : [''];
   }
   const meta = routeMetaOf(location.pathname);
   return [...(meta?.nav ? [meta.nav] : []), ...(meta?.section ? ['manage', meta.section] : [])];

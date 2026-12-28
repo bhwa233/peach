@@ -233,9 +233,9 @@ export function CatalogMatch() {
 /** JAV 页头常驻，馆藏与其余四个分区共用这一棵；壳按表面切换显隐，换分区和路由取数期间都不拆。 */
 export function CatalogChrome() {
   const actions = useContext(ShellActionsContext);
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const host = document.getElementById('javLibraryHeader');
-  const active = pathname === '/jav' || (pathname === '/' && new URLSearchParams(search).get('jav') === '1');
+  const active = pathname === '/jav';
   return host && actions ? createPortal(<DeferredComponent chunk={javHeaderChunk} pick={pickJavPageHeader}
     props={{ navigate: actions.navigate, receipt: (message: string) => actions.receipt(message) }} when={active} />, host) : null;
 }

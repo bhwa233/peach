@@ -20,9 +20,10 @@ export function JavHeader({ tab, navigate, find, search }: {
 }) {
   return <div className="flex w-full flex-col gap-4">
     <div className="flex min-w-0 flex-wrap items-center gap-3 max-board-narrow:gap-x-2">
-      <h2 data-page-title="" className="text-display-4-medium text-text-primary max-board-narrow:text-title-1-medium">JAV</h2>
+      <h2 data-page-title="" className="text-display-4-medium text-text-primary max-board-narrow:text-title-1-medium">{t('navigation:sidebar.jav')}</h2>
       {search}
-      <Button variant="primary" className={search ? 'flex-none' : 'ml-auto flex-none'} onClick={find}>{t('catalog:shared.searchTorrents')}</Button>
+      <Button variant="secondary" className={search ? 'flex-none' : 'ml-auto flex-none'} onClick={() => navigate(javPath('library'))}>{t('catalog:javTabs.collection')}</Button>
+      <Button variant="primary" className="flex-none" onClick={find}>{t('catalog:shared.searchTorrents')}</Button>
     </div>
     <SortableBoardTabs group="jav" tabs={JAV_TABS.map(([value, label]) => ({ value, label }))} value={tab}
       label={t('catalog:javTabs.label')} className="" onChange={key => navigate(javPath(key))} />
@@ -34,14 +35,16 @@ export function JavHeader({ tab, navigate, find, search }: {
 const cached = <T,>(key: readonly unknown[]) => queryClient.getQueriesData<{ items?: T[] }>({ queryKey: key }).flatMap(([, data]) => data?.items ?? []);
 const JAV_SUGGEST: Record<string, (term: string, signal: AbortSignal) => Promise<SuggestOption[]>> = {
   releases: librarySuggest(['performer', 'studio']),
-  discover: localSuggest(() => cached<Discovery>(['jav-discoveries']),
+  discover: localSuggest(() => cached<Discovery>(['jav-discoveries', 'external']).concat(cached<Discovery>(['jav-discoveries', 'library'])),
     work => [work.code, work.studio, ...(work.performer_refs?.map(ref => ref.name) ?? work.performers.split(/[,，、;/]/)), ...(work.tags ?? [])]),
+  popular: localSuggest(() => cached<Discovery>(['jav-discoveries', 'popular']),
+    work => [work.code, work.studio, ...work.performers.split(/[,，、;/]/)]),
   wants: localSuggest(() => cached<Want>(WANTS_KEY), want => [want.code, want.studio, ...(want.performers || '').split(/[,，、;/]/)]),
 };
 const NO_SUGGEST = async () => [] as SuggestOption[];
 
 /** 没有筛选浮层的分区，查找留在页头。 */
-const HEADER_SEARCH = new Set(['wants']);
+const HEADER_SEARCH = new Set(['wants', 'popular']);
 
 /** 同一分区的卡片和表格共用地址中的查询词与候选。 */
 export function JavSectionSearch({ tab, inTable = false }: { tab: string; inTable?: boolean }) {
@@ -67,9 +70,8 @@ export function JavPageHeader({ navigate, receipt }: { navigate(path: string): v
   const [download, setDownload] = useState<DownloadPrefill | null>(null);
   const shown = useJavAddress();
   const params = new URLSearchParams(shown.search);
-  const last = useRef('library');
+  const last = useRef('discover');
   if (shown.pathname === '/jav') last.current = javTab(params.get('tab'));
-  else if (shown.pathname === '/' && params.get('jav') === '1') last.current = 'library';
   const tab = last.current;
   const label = shown.pathname === '/jav' && HEADER_SEARCH.has(tab) ? JAV_SEARCH_LABELS[tab] : undefined;
   return <>

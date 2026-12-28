@@ -57,7 +57,7 @@ export function enterManagementSurface(){
 }
 
 export function showHomeSurfaces(){
-  $('#javLibraryHeader').hidden=!isCatalogPath(location.pathname)||!javActive();
+  $('#javLibraryHeader').hidden=true;
   // 两个类都要清：只清 entity-open 会让从索引页回首页时顶栏一直空着，
   // 而且下面那一行 style.display='' 恢复不了被 class 隐藏的元素。
   document.body.classList.remove('entity-open','index-open');
@@ -375,11 +375,10 @@ export function navOn(k){
     const current=manageSection();
     return !!current&&!preferencesState.appSettings.sidebarOrder.some(key=>layoutState.DIRECT_MANAGE_NAV[key]===current);
   }
-  // JAV 分区及馆藏 JAV 筛选共用导航状态。
-  if(k==='jav')return path==='/jav'||javActive();
+  if(k==='jav')return path==='/jav';
   // 首页只在真的停在首页列表上时亮：管理区、索引页、实体页都不算，
   // 否则它会和当前所在的入口同时高亮。
-  if(k==='')return path==='/'&&!manageSection()&&!state.state&&!javActive();
+  if(k==='')return path==='/'&&!manageSection()&&!state.state;
   if(STATE_ROUTES[k])return nav===k;
   if((nav==='series'||nav==='agencies')&&!preferencesState.appSettings.sidebarOrder.includes(nav))return k==='studios';
   if(nav)return nav===k;

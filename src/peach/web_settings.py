@@ -110,7 +110,7 @@ NAVIGATION_ORDERS = {
                'studio_logos', 'fc2_markings', 'fc2_similarity', 'video_endcards'),
     'configuration': ('library', 'sources', 'ai', 'downloads', 'network', 'maintenance', 'diagnostics'),
     'favorites': ('all', 'filters', 'performer', 'creator', 'tag', 'series', 'studio', 'agency'),
-    'jav': ('library', 'wants', 'releases', 'discover', 'online'),
+    'jav': ('discover', 'online', 'releases', 'popular', 'wants'),
     'follow': ('list', 'add', 'tags'),
     'tags': ('local', 'online'),
     'preferences': ('appearance', 'browsing', 'jav', 'search', 'content'),

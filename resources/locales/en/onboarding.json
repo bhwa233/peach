@@ -278,17 +278,17 @@
     "title": "Know your collection"
   },
   "guideJav": {
-    "libraryBody": "Find imported videos by code, performers, and label, and choose official covers or preview images.",
+    "libraryBody": "Choose JAV collection on Discover to find imported titles on the home page by code, performer or studio.",
     "libraryTitle": "JAV collection",
     "newBody": "Discover recommends videos from your collection or external sources based on your taste. Filter by tag to narrow the results.",
-    "newTitle": "Discover recommendations",
+    "newTitle": "For me",
     "onlineBody": "Find videos by release date, performer, label, or tag. In list view, use the headers to filter and resize columns. Select the performer count to see everyone in the video.",
     "qualityBody": "Upgrade cards show the current edition and why it was flagged. View its editions or search for torrents.",
     "qualityTitle": "HD upgrades",
     "releasesBody": "See new releases found through your subscriptions that are still outside the collection. Filter by performer, label, or tag, and choose cards or the list.",
-    "summary": "Collection, new releases, wanted videos, recommendations, online catalog, and HD upgrades.",
-    "title": "JAV and new releases",
-    "wantsBody": "Add videos to Wanted from New releases or Discover to track their source search and import status.",
+    "summary": "Explore recommendations, the online catalog, latest releases and most played titles. Manage your wishlist.",
+    "title": "Discover",
+    "wantsBody": "Add titles from Latest releases or For me to your wishlist to track searches and imports.",
     "wantsTitle": "View your Wanted list"
   },
   "guideJavSettings": {

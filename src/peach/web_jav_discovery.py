@@ -86,16 +86,39 @@ def _external(connection, contract, *, new_releases=False):
     return rows
 
 
-def _library(connection):
-    # 完播作品和反复观看作品不属于「少看」；未知时长只按已有观看次数判断。
+def _library_rows(connection, condition):
     rows = [dict(row) for row in connection.execute(
         "SELECT a.id,a.location,a.name,COALESCE(NULLIF(a.catalog_title,''),NULLIF(a.original_title,''),a.name) AS title,a.creator,a.studio,a.code,"
         "a.release_date,a.duration,a.snapshot_path,a.play_count,a.max_reached,a.region,"
         + web_catalog.EFFECTIVE_REGION_SQL + " AS effective_region FROM asset a WHERE "
         + web_catalog.JAV_ASSET_PREDICATE
-        + " AND a.medium='video' AND a.disposal IS NULL AND COALESCE(a.feedback,'') NOT IN ('dislike','seen')"
-        " AND COALESCE(a.play_count,0)<=1 AND (COALESCE(a.duration,0)<=0"
-        " OR COALESCE(a.max_reached,0)<a.duration*0.5) ORDER BY a.id")]
+        + " AND a.medium='video' AND a.disposal IS NULL AND " + condition + " ORDER BY a.id")]
+    return rows
+
+
+def _popular(connection, limit):
+    rows = _library_rows(connection, "a.play_count>0 AND COALESCE(a.feedback,'')<>'dislike'")
+    works = {}
+    totals = {}
+    for row in rows:
+        key = web_catalog.normalise_code_key(row["code"]) or row["id"]
+        totals[key] = totals.get(key, 0) + row["play_count"]
+        if key not in works or row["play_count"] > works[key]["play_count"]:
+            works[key] = row
+    order = sorted(works, key=lambda key: (totals[key], works[key]["id"]), reverse=True)
+    picked = []
+    for key in order[:limit]:
+        row = works[key]
+        row.update(asset_id=row["id"], play_count=totals[key], tags=[], link="", cover_url="")
+        picked.append(row)
+    return {"picked": picked, "total": len(order), "bounded": picked}
+
+
+def _library(connection):
+    # 完播作品和反复观看作品不属于「少看」；未知时长只按已有观看次数判断。
+    rows = _library_rows(connection, "COALESCE(a.feedback,'') NOT IN ('dislike','seen')"
+                         " AND COALESCE(a.play_count,0)<=1 AND (COALESCE(a.duration,0)<=0"
+                         " OR COALESCE(a.max_reached,0)<a.duration*0.5)")
     by_id = {row["id"]: row for row in rows}
     excluded = entities.male_performer_ids(connection)
     for row in rows:
@@ -275,9 +298,13 @@ def _ranked(contract, scope, sort, descending, limit):
 
 def q_jav_discoveries(contract, args):
     """口味采用 IDF/MMR；只读，资料补齐由 `w_jav_discovery_metadata` 起，进度另有轮询。"""
-    scope = "library" if args.get("scope") == "library" else "external"
+    scope = args.get("scope") if args.get("scope") in ("library", "popular") else "external"
     limit, sort, descending = _ranking_args(args)
-    ranked = _ranked(contract, scope, sort, descending, limit)
+    if scope == "popular":
+        with contract.read_connection() as connection:
+            ranked = _popular(connection, limit)
+    else:
+        ranked = _ranked(contract, scope, sort, descending, limit)
     bounded, total = ranked["bounded"], ranked["total"]
     picked = [dict(row) for row in ranked["picked"]]
     with contract.read_connection() as connection, entities.memoized_resolution():
@@ -288,7 +315,7 @@ def q_jav_discoveries(contract, args):
             if actors:
                 refs[row['id']] = source_performer_refs(contract, connection, actors)
             row["wanted"] = web_catalog.normalise_code_key(row["code"]) in wanted
-    if scope == "library":
+    if scope != "external":
         web_catalog.attach_card_performers(contract, picked)
         for row in picked:
             row["performer_refs"] = row.pop("performer_entities", [])
@@ -306,6 +333,9 @@ def q_jav_discoveries(contract, args):
             row["poster_box"] = contract.poster_box(row["code"])
             row.update(web_feeds.cover_state_fields(states, row["code"]))
     web_catalog.attach_studio_refs(contract, picked)
+    if scope == "popular":
+        return {"scope": scope, "items": picked, "candidate_total": total, "limited": total > limit,
+                "sort": "play_count", "direction": "desc", "source": "library"}
     response = {"scope": scope, "items": picked, "candidate_total": total, "sort": sort,
                 "ranking_method": "mmr" if sort == "taste" else "field-sort",
                 "direction": "asc" if args.get("direction") == "asc" else "desc",

@@ -31,11 +31,12 @@
     "newFollow": "添加关注"
   },
   "javTabs": {
-    "collection": "馆藏",
-    "discover": "发现",
-    "newReleases": "新作",
+    "collection": "JAV 馆藏",
+    "discover": "为我推荐",
+    "newReleases": "最新发行",
     "online": "在线目录",
-    "wanted": "想要"
+    "wanted": "想要清单",
+    "popular": "热门作品"
   },
   "manage": {
     "activity": "任务中心",
@@ -50,7 +51,7 @@
   },
   "navigationGroups": {
     "favorites": "我的收藏",
-    "jav": "JAV 分区",
+    "jav": "发现页签",
     "preferences": "个人设置",
     "review": "复核分类",
     "sidebar": "左侧导航",
@@ -86,7 +87,7 @@
     "following": "关注",
     "home": "首页",
     "immerse": "沉浸模式",
-    "jav": "JAV",
+    "jav": "发现",
     "manage": "管理",
     "performers": "艺人",
     "playlists": "播放列表",

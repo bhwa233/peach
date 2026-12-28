@@ -49,11 +49,12 @@ export const INTERFACE_CHAPTERS: GuideChapter[] = [
     page('manage-tags', t('onboarding:guideEntities.manageTagsTitle'), t('onboarding:guideEntities.manageTagsBody'), '/tags', '[data-tag-mode]'),
   ] },
   { id: 'jav', kind: 'interface', title: t('onboarding:guideJav.title'), summary: t('onboarding:guideJav.summary'), steps: [
-    page('library', t('onboarding:guideJav.libraryTitle'), t('onboarding:guideJav.libraryBody'), javPath('library') as GuideRoute, '[data-catalog-frame]'),
-    page('releases', t('catalog:javTabs.newReleases'), t('onboarding:guideJav.releasesBody'), javPath('releases') as GuideRoute, catalogView),
-    page('wants', t('onboarding:guideJav.wantsTitle'), t('onboarding:guideJav.wantsBody'), javPath('wants') as GuideRoute, byLabel('catalog:javTabs.wants', '[role="tab"]')),
     page('new', t('onboarding:guideJav.newTitle'), t('onboarding:guideJav.newBody'), javPath('discover') as GuideRoute, '[data-jav-filter] [data-catalog-views]'),
     page('online', t('catalog:javTabs.online'), t('onboarding:guideJav.onlineBody'), javPath('online') as GuideRoute, catalogView),
+    page('releases', t('catalog:javTabs.newReleases'), t('onboarding:guideJav.releasesBody'), javPath('releases') as GuideRoute, catalogView),
+    page('popular', t('catalog:javTabs.popular'), t('catalog:javTabs.popularHint'), javPath('popular') as GuideRoute, byLabel('catalog:javTabs.popular', '[role="tab"]')),
+    page('wants', t('onboarding:guideJav.wantsTitle'), t('onboarding:guideJav.wantsBody'), javPath('wants') as GuideRoute, byLabel('catalog:javTabs.wants', '[role="tab"]')),
+    page('library', t('onboarding:guideJav.libraryTitle'), t('onboarding:guideJav.libraryBody'), javPath('library') as GuideRoute, '[data-catalog-frame]'),
     page('quality', t('onboarding:guideJav.qualityTitle'), t('onboarding:guideJav.qualityBody'), '/quality-goals', '[data-goal-id], #main [data-empty-state]'),
   ] },
   { id: 'follow', kind: 'interface', title: t('onboarding:shared.followCreators'), summary: t('onboarding:guideFollow.summary'), steps: [

@@ -72,10 +72,40 @@ export function JavPage({ tab, readOnly, navigate, receipt }: {
       ? <Releases readOnly={readOnly} receipt={receipt} resource={setDownload} query={text.trim()} navigate={navigate} clearText={() => setText('')} />
       : tab === 'discover'
       ? <Discover readOnly={readOnly} receipt={receipt} resource={setDownload} query={text.trim()} navigate={navigate} clearText={() => setText('')} />
+      : tab === 'popular' ? <Popular readOnly={readOnly} resource={setDownload} query={text.trim()} navigate={navigate} />
       : tab === 'online' ? <OnlineCatalog navigate={navigate} query={text.trim()} />
       : <WantList readOnly={readOnly} toast={receipt} query={text.trim()} clearQuery={() => setText('')} />}
     <CloudDownloadDialog prefill={download} close={() => setDownload(null)} receipt={receipt} />
   </div></JavSelectionProvider>;
+}
+
+function Popular({ readOnly, resource, query, navigate }: {
+  readOnly: boolean; resource(work: DownloadPrefill): void; query: string; navigate(path: string): void;
+}) {
+  const settings = appSettingsStore();
+  useSyncExternalStore(settings.subscribe, settings.version, settings.version);
+  const layout = javLayout();
+  const ratio = cardRatio(gridLayout({ active: true, home: false }));
+  const result = useQuery({ queryKey: discoveryKey('popular'), retry: false,
+    queryFn: ({ signal }) => fetchDiscoveries('popular', signal) });
+  const term = query.toLowerCase();
+  const items = (result.data?.items ?? []).filter(item => !term ||
+    [item.code, item.title, item.studio, item.performers].some(field => field?.toLowerCase().includes(term)));
+  useVisibleJavWorks(items);
+  const rectangle = useJavRectangle(!result.isPending);
+  if (result.error) return <QueryErrorNote titleKey="catalog:javDiscover.failed" query={result} />;
+  if (result.isPending) return <div role="status" aria-label={t('catalog:javDiscover.loading')}
+    dangerouslySetInnerHTML={{ __html: javContentSkeleton('discover', layout) }} />;
+  return <section aria-label={t('catalog:javTabs.popular')} className="flex min-w-0 flex-col gap-4">
+    <p className="text-body-sm text-text-secondary">{t('catalog:javTabs.popularHint')}</p>
+    {!items.length ? <EmptyState icon={RiCompassLine}
+      title={term ? t('catalog:javDiscover.noMatches') : t('catalog:javTabs.emptyPopular')} />
+    : <div data-media-grid="" className={JAV_RECOMMENDATION_GRID} style={{ '--card-ratio': ratio } as CSSProperties} {...rectangle}>
+      {items.map(item => <DiscoveryCard key={item.id} item={item} layout={layout} javImage={settings.value.javImage}
+        readOnly={readOnly} navigate={navigate} onResource={() => resource(resourcePrefill(item))}
+        badge={<Chip color="blue">{t('catalog:javTabs.plays', { count: item.play_count })}</Chip>} />)}
+    </div>}
+  </section>;
 }
 
 const DISCOVERY_RANGES = { release: 'release_date', dur: 'duration', score: 'source_score', taste: 'taste_score' } as const;

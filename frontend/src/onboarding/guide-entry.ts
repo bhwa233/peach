@@ -28,8 +28,8 @@ export function guideEntry(step: GuideStep): GuideEntry | undefined {
   }
   const params = new URLSearchParams(query);
   if (pathname === '/jav' || params.get('jav') === '1') {
-    const tab = JAV_TABS.find(([id]) => id === (params.get('tab') || 'library'));
-    return sidebar('JAV', tab?.[1] || JAV_TABS[0][1]);
+    const tab = JAV_TABS.find(([id]) => id === (params.get('tab') || 'discover'));
+    return sidebar(t('navigation:sidebar.jav'), params.get('jav') === '1' ? t('catalog:javTabs.collection') : tab?.[1] || JAV_TABS[0][1]);
   }
   if (pathname === '/ai') {
     return sidebar(ROUTE_META['/ai']!.title!, step.id === 'tools'

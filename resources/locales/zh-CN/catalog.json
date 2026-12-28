@@ -1439,12 +1439,17 @@
     "taste": "口味"
   },
   "javTabs": {
-    "collection": "馆藏",
-    "discover": "发现",
-    "label": "JAV 分区",
-    "newReleases": "新作",
+    "collection": "JAV 馆藏",
+    "discover": "为我推荐",
+    "label": "发现页签",
+    "newReleases": "最新发行",
     "online": "在线目录",
-    "wants": "想要"
+    "wants": "想要清单",
+    "popular": "热门作品",
+    "filterPopular": "筛选热门作品",
+    "popularHint": "按本馆累计播放次数排序，同番号合并统计，最多显示前 100 部。",
+    "plays": "播放 {{count}} 次",
+    "emptyPopular": "本馆还没有播放记录"
   },
   "javWant": {
     "added": "已加入想要",

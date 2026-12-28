@@ -32,11 +32,12 @@
     "newFollow": "New follow"
   },
   "javTabs": {
-    "collection": "Collection",
-    "discover": "Discover",
-    "newReleases": "New releases",
+    "collection": "JAV collection",
+    "discover": "For me",
+    "newReleases": "Latest releases",
     "online": "Online catalog",
-    "wanted": "Wanted"
+    "wanted": "Wishlist",
+    "popular": "Most played"
   },
   "manage": {
     "activity": "Tasks",
@@ -51,7 +52,7 @@
   },
   "navigationGroups": {
     "favorites": "Favorites",
-    "jav": "JAV",
+    "jav": "Discover tabs",
     "preferences": "Preferences",
     "review": "Review categories",
     "sidebar": "Sidebar",
@@ -87,7 +88,7 @@
     "following": "Following",
     "home": "Home",
     "immerse": "Immersive",
-    "jav": "JAV",
+    "jav": "Discover",
     "manage": "Manage",
     "performers": "Performers",
     "playlists": "Playlists",

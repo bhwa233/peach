@@ -99,7 +99,7 @@ export function renderInitialSurfaceLoading(){
   /* JAV 五个分区共用常驻页头，路由树在这之前已经把它画进宿主：冷启动落在 JAV 上就和正文骨架同一帧亮出来，
      标题和页签一开始就在最终位置上。 */
   const params=new URLSearchParams(location.search);
-  if(path==='/jav'||(path==='/'&&params.get('jav')==='1'))$('#javLibraryHeader').hidden=false;
+  if(path==='/jav')$('#javLibraryHeader').hidden=false;
   if(path==='/jav'&&javTab(params.get('tab'))==='library'){
     renderCatalogLoading(t('shell:skeleton.loadingCollection'));return;
   }
