@@ -325,9 +325,11 @@
 [data-item-rating] [data-rating-value] { margin-inline-start: auto; }
 [data-detail-marks] {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid var(--color-separator-border); padding: 4px 0; margin-bottom: 12px;
+  gap: 8px; margin-bottom: 12px;
 }
-[data-detail-marks] button { min-height: 34px; gap: 6px; }
+[data-detail-marks] button { min-height: 36px; gap: 6px; padding-inline: 4px; }
+[data-detail-marks] button > span { display: inline-flex; align-items: center; gap: 6px; }
+[data-detail-marks] button[aria-pressed="true"] { border-color: var(--color-border-focus-ring); }
 [data-detail-marks] button[aria-pressed="true"], [data-detail-default][aria-pressed="true"] {
   color: var(--color-text-primary); background: color-mix(in srgb, var(--color-border-focus-ring) 22%, transparent);
 }

@@ -380,6 +380,42 @@ def parse_comment_links(page: Page, reviews=None) -> list[dict]:
     return merge_resources(found)
 
 
+def page_reviews(code: str, movie: dict, read, page: int) -> list[dict]:
+    """只读已核对作品的短评页，翻页直接请求目标页，避免重复读取之前的短评。"""
+    path = f"/v/{movie['id']}"
+    detail = read(path + '?locale=zh')
+    current = page_movie(detail, movie['id'])
+    if not same_release_code(current['number'], code):
+        raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.identityMismatch')
+    entry = BeautifulSoup(detail, 'html.parser').select_one('.review-tab[data-url]')
+    if not entry and not current.get('comments_count') and _REVIEWS.search(detail):
+        return []
+    target = urllib.parse.urlsplit(str(entry['data-url']) if entry else '')
+    if target.scheme or target.netloc or not re.fullmatch(re.escape(path) + r'/reviews/[a-zA-Z0-9_-]+', target.path):
+        raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.unrecognizedFormat')
+    params = dict(urllib.parse.parse_qsl(target.query))
+    if page > 1:
+        params['page'] = str(page)
+    text = read(target.path + ('?' + urllib.parse.urlencode(params) if params else ''))
+    if "openAuthModal('signin')" in text and '/login' in text:
+        raise SourceFailure(FailureReason.AUTH_REQUIRED, 'errors.javdb.loginRequired')
+    body = BeautifulSoup(text, 'html.parser').select_one('.review-items')
+    if body is None:
+        raise SourceFailure(FailureReason.PARSE_ERROR, 'errors.javdbPublic.unrecognizedFormat')
+    rows = []
+    for index, row in enumerate(body.select('.review-item')):
+        content = row.select_one('.content')
+        if not content:
+            continue
+        date = row.select_one('.time')
+        author = row.select_one('.review-title a[href^="/users/"]')
+        rows.append({'id': row.get('id') or f"web-{movie['id']}-{page}-{index}",
+                     'content': content.get_text(' ', strip=True),
+                     'username': author.get_text(strip=True) if author else '',
+                     'created_at': date.get_text(' ', strip=True) if date else ''})
+    return rows
+
+
 def page_resources(code: str, movie: dict, read, *, review_pages: int, page=None) -> dict:
     """接口要求登录时从已核对的作品页读取磁链和有界评论。"""
     source_url = JAVDB.base_url + '/v/' + movie['id']

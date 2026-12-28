@@ -585,10 +585,12 @@ function mountPlayerChromeLayout(player: VjsPlayer, standalone = false): void {
   const fullscreenUse = explicitIcon(fullscreen, 'player-fullscreen-enter');
   const stage = controlBar.closest<HTMLDialogElement>('dialog[data-stage-kind="item"]');
   if (stage && play && controlBar.closest('[data-rail-layout] [data-item-media]')) {
+    const steps: HTMLButtonElement[] = [];
     for (const [key, label] of [['P', 'prev'], ['N', 'next']] as const) {
       const step = document.createElement('button');
       step.type = 'button';
       step.dataset.railStep = key;
+      steps.push(step);
       step.title = t('catalog:organizer.' + label) + ' (' + key + ')';
       step.setAttribute('aria-label', step.title);
       step.innerHTML = icon('skip-forward');
@@ -598,6 +600,18 @@ function mountPlayerChromeLayout(player: VjsPlayer, standalone = false): void {
       };
       play.insertAdjacentElement(key === 'P' ? 'beforebegin' : 'afterend', step);
     }
+    const syncSteps = () => {
+      for (const step of steps) {
+        step.disabled = !stage.querySelector('[data-item-side] [aria-keyshortcuts="' + step.dataset.railStep + '"]');
+      }
+      const empty = steps.every(step => step.disabled);
+      for (const step of steps) step.hidden = empty;
+    };
+    const stepObserver = new MutationObserver(syncSteps);
+    stepObserver.observe(stage.querySelector('[data-rail-panel="details"]') ?? stage, { childList: true, subtree: true,
+      attributes: true, attributeFilter: ['aria-keyshortcuts'] });
+    player.on('dispose', () => stepObserver.disconnect());
+    syncSteps();
     // 让整个舞台进入全屏，保留右侧列表和确认框的挂载位置。
     // 浏览器不允许 dialog 自身进入全屏，使用容纳浮窗和弹层的舞台宿主。
     const screen = stage.parentElement;

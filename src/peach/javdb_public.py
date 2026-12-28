@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from datetime import date, datetime
 from urllib.parse import urlencode, urlsplit
 
+import httpx
 from PIL import Image
 
 from .catalog_rules import normalise_code_key, release_identity, same_release_code
@@ -348,7 +349,7 @@ class PublicAPI:
             return parse(reader(path))
         except SourcePaused as error:
             raise PublicSourcePaused(*relay_args(error)) from error
-        except (OSError, ValueError, TypeError, AttributeError, KeyError, SourceFailure) as error:
+        except (httpx.HTTPError, OSError, ValueError, TypeError, AttributeError, KeyError, SourceFailure) as error:
             raise PublicSourceUnavailable(_UNAVAILABLE) from error
 
     @contextmanager
@@ -745,8 +746,25 @@ class PublicAPI:
         if not 1 <= page <= MAX_REVIEW_PAGES:
             raise UserValueError("errors.javdbPublic.reviewPageOutOfRange")
         movie = self._bound_movie(code, movie)
-        return self._cached(f"reviews:{movie['id']}:{page}", lambda:
-                            self._rows(f"/v1/movies/{movie['id']}/reviews", "reviews", {"page": page}),
+
+        def load():
+            try:
+                return self._rows(f"/v1/movies/{movie['id']}/reviews", "reviews", {"page": page})
+            except PublicSourceUnavailable as error:
+                reader = self.page_context.get()
+                if reader is None or isinstance(error, PublicBudgetExceeded):
+                    raise
+            from .scraping_access import SourcePaused
+            from .sources.base import SourceFailure
+            from .sources.javdb import page_reviews
+            try:
+                return page_reviews(code, movie, reader, page)
+            except (SourcePaused, SourceFailure) as error:
+                raise PublicSourceUnavailable(*relay_args(error)) from error
+            except (httpx.HTTPError, OSError, ValueError) as error:
+                raise PublicSourceUnavailable(_UNAVAILABLE) from error
+
+        return self._cached(f"reviews:{movie['id']}:{page}", load,
                             released=movie.get('release_date'), refresh=refresh)
 
     def media_movie(self, code: str, *, movie=None) -> dict:

@@ -99,8 +99,10 @@
 [data-rail-toolbar] strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;font-size:14px;text-shadow:0 1px 4px #000}
 [data-rail-toolbar] button,[data-rail-step]{display:grid;place-items:center;cursor:pointer;color:white;background:rgba(0,0,0,.63);width:36px;height:36px;border-radius:50%;flex:none}
 [data-rail-toolbar] svg,[data-rail-step] svg{width:18px;height:18px}
+[data-rail-step] svg{fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+[data-rail-step]:disabled{color:rgba(255,255,255,.45);cursor:default}
 [data-rail-step="P"] svg{transform:scaleX(-1)}
-[data-rail-toolbar] button:hover,[data-rail-step]:hover{background:rgba(70,70,70,.85)}
+[data-rail-toolbar] button:hover,[data-rail-step]:enabled:hover{background:rgba(70,70,70,.85)}
 [data-rail-toolbar] button[aria-pressed=true]{color:var(--color-accent-400)}
 [data-rail-score]{display:flex;gap:4px;position:absolute;top:42px;right:0;pointer-events:auto}
 [data-rail-score] button{font-size:12px;color:#f6be48}
@@ -118,13 +120,19 @@
   [data-rail-resize]{display:none}
   [data-playback-rail] [data-mix-item]{grid-template-columns:22px min(32%,150px) minmax(0,1fr)}
 }
+[data-rail-layout] .video-js.vjs-peach-xsmall:has([data-rail-step]:not([hidden])) :is(.vjs-volume-panel,.vjs-peach-time){
+  margin-inline-start:2px;
+}
+[data-rail-layout] .video-js.vjs-peach-xsmall:has([data-rail-step]:not([hidden])) .vjs-peach-time{
+  flex-shrink:1;min-width:0;padding-inline:4px;font-size:12px;overflow:hidden;
+}
+[data-rail-layout] .vjs-peach-xsmall.vjs-peach-right-expanded [data-rail-step]{display:none}
 @media(max-width:600px){
   [data-rail-toolbar] strong,[data-rail-toolbar] button:nth-of-type(2),[data-rail-toolbar] button:nth-of-type(3),[data-rail-toolbar] button:nth-of-type(4){display:none}
   [data-rail-toolbar]{justify-content:flex-end}
   [data-rail-toolbar] button{width:30px;height:30px}
   [data-rail-tabs] button{font-size:12px;padding:0 4px}
-  [data-rail-step]{display:none}
+  [data-rail-layout] [data-item-media] [data-rail-step]{width:28px;height:28px;margin-inline:1px}
 }
 
-[data-rail-layout]:not(:has([data-item-side] [aria-keyshortcuts="P"])) [data-rail-step="P"],
-[data-rail-layout]:not(:has([data-item-side] [aria-keyshortcuts="N"])) [data-rail-step="N"]{display:none}
+[data-rail-layout] [data-rail-step][hidden]{display:none}

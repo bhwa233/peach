@@ -626,7 +626,7 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
             const active = Boolean(kind === 'like' ? item.liked : kind === 'later' ? item.watch_later : item.feedback === 'seen');
             const shortcut = ['L', 'W', 'S'][index];
             const Icon = { like: RiHeartLine, later: RiTimeLine, seen: RiEyeLine }[kind];
-            return <Button key={kind} size="small" variant="ghost"
+            return <Button key={kind} size="small" variant="secondary"
               aria-pressed={active} aria-keyshortcuts={shortcut} title={shortcut} disabled={readOnly || write.busy.has(kind)}
               onClick={() => write.mark(kind)}><Icon aria-hidden="true" className="size-4" />{t('catalog:organizer.' + kind)}</Button>;
           })}

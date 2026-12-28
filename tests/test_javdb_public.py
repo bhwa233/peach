@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 from PIL import Image
 
 from peach.http import HttpResponse
@@ -436,6 +437,35 @@ class PublicProtocolTests(unittest.TestCase):
         api = PublicAPI(transport, sleeper=lambda _: None)
         api.signature_parts, api.signature_until = APP_SIGNATURE, float('inf')
         return api
+
+    def test_review_fallback_reads_only_requested_page_and_caches_it(self):
+        api = self.login_walled_api()
+        detail = self.LOGIN_DETAIL.replace('class="review-tab"', 'class="review-tab" data-url="/v/Exact/reviews/lastest"')
+        reader = Mock(side_effect=[detail, '<div class="review-items"><div class="review-item" id="r11">'
+                                  '<span class="time">2026-12-01</span><div class="content">Example</div></div></div>'])
+        movie = {'number': 'EXM-001', 'id': 'Exact'}
+        with api.page_reader(reader), patch.object(api, '_rows', side_effect=PublicSourceUnavailable('errors.javdbPublic.unavailable')):
+            result = api.reviews('EXM-001', 2, movie=movie)
+            self.assertEqual(result, api.reviews('EXM-001', 2, movie=movie))
+        self.assertEqual([call.args[0] for call in reader.call_args_list],
+                         ['/v/Exact?locale=zh', '/v/Exact/reviews/lastest?page=2'])
+        self.assertEqual(result[0]['content'], 'Example')
+        self.assertEqual(result[0]['id'], 'r11')
+
+    def test_review_fallback_rejects_foreign_review_link(self):
+        api = self.login_walled_api()
+        reader = Mock(return_value=self.LOGIN_DETAIL.replace('class="review-tab"',
+                      'class="review-tab" data-url="https://example.org/v/Exact/reviews/lastest"'))
+        with api.page_reader(reader), patch.object(api, '_rows', side_effect=PublicSourceUnavailable('errors.javdbPublic.unavailable')):
+            with self.assertRaises(PublicSourceUnavailable):
+                api.reviews('EXM-001', 1, movie={'number': 'EXM-001', 'id': 'Exact'})
+        self.assertEqual(reader.call_count, 1)
+
+    def test_page_transport_failure_is_a_source_error(self):
+        api = self.login_walled_api()
+        with api.page_reader(Mock(side_effect=httpx.TransportError("offline"))):
+            with self.assertRaises(PublicSourceUnavailable):
+                api.movie("EXM-001")
 
     def test_login_walled_identity_and_detail_read_pages_while_reviews_stay_on_the_api(self):
         api = self.login_walled_api()
