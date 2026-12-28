@@ -39,9 +39,54 @@ class FollowReleaseTests(unittest.TestCase):
         self.feed = self.contract.release_feed = release_feed.ReleaseFeed(self.contract, self.filesystem, True)
         self.addCleanup(self.feed.stop)
         self.feed.prepare()
+        self.defaults = self.read(roster="1")
+        self.send("roster_rule", enabled=True, minimum=1, mode="all")
         self.pages = {}
         self.original_catalog = web_jav_catalog.javdb_actor_catalog
         self.catalog = self.enterContext(patch.object(web_jav_catalog, "javdb_actor_catalog", side_effect=self.fetch))
+
+    def test_default_rule_uses_distinct_lifetime_works_and_solo_evidence(self):
+        self.assertEqual(self.defaults["rule"], dict(enabled=True, minimum=3, mode="one"))
+        self.assertFalse(self.defaults["people"][0]["active"])
+        self.send("roster_rule", **self.defaults["rule"])
+        with self.contract.write_transaction() as db:
+            for i, code in enumerate(("EXM-101", "EXM-102", "EXM-103")):
+                asset = db.execute("""INSERT INTO asset(location,path,name,size,mtime,medium,code,release_date)
+                    VALUES('local',?,?,123,'2020-01-01','video',?,'2020-01-01')""",
+                    (str(i), code + ".mp4", code)).lastrowid
+                db.execute("INSERT INTO asset_entity(asset_id,entity_id,role,source) VALUES(?,?,'performer','manual')",
+                           (asset, self.person))
+        person = self.read(roster="1")["people"][0]
+        self.assertEqual((person["total"], person["solo"], person["active"]), (3, 0, 0))
+        with self.contract.write_transaction() as db:
+            db.execute("INSERT INTO asset_tag(asset_id,tag,source) VALUES(?,'単体作品','manual')", (asset,))
+        person = self.read(roster="1")["people"][0]
+        self.assertEqual((person["solo"], person["active"]), (1, 1))
+        self.send("roster_rule", enabled=True, minimum=3, mode="solo")
+        self.assertFalse(self.read()["people"])
+        self.catalog.assert_not_called()
+
+    def test_override_survives_restart_keeps_shared_work_and_prunes_queue(self):
+        other = self.add_person("Bob")
+        cast = self.read(roster="cast", asset=str(self.asset))["people"]
+        self.assertEqual({p["id"] for p in cast}, {self.person, other})
+        self.assertTrue(all(p["shared"] == 1 and not p["solo"] for p in cast))
+        self.assertEqual(self.read(roster="cast", names="Bob")["people"][0]["id"], other)
+        with self.feed.connect() as db:
+            db.execute("INSERT INTO queue VALUES(?,0,1,0)", (self.person,))
+        self.send("roster_choice", changes=[dict(id=self.person, choice="ignore"), dict(id=other, choice="always")])
+        self.feed.prepare()
+        data = self.read()
+        self.assertEqual(data["remaining"], 0)
+        self.assertEqual(data["items"][0]["people"], [other])
+        self.assertEqual({p["id"] for p in data["items"][0]["cast_refs"]}, {self.person, other})
+        self.send("roster_rule", enabled=False, minimum=1, mode="all")
+        self.assertEqual([p["id"] for p in self.read()["people"]], [other])
+        self.send("roster_choice", changes=[dict(id=p["id"], choice="auto") for p in cast])
+        self.assertFalse(self.read()["people"])
+        self.send("roster_rule", enabled=True, minimum=1, mode="all")
+        self.assertEqual(len(self.read()["people"]), 2)
+        self.catalog.assert_not_called()
 
     def test_version_preference_and_loss_warning(self):
         from peach import release_alerts as alerts, version_policy as vp

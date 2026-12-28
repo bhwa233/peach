@@ -1,3 +1,4 @@
+import { RosterRules } from '../follow-feed/performer-follow';
 /* 设置面板：顶栏齿轮打开的那一屏浮层，左栏分区、右边一组组设置行。
  *
  * 常驻组件 `settings-panel`（`router/managed-routes.tsx` 的常驻表）：第一次打开时壳的 `loadSettingsPanel` 建一枚
@@ -653,6 +654,7 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
           description={t('settings:preferencesPanel.completionPromptHelp')} checked={settings.completionPrompt}
           onToggle={(on) => { settings.completionPrompt = on; save() }} />
       </SettingsCard>
+      <SettingsCard title={t('catalog:performerFollow.manage')}><RosterRules /></SettingsCard>
       <SettingsCard title={t('navigation:sidebar.home')}>
         <Row title={t('settings:preferencesPanel.gridColumns')} description={t('settings:preferencesPanel.gridColumnsHelp')}>
           <SelectField id="gridColumnsSetting" label={t('settings:preferencesPanel.gridColumns')}

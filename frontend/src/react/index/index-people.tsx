@@ -134,7 +134,7 @@ export function PeopleGrid(
             run: async () => { await runBulkAction(action, [item], toastHost) } });
         }
       }
-      return { key: id ?? item.k, operations };
+      return { key: id ?? item.k, follow: id && kind === 'performers' ? { person: id } : undefined, operations };
     };
     const avatar = props.personAvatar(item, entityKind, big);
     /* 读数一行：作品数、身份分类，编辑资料里新建的档案（ADR-0165）再接一个「自建」。 */

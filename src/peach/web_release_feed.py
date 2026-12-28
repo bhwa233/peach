@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
-from . import release_alerts, release_matches, release_policy, web_catalog, web_entity, web_jav_catalog, web_xunlei
+from . import release_roster, release_alerts, release_matches, release_policy, web_catalog, web_entity, web_jav_catalog, web_xunlei
 from .catalog_rules import release_code_from_filename, release_identity
 from .follow_scheduler import FollowScheduleConfig, FollowUpdateScheduler
 from .jobs import BackgroundJob
@@ -60,7 +60,7 @@ def _state(date):
 # 阶段编号写入断点，保留普通列表、单体和 LTX 的既有编号。
 RECENT, SOLO, LTX = 0, 3, 4
 FILTERS = {SOLO: "s", LTX: "l"}
-LIBRARY_TABLES = ("asset_catalog", "asset_entity", "entity", "entity_classification", "entity_alias", "entity_redirect")
+LIBRARY_TABLES = ("asset_catalog", "asset_tag", "asset_entity", "entity", "entity_classification", "entity_alias", "entity_redirect")
 PENDING = ("paused", "auth", "unavailable", "failed", "waiting")
 UNAVAILABLE = {FailureReason.RATE_LIMITED, FailureReason.ACCOUNT_SUSPENDED, FailureReason.CLOUDFLARE_CHALLENGE,
                FailureReason.IP_BANNED, FailureReason.GEO_RESTRICTED, FailureReason.NETWORK, FailureReason.SERVER_ERROR}
@@ -147,6 +147,7 @@ class ReleaseFeed:
                     SELECT * FROM works WHERE substr(json_extract(payload,'$.date'),1,10)>=(SELECT cutoff FROM release_window)
                     AND date(substr(json_extract(payload,'$.date'),1,10),'+0 days')=substr(json_extract(payload,'$.date'),1,10);
             """)
+            release_roster.prepare(db)
             release_policy.prepare(db)
             release_alerts.prepare(db)
             legacy = not db.execute("SELECT 1 FROM release_window").fetchone()
@@ -191,7 +192,6 @@ class ReleaseFeed:
         revision = self.contract.ledger_revision(LIBRARY_TABLES)
         cutoff = self.roll_window(db)
         people = _roster(self.contract)
-        db.execute("UPDATE sync SET reset=revision+1,revision=revision+1")
         db.execute("UPDATE people SET active=0")
         db.executemany("""INSERT INTO people(id,name) VALUES(?,?)
             ON CONFLICT(id) DO UPDATE SET name=excluded.name,active=1""", people.items())
@@ -215,7 +215,7 @@ class ReleaseFeed:
                 db.execute("INSERT OR IGNORE INTO works VALUES(?,?,0,'[]',0,0)", (key, json.dumps(row)))
                 db.execute("INSERT OR IGNORE INTO credit VALUES(?,?,0)", (person, key))
         db.execute("DELETE FROM works WHERE key NOT IN (SELECT key FROM credit)")
-        db.execute("DELETE FROM queue WHERE person IN (SELECT id FROM people WHERE NOT active)")
+        release_roster.refresh(self.contract, db, people, web_catalog.video_work_key)
         self.library_version = revision
 
     def start(self):
@@ -271,10 +271,9 @@ class ReleaseFeed:
                 return {"deferred": True, "reason": gate["reason"], "resume_at": gate["resume_at"]}
             self.roll_window(db)
             db.execute("UPDATE sync SET state='running', revision=revision+1")
+            if self.library_version != self.contract.ledger_revision(LIBRARY_TABLES):
+                self.refresh_library(db)
             if not resume and state not in PENDING:
-                # 没有本地变动时保留增量游标，避免每次网络检查都让所有客户端重新下载整份作品列表。
-                if self.library_version != self.contract.ledger_revision(LIBRARY_TABLES):
-                    self.refresh_library(db)
                 if person is not None and not db.execute(
                         "SELECT 1 FROM people WHERE id=? AND active AND NOT paused", (person,)).fetchone():
                     raise UserValueError("api.follow.invalidReleaseAction")
@@ -313,6 +312,8 @@ class ReleaseFeed:
             with self.lock, self.connect() as db:
                 if db.execute("SELECT state FROM sync").fetchone()[0] != "running":
                     return
+                if self.library_version != self.contract.ledger_revision(LIBRARY_TABLES):
+                    self.refresh_library(db)
                 task = db.execute(release_policy.NEXT_TASK).fetchone()
                 if task is None:
                     db.execute("""UPDATE sync SET state='complete', finished=?, revision=revision+1
@@ -595,6 +596,8 @@ class ReleaseFeed:
         with self.lock, self.connect() as db:
             db.execute("BEGIN")
             self.roll_window(db)
+            if args.get("roster"):
+                return release_roster.manage(db, self.contract, args)
             result = self.status(db)
             if args.get("center"):
                 return release_alerts.center(self, db, _today(), result)
@@ -613,9 +616,10 @@ class ReleaseFeed:
                 for row in db.execute("""SELECT p.*,count(c.key) AS works FROM people p
                     LEFT JOIN credit c ON c.person=p.id AND c.key IN (SELECT key FROM visible_works)
                     WHERE active GROUP BY p.id ORDER BY name""")]
-            works = db.execute("""SELECT w.*,json_group_array(c.person) AS people FROM visible_works w
-                JOIN credit c ON w.key=c.key JOIN people p ON p.id=c.person WHERE p.active AND w.version>?
-                GROUP BY w.key ORDER BY w.key""", (since if result["partial"] else -1,)).fetchall()
+            works = db.execute("""SELECT w.*,json_group_array(c.person) FILTER (WHERE p.active) AS people,
+                json_group_array(json_object('id',p.id,'name',p.name)) AS cast_refs FROM visible_works w
+                JOIN credit c ON w.key=c.key JOIN people p ON p.id=c.person JOIN roster_stats s ON s.person=p.id
+                WHERE w.version>? GROUP BY w.key HAVING max(p.active) ORDER BY w.key""", (since if result["partial"] else -1,)).fetchall()
         items = []
         ids = self.library_versions() if works else {}
         from .version_policy import preference
@@ -627,6 +631,7 @@ class ReleaseFeed:
             merged = {}
             web_xunlei._merge_online_works(merged, [work], {})
             item = merged[stored["key"]]
+            item["cast_refs"] = json.loads(stored["cast_refs"])
             item.update(people=sorted(json.loads(stored["people"])), events=json.loads(stored["events"]),
                         changed=stored["changed"], unread=bool(stored["unread"]), solo=bool(work.get("solo")),
                         release_state=_state(work["date"][:10]), editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
@@ -660,6 +665,11 @@ class ReleaseFeed:
         action = body.get("action")
         if not self.available or not self.path.exists():
             raise UserValueError("errors.followScheduler.feedWriterOnly")
+        if action in ("roster_rule", "roster_choice"):
+            with self.lock, self.connect() as db:
+                if self.library_version != self.contract.ledger_revision(LIBRARY_TABLES):
+                    self.refresh_library(db)
+                return release_roster.change(db, body)
         person = body.get("person")
         if isinstance(action, str) and action.startswith("version_"):
             from .replacement_jobs import command
