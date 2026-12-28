@@ -1,3 +1,4 @@
+import { useWorkContextMenu } from '../components/work-context-menu';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ interface Props {
 }
 
 export function PlaybackRail(props: Props) {
+  const menu = useWorkContextMenu({ inModal: true });
   const { item, actions, helpers, tab, select } = props;
   const root = useRef<HTMLElement>(null);
   const [tools, setTools] = useState<HTMLElement | null>(null);
@@ -115,7 +117,9 @@ export function PlaybackRail(props: Props) {
     select('queue');
     actions.switchItem?.(row.id, true, time);
   };
-  const localRow = (row: MediaItem) => <div data-rail-row="" key={row.id}>
+  const localRow = (row: MediaItem) => <div data-rail-row="" key={row.id} {...menu.touchProps}
+    onContextMenu={event => menu.onContextMenu(event, { key: row.id, follow: { asset: row.id }, operations: [] })}
+    onKeyDown={event => menu.onKeyDown(event, { key: row.id, follow: { asset: row.id }, operations: [] })}>
     <AriaButton type="button" data-queue-item={row.id} isDisabled={row.id === item.id} onClick={() => void choose(row)}>
       <span data-mix-item-pic="" dangerouslySetInnerHTML={{ __html: queueThumbHtml(row, helpers.javImage()) }} />
       <span><strong>{row.id === item.id ? t('catalog:organizer.currentVersion') : row.code || row.name}</strong>
@@ -142,7 +146,7 @@ export function PlaybackRail(props: Props) {
   const remote = active === 'performer' && performerCatalog;
   const pending = remote ? catalog.isPending : list.isPending;
   const error = remote ? catalog.error?.message || catalog.data?.pages.at(-1)?.online_error : list.error?.message;
-  return <aside ref={root} data-playback-rail="">
+  return <aside ref={root} data-playback-rail="">{menu.menu}
     <div data-rail-resize="" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('catalog:organizer.resize')}
       onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(root.current!.getBoundingClientRect().right - e.clientX) }}

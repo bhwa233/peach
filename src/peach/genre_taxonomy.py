@@ -581,6 +581,9 @@ PROFILE_GENRES: dict[str, tuple[str, ...]] = {
         "乳論", "親中", "反日", "親韓"), ()),
 }
 
+#: 片商与目录站对单体出演的标记，供新作关注规则识别。
+SOLO_CAST_TAGS = ("単体作品", "單體作品", "单体作品", "Solo", "ソロ")
+
 #: 来源确实返回、但描述的不是内容的 genre。画质、载体、发行方式、促销企划和
 #: 「单体作品／AV女優」这类演员编成都归这里：排除是判断，不是遗漏。
 NON_CONTENT_GENRES: frozenset[str] = frozenset({

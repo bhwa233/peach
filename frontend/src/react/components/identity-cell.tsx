@@ -1,3 +1,4 @@
+import { useWorkContextMenu } from './work-context-menu';
 import type { ReactNode } from 'react';
 import { esc, firstGrapheme, icon, leadingGraphemes, registerEntityLink } from '@peach/legacy/core';
 import { entityFaceImg, logoUrl } from '@peach/card-art';
@@ -14,6 +15,8 @@ export function IdentityCell({ kind, person, onOpen, face }: {
   face?: ReactNode;
 }) {
   useEntityNames();
+  const menu = useWorkContextMenu({ inModal: true });
+  const context = { key: person.name, follow: { person: person.id || undefined }, operations: [] };
   const displayName = entityDisplayName(kind, person.name, person.id);
   const image = kind === 'performer' || kind === 'creator'
     ? <span data-id-face="" dangerouslySetInnerHTML={{ __html: `<span>${esc(firstGrapheme(displayName))}</span>`
@@ -25,8 +28,10 @@ export function IdentityCell({ kind, person, onOpen, face }: {
   const mark = person.user_created ? <UserCreatedChip data-id-badge="" /> : null;
   const content = <>{face ?? image}{mark}<span data-id-name="">{displayName}</span></>;
   const attrs = { 'data-id-cell': kind, title: displayName };
-  return person.id ? <button type="button" {...attrs} data-entity-kind={kind} data-entity-name={person.name}
-    onClick={() => { registerEntityLink(kind, person.name, person.id); onOpen(kind, person.name) }}>{content}</button> : <span {...attrs}>{content}</span>;
+  return person.id ? <>{menu.menu}<button type="button" {...attrs} {...menu.touchProps}
+    onContextMenu={kind === 'performer' ? e => menu.onContextMenu(e, context) : undefined}
+    onKeyDown={kind === 'performer' ? e => menu.onKeyDown(e, context) : undefined} data-entity-kind={kind} data-entity-name={person.name}
+    onClick={() => { registerEntityLink(kind, person.name, person.id); onOpen(kind, person.name) }}>{content}</button></> : <span {...attrs}>{content}</span>;
 }
 
 export function IdentitySeries({ people, onOpen }: {

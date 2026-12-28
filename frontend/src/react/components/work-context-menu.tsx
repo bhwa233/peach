@@ -1,3 +1,4 @@
+import { type Cast, useFollowOperations } from '../follow-feed/performer-follow';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/base/context-menu/context-menu';
 import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type DOMAttributes, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { SelectItemsIcon } from './action-icons';
@@ -21,7 +22,7 @@ export function rowSelectionOperation(selected: boolean, toggle: () => void): Wo
     icon: SelectItemsIcon, run: toggle };
 }
 
-export interface WorkContext { key: string | number; operations: WorkContextOperation[] }
+export interface WorkContext { key: string | number; follow?: Cast; operations: WorkContextOperation[] }
 interface Target extends WorkContext { anchor: HTMLElement; x: number; y: number }
 
 /** 触屏长按走同一菜单入口。短按、移动和第二根手指都交还给页面。 */
@@ -96,7 +97,7 @@ export function useWorkContextMenu({ inModal = false }: { inModal?: boolean } = 
   const [target, setTarget] = useState<Target | null>(null);
   const touchProps = useTouchContext();
   const open = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, context: WorkContext, anchor = event.currentTarget) => {
-    if (!context.operations.length) return;
+    if (!context.follow && !context.operations.length) return;
     event.preventDefault(); event.stopPropagation();
     (anchor as HTMLElement & { _stopHover?: () => void })._stopHover?.();
     const rect = anchor.getBoundingClientRect();
@@ -134,6 +135,9 @@ export function useRowWorkContext<T>(findRow: (key: string) => T | undefined, op
 }
 
 function WorkContextMenu({ target, close, inModal }: { target: Target; close(): void; inModal: boolean }) {
+  const follow = useFollowOperations(target.follow);
+  const [query, setQuery] = useState('');
+  const operations = [...target.operations, ...follow.filter(op => op.label.toLowerCase().includes(query.trim().toLowerCase()))];
   const trigger = useRef<HTMLSpanElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const textEdit = useRef(false);
@@ -155,15 +159,15 @@ function WorkContextMenu({ target, close, inModal }: { target: Target; close(): 
     return () => { window.removeEventListener('wheel', scroll, true); window.removeEventListener('touchmove', scroll, true); window.removeEventListener('blur', close) };
   }, [close]);
   const run = async (id: string) => {
-    const operation = target.operations.find(operation => operation.id === id);
+    const operation = operations.find(operation => operation.id === id);
     if (busy || !operation || operation.disabled) return;
     setBusy(true); setError('');
     try { const result = operation.run(target.anchor); if (result) await result; close() }
     catch (cause) { setError(cause instanceof Error ? cause.message : t('catalog:mediaActions.failed')) }
     finally { setBusy(false) }
   };
-  const regular = target.operations.filter(operation => !operation.danger);
-  const destructive = target.operations.filter(operation => operation.danger);
+  const regular = operations.filter(operation => !operation.danger);
+  const destructive = operations.filter(operation => operation.danger);
   const renderItem = (operation: WorkContextOperation) => <ContextMenuItem key={operation.id} id={operation.id}
     textValue={operation.label} shouldCloseOnSelect={false} icon={operation.icon} variant={operation.danger ? 'danger' : 'default'}>
     {operation.label}
@@ -179,10 +183,13 @@ function WorkContextMenu({ target, close, inModal }: { target: Target; close(): 
       <div className="contents" onFocusCapture={event => {
         if ((event.target as HTMLElement).closest('[data-copy-inline]')) event.stopPropagation();
       }} onKeyDownCapture={event => { textEdit.current = event.altKey }}>
+      {follow.length > 6 && <input type="search" className="m-1 rounded-lg border border-separator-border px-2 py-1 text-sm"
+        aria-label={t('catalog:performerFollow.searchCast')} placeholder={t('catalog:performerFollow.searchCast')}
+        value={query} onChange={event => setQuery(event.target.value)} />}
       <Menu aria-label={t('shell:dataTable.contextActions')} autoFocus="first" data-copy-interact=""
         onPointerDownCapture={event => { textEdit.current = event.altKey }}
-        disabledKeys={target.operations.filter(operation => busy || operation.disabled).map(operation => operation.id)}
-        className={MENU_ITEMS_CONTAINER} onAction={id => { if (!textEdit.current) void run(String(id)) }}>
+        disabledKeys={operations.filter(operation => busy || operation.disabled).map(operation => operation.id)}
+        className={cx(MENU_ITEMS_CONTAINER, 'max-h-[70vh] overflow-y-auto')} onAction={id => { if (!textEdit.current) void run(String(id)) }}>
         {regular.map(renderItem)}
         {regular.length > 0 && destructive.length > 0 && <ContextMenuSeparator />}
         {destructive.map(renderItem)}

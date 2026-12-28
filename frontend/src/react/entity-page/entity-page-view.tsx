@@ -1,3 +1,4 @@
+import { PerformerFollow } from '../follow-feed/performer-follow';
 /* 实体资料页（路由树画进 `#index`，`managed-routes.tsx` 的 `ENTITY_ROUTES`）：资料卡、筛选浮层、新作那一行与正文，一棵根、四块宿主。
  *
  * 资料卡画在壳交出的宿主里（`[data-entity-hero]` 那一格），浮层、新作与正文经 portal 画进壳排好的另外三块：浮层
@@ -448,6 +449,7 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
         saved={() => helpers.receipt(t('catalog:seedName.saved'))} /> : null}
       {createPortal(
         <>
+          {isJavPerformer && <PerformerFollow person={entityId} />}
           {isJavPerformer && view === 'videos' && libraryView ? <Button size="small" variant="secondary"
             onClick={() => setLibraryView(false)}>{t('catalog:actressCatalog.catalogView')}</Button> : null}
           {useCustomCatalog ? (
