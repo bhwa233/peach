@@ -577,7 +577,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
               }).map(ed => <span key={ed} data-media-tag="" className={EDITION_STYLES[ed].cls}>{t(EDITION_STYLES[ed].labelKey)}</span>),
             }} />;
         }
-        const context = { key: item.key, operations: [...operations,
+        const context = { key: item.key, follow: { code, names }, operations: [...operations,
           { id: 'copy', label: t('catalog:organizer.copy'), icon: RiExternalLinkLine, run: () => navigator.clipboard.writeText(code) }] };
         const identity = identityParts({ is_jav: true, performers: names, performer_entities: release?.refs ?? [props.performerRef!] });
         const date = t('catalog:actressCatalog.releaseDate', { date: item.release_date });

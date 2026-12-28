@@ -69,11 +69,12 @@ export function DiscoveryCard({ item, layout, javImage, readOnly, navigate, tag 
   const worksSelection = useJavSelection();
   const selection = item.code ? worksSelection : null;
   const context = useWorkContextMenu();
-  const menuContext = !online && onWant && onResource
+  const baseMenu = !online && onWant && onResource
     ? discoveryContext(item, { selection, readOnly, wanting: !!wanting, navigate, onWant, onResource }) : null;
   const selected = selection?.selected.has(item.code);
   const compact = !online && Boolean(worksSelection?.dense);
   const people = discoveryCast(item.performer_refs, item.performers);
+  const menuContext = baseMenu ? { ...baseMenu, follow: { code: item.code, names: people.map(castPersonName) } } : null;
   const performers = joinList(people.map(castPersonName));
   const person = people[0];
   const name = person ? castPersonName(person) : '';

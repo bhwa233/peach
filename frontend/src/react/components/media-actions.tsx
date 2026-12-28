@@ -64,7 +64,7 @@ export function useMediaContextMenu() {
   const menu = useWorkContextMenu();
   const context = ({ item, actions, selected, onOpen, onLaterChange, extraOperations }: MediaActionProps) => {
     const trash = item.disposal === 'trash';
-    return { key: item.id, operations: [
+    return { key: item.id, follow: item.is_jav ? { asset: item.id } : undefined, operations: [
       { id: 'open', label: t('catalog:mediaActions.open'), icon: OpenDetailsIcon, run: (anchor: HTMLElement) => onOpen(item, anchor) },
       ...(!trash ? [{ id: 'later', label: t(item.watch_later ? 'catalog:mediaActions.removeLater' : 'catalog:shared.watchLater'),
         icon: item.watch_later ? AddedLaterIcon : AddLaterIcon, run: () => actions.watchLater(item, on => onLaterChange?.(on)) }] : []),

@@ -1,3 +1,4 @@
+import { RosterRules } from '../follow-feed/performer-follow';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Input } from 'react-aria-components';
@@ -25,7 +26,7 @@ const label = (key: string) => t('catalog:releases.' + key);
 const field = 'rounded-lg border border-separator-border bg-transparent px-2 py-1 text-sm';
 const stamp = (value: number) => new Date(value * 1000).toLocaleString();
 type Person = { id: number; name: string; checked: number; error: string; paused: number; actor: string; works: number; has_image: boolean };
-type Work = ActressCatalogItem & { people: number[]; events: string[]; changed: number; unread: boolean; solo: boolean };
+type Work = ActressCatalogItem & { cast_refs?: { id: number; name: string }[]; people: number[]; events: string[]; changed: number; unread: boolean; solo: boolean };
 type Feed = ReleaseSummary & { people: Person[]; items: Work[]; partial: boolean };
 type Cards = NonNullable<FollowFeedProps['releaseCards']>;
 type Send = (body: { action: string; person?: number; actor?: string; interval?: number; unread?: boolean;
@@ -62,8 +63,8 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
     void pageNavigationReady(() => location.pathname === '/follow', document.querySelector('[data-releases]'), { pending: feed.isPending });
   }, [feed.isPending, manage]);
   useEffect(() => {
-    if (data && sync?.state === 'idle' && sync.interval && isIdle) mutate({ action: 'initial' });
-  }, [data, sync?.state, sync?.interval, isIdle, mutate]);
+    if (!manage && data && sync?.state === 'idle' && sync.interval && isIdle) mutate({ action: 'initial' });
+  }, [manage, data, sync?.state, sync?.interval, isIdle, mutate]);
   useEffect(() => {
     if (sync?.state !== 'auth') return;
     const channel = new BroadcastChannel('peach-javdb-session');
@@ -88,7 +89,7 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
       {sync.finished > 0 && <span>{label('last')} {stamp(sync.finished)}</span>}
       {sync.changed > 0 && <span>{label('updates')} {sync.changed}</span>}
       <span className="flex-1" />
-      <FilterSearch label={label('search')} placeholder={label('search')} value={search} onQuery={setSearch} />
+      {!manage && <FilterSearch label={label('search')} placeholder={label('search')} value={search} onQuery={setSearch} />}
       {manage && sync.state !== 'disabled' && <select name="releaseSchedule" className={field} aria-label={label('schedule')} value={sync.interval}
         onChange={event => mutate({ action: 'schedule', interval: Number(event.target.value) })}>
         {[1440, 720, 360, 0].map(n => <option key={n} value={n}>{label('time' + n)}</option>)}
@@ -110,7 +111,12 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
 
     {center.error && <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={center} />}
     {notice && <p role="status">{notice}</p>}
-    {manage ? <People data={data} search={search} locked={locked} blocked={blocked || resume} send={send} /> :
+    {manage && <RosterRules manage />}
+    {manage ? <details open={sync.errors > 0}>
+      <summary className="cursor-pointer text-sm">{t('catalog:performerFollow.checks')}</summary>
+      <FilterSearch label={label('search')} placeholder={label('search')} value={search} onQuery={setSearch} />
+      <People data={data} search={search} locked={locked} blocked={blocked || resume} send={send} />
+    </details> :
       watches ? (center.data?.subscriptions && <WatchList key={mode} center={center.data} blocked={blocked || locked}
         upgrades={mode === 'upgrades'} matched={readyOnly} search={search} receipt={setNotice} />) :
       <Releases key={mode} data={data} cards={cards} search={search} send={send} center={center.data}
@@ -171,7 +177,8 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
   const tasks = useXunleiTasks();
   const items = useTaskItems(data.items, tasks.data?.tasks);
   const people = useMemo(() => new Map(data.people.map(p => [p.id, p])), [data.people]);
-  const names = (row: Work) => row.people.map(id => people.get(id)!.name);
+  const cast = (row: Work) => row.cast_refs?.map(p => people.get(p.id) ?? { ...p, has_image: false }) ?? row.people.map(id => people.get(id)!);
+  const names = (row: Work) => cast(row).map(p => p.name);
   const day = (row: Work) => sort !== 'recent' ? row.release_date
     : row.changed ? new Date(row.changed * 1000).toLocaleDateString() : row.release_date.slice(0, 7);
   const needle = search.trim().toLowerCase();
@@ -289,7 +296,7 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
         <WorkGrid {...cards} library={library} visible={ready} scope="all" selectMode={false} selected={new Set()} receipt={setNotice}
           release={item => {
             const row = byKey.get(item.key)!;
-            return { names: names(row), refs: row.people.map(id => people.get(id)!),
+            return { names: names(row), refs: cast(row),
               label: [upgrades.has(row.key) && centerLabel('canUpgrade'), row.unread && (row.events.map(label).join(' · ') || label('unread'))].filter(Boolean).join(' · '),
               watch: () => setEditing(row), watched: watched.has(row.code),
               watchLabel: centerLabel(watched.has(row.code) ? 'edit' : 'subscribe'),
