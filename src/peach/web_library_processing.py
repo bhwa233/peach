@@ -776,6 +776,9 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
             counts = tuple(state.get(key, 0) for key in ('registered_count', 'covers', 'auto_applied'))
             if counts != published:
                 contract.cache_bust()
+                if counts[0] > published[0]:
+                    from .ingest_notices import NOTICES
+                    NOTICES.changed()
                 published = counts
             contract.library_processing_job.update(job_id, **{
                 key: value for key, value in state.items() if key != 'job_id'})

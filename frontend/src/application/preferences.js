@@ -197,7 +197,6 @@ preferencesState.settingsEffects = {
     if(has('accent'))applyAccent();
     if(has('photoLayout'))syncPhotoWalls();
     if(has('homeTiers'))syncCatalogFilterScreen();
-    if(has('homePreviewOnly'))preferencesState.settingsEffects.homePreviewOnly();
     if((has('defaultSort')||has('defaultSortDirection'))&&!new URLSearchParams(location.search).has('sort')&&location.pathname==='/'){
       preferencesState.settingsEffects.defaultSort();
     }else if(has('batchSize')&&isCatalogPath(location.pathname))loadCatalog();
@@ -248,12 +247,6 @@ preferencesState.settingsEffects = {
   searchHistoryLimit:()=>updateManagedRoute($('#searchMenu'),{historyLimit:preferencesState.appSettings.searchHistoryLimit}),
   searchRecommendations:()=>updateManagedRoute($('#searchMenu'),{recommend:preferencesState.appSettings.searchRecommendations}),
   homeTiers:()=>syncCatalogFilterScreen(),
-  /* 首页当场换到新的默认档；地址上带着 `thumb` 的、不在首页的，下次回首页时生效。 */
-  homePreviewOnly:()=>{
-    if(navigationState.surfacePath()!=='/'||new URLSearchParams(location.search).has('thumb'))return;
-    state.thumb=preferencesState.appSettings.homePreviewOnly?'1':'0';notifyShell();
-    paintCatalogFilter({previewOnly:state.thumb==='1'});replaceCatalogAddress();
-  },
   gridColumns:()=>{
     const cols=preferencesState.appSettings.gridColumns;
     const root=document.documentElement;

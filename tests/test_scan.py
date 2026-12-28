@@ -127,7 +127,7 @@ class WindowsShapeTests(_ScanCase):
         with route_client(create_app(PeachSettings(db_path=self.db, configured=True, token=""))) as client:
             self.assertEqual(client.get('/api/items').json()['total'], 1)
             self.assertEqual(client.get('/api/items?thumb=0').json()['total'], 1)
-            self.assertEqual(client.get('/api/items?thumb=1').json()['total'], 0)
+            self.assertEqual(client.get('/api/items?thumb=1').json()['total'], 1)
 
     def test_a_subdirectory_of_the_declared_root_is_accepted(self):
         declared = {"local": (str(self.media),)}

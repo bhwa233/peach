@@ -706,12 +706,6 @@ def catalog_filter(contract: WebContract, args):
     states = [predicate for value in _catalog_filter_values(args, "state") if (predicate := state_predicate(value))]
     if states:
         where.append(_any_catalog_match(states))
-    if not trash and args.get("thumb") == "1":
-        # 已保存的关注条目只登记在线资产，不下载媒体或生成本地缩略图。
-        # 它仍然是可筛选的真实资产；若沿用首页的缩略图门槛，来源 facet 会显示
-        # 「在线 1」，点进去却永远是 0 条。
-        where.append("(a.snapshot_path IS NOT NULL OR a.location = 'online')")
-
     return where, par
 
 

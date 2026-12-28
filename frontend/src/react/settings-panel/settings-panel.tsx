@@ -665,9 +665,6 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
         </Row>
         <ToggleRow id="homeTiersSetting" title={t('settings:preferencesPanel.homeTiers')} checked={settings.homeTiers}
           onToggle={(on) => { settings.homeTiers = on; save(); current.changed('homeTiers') }} />
-        <ToggleRow id="homePreviewOnlySetting" title={t('settings:preferencesPanel.homePreviewOnly')}
-          description={t('settings:preferencesPanel.homePreviewOnlyHelp')} checked={settings.homePreviewOnly}
-          onToggle={(on) => { settings.homePreviewOnly = on; save(); current.changed('homePreviewOnly') }} />
         <ToggleRow id="containHomeScrollSetting" title={t('settings:preferencesPanel.containHomeScroll')}
           description={t('settings:preferencesPanel.containHomeScrollDescription')} checked={settings.containHomeScroll}
           onToggle={(on) => { settings.containHomeScroll = on; save(); current.changed('containHomeScroll') }} />

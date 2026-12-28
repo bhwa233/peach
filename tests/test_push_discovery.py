@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
 import os
@@ -492,6 +493,31 @@ class _ServiceCase(unittest.TestCase):
             debounce=0.05, settle=0.05, **overrides)
         self.addCleanup(made.stop)
         return made
+
+
+class IngestStreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_background_ingest_wakes_subscribers_and_shutdown_ends_idle_streams(self):
+        from peach.ingest_notices import IngestNotices
+
+        notices = IngestNotices()
+        stream = notices.events()
+        self.assertEqual(await anext(stream), ": connected\n\n")
+        await asyncio.to_thread(notices.add, "download", 42, "private title")
+        self.assertEqual(await anext(stream), "data: catalog\n\n")
+        waiting = asyncio.create_task(anext(stream, None))
+        await asyncio.sleep(0)
+        notices.stop_streams()
+        self.assertIsNone(await waiting)
+        self.assertFalse(notices._listeners)
+
+    async def test_disconnected_tab_unsubscribes(self):
+        from peach.ingest_notices import IngestNotices
+
+        notices = IngestNotices()
+        stream = notices.events()
+        await anext(stream)
+        await stream.aclose()
+        self.assertFalse(notices._listeners)
 
 
 class IngestPathTests(_ServiceCase):

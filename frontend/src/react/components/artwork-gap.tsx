@@ -52,13 +52,18 @@ export function ArtworkGapView({ gap, item, onRetry }: { gap: ArtworkGap; item: 
     onRetry();
   });
   const why = action.error || note || gap.reason;
-  return <div data-artwork-gap={gap.key} onClick={stop}
+  const label = item.code || item.name;
+  const spec = item.width && item.height ? `${item.width} × ${item.height}` : item.quality_grade;
+  return <div data-artwork-gap={gap.key}
     className="relative z-10 flex min-w-0 max-w-full flex-col items-center gap-1 px-3 text-center">
-    <span data-artwork-gap-reason="" data-copy-key={why === gap.reason ? `media.artwork.${gap.key}.reason` : undefined}
-      className="max-w-full truncate text-caption-1-regular text-text-secondary" title={why}>{why}</span>
+    {label ? <strong data-artwork-label="" title={label}
+      className="line-clamp-2 max-w-full text-[clamp(14px,7cqi,24px)] leading-tight [overflow-wrap:anywhere]">{label}</strong> : null}
+    {spec ? <span className="text-caption-1-regular tabular-nums text-text-secondary">{spec}</span> : null}
+    {why !== label ? <span data-artwork-gap-reason="" data-copy-key={why === gap.reason ? `media.artwork.${gap.key}.reason` : undefined}
+      className="max-w-full truncate text-caption-1-regular text-text-secondary" title={why}>{why}</span> : null}
     {fix === 'cover' ? <Button size="small" variant="secondary" className="mt-1" {...busyProps(action.busy === 'cover')}
-      onClick={() => { if (!action.busy) void cover() }}>{action.busy === 'cover' ? t('shell:artworkGap.fetching') : t('shell:artworkGap.fetchCover')}</Button> : null}
-    {fix === 'retry' ? <Button size="small" variant="secondary" className="mt-1" onClick={onRetry}>{t('shell:shared.retry')}</Button> : null}
+      onClick={event => { stop(event); if (!action.busy) void cover() }}>{action.busy === 'cover' ? t('shell:artworkGap.fetching') : t('shell:artworkGap.fetchCover')}</Button> : null}
+    {fix === 'retry' ? <Button size="small" variant="secondary" className="mt-1" onClick={event => { stop(event); onRetry() }}>{t('shell:shared.retry')}</Button> : null}
   </div>;
 }
 

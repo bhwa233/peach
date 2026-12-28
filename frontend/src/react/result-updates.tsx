@@ -112,6 +112,23 @@ export function ResultUpdates({ openItem, navigate }: Pick<ShellActions, 'openIt
   const announced = useRef<{ epoch: string; last: number } | null>(null);
   const seenTasks = useRef<Set<string> | null>(null);
   const [refresh] = useState(createResultRefresher);
+  // 仅前台页面订阅，断线期间仍有常规结果轮询。批量登记的多次通知共用刷新队列。
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return;
+    let stream: EventSource | undefined;
+    const subscribe = () => {
+      stream?.close();
+      if (document.visibilityState !== 'visible') return;
+      stream = new EventSource('/api/ingest-events');
+      stream.onmessage = () => {
+        void refresh({}, { catalog: 'ingested' });
+        void queryClient.invalidateQueries({ queryKey: RESULT_UPDATES_KEY }, { cancelRefetch: false });
+      };
+    };
+    subscribe();
+    document.addEventListener('visibilitychange', subscribe);
+    return () => { document.removeEventListener('visibilitychange', subscribe); stream?.close() };
+  }, [refresh]);
   const versions = query.data?.result_versions;
   const notices = query.data?.ingest_notices;
   const tasks = query.data?.task_notices;

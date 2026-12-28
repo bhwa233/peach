@@ -1282,8 +1282,6 @@
     "feedNewRows": "首页与人物页显示新作",
     "groupEditions": "合并分卷与版本",
     "groupEditionsHelp": "同组分卷和版本共用一张卡片，可在详情切换。",
-    "homePreviewOnly": "首页只显示有预览图的作品",
-    "homePreviewOnlyHelp": "这是首页的默认筛选，可在首页切换。",
     "homeShorts": "首页竖屏短片带",
     "homeShortsHelp": "设置每组展示数量。关闭后，竖屏作品回到首页列表。",
     "homeTiers": "首页显示女优与厂牌头像",

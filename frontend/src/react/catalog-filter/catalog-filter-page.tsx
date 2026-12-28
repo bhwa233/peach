@@ -16,7 +16,7 @@ import { AsyncText } from '../components/async-text';
 import { Note } from '../components/note';
 import { Button } from '@/components/base/buttons/button';
 
-import { FilterGlassRows, FilterActionButton, FilterSearch, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
+import { FilterGlassRows, FilterSearch, FilterToolbarControls, useFilterScope } from '../components/filter-glass';
 import { ColumnFilterAvatar, ColumnFilterStudioAvatar } from '../components/column-filter-avatar';
 import { FilterDropdown } from '../components/filter-dropdown';
 import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
@@ -203,7 +203,7 @@ function Placeholders({ kind }: { kind: 'performer' | 'studio' }) {
 }
 
 /** 下排：读数、换一批、版式与排序。回收站的下排是 `TrashHead`。 */
-function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters, tableContext, query }: CatalogFilterProps & { filters: ReactNode }) {
+function Head({ count, refreshing, layout, sorts, actions, filters, tableContext, query }: CatalogFilterProps & { filters: ReactNode }) {
   const [shuffling, setShuffling] = useState(false);
   const scope = tableContext?.filters || {};
   const [position, setPosition] = useCatalogListPosition(catalogListScope({ mode: 'catalog', filters: scope }));
@@ -236,8 +236,7 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
       <span data-catalog-summary=""><Readout count={count} /><LibraryShortcuts currentHref={actions.currentHref} />
         {actions.search ? <FilterSearch compact label={t('catalog:catalogFilter.search')} value={query || ''}
           onQuery={(q) => { if (q !== (query || '')) actions.search!(q) }} /> : null}
-        {/* 只显示有预览图时（设置或地址），这一次看全部的入口；回首页、刷新后按设置重新生效。 */}
-        {previewOnly && actions.showAll ? <FilterActionButton onPress={actions.showAll}>{t('catalog:catalogFilter.showAll')}</FilterActionButton> : null}</span>
+      </span>
       <FilterToolbarControls tools={<>
         <Shuffle onPress={shuffle} busy={shuffling || refreshing} />
         {/* 按名字换键：JAV 与首页各一组，React Aria 的单选组挂上之后不改 `name`。 */}

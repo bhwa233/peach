@@ -30,7 +30,7 @@ from browserexport.common import BrowserexportError
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import web_ai_custom_tasks, web_ai_library, ai_openai_oauth, ai_prompts, web_ai_search, ai_usage, interface_text, push_discovery, web_contract, web_tasks
 from . import chatgpt_transfer, distribution, web_ai_attachment, web_ai_help
@@ -52,6 +52,13 @@ from .user_messages import UserFacingError, UserValueError, error_fields, messag
 router = APIRouter()
 
 LOGGER = logging.getLogger(__name__)
+
+
+@router.get("/api/ingest-events")
+async def ingest_events(_args=Depends(require_auth)):
+    from .ingest_notices import NOTICES
+    return StreamingResponse(NOTICES.events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @router.get("/api/providers")

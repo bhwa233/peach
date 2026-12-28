@@ -24,6 +24,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Fixed / 修复
 
+- **Library**: Home now shows videos without snapshots even when an old bookmark or preference requested previews only. / **馆藏**：首页不再因旧书签或偏好隐藏没有快照的视频，缺封面时展示番号或文件名及可用规格。
+- **Interface**: Home and performer grids now leave room for the selection margin without widening the page. / **界面**：首页和艺人页为框选留出空间，避免页面出现横向滚动条。
 - **Library**: After an interrupted upgrade, Peach checks whether the old edition reached the recycle bin before offering to restore it. / **馆藏**：洗版中断后重新核对旧版的回收状态，确认已回收时可恢复旧版。
 
 ### Removed / 移除

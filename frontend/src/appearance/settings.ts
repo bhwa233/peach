@@ -90,8 +90,6 @@ export interface AppSettings extends BrowsePreferences {
   uiSounds: boolean;
   /** 首页顶上女优、厂牌两排头像。 */
   homeTiers: boolean;
-  /** 首页默认只显示有预览图的作品；首页读数旁的「显示全部」临时看全部。 */
-  homePreviewOnly: boolean;
   /** 网格每行固定列数；0 表示按卡片宽度自动计算。 */
   gridColumns: number;
   gridDefaultsVersion: number;
@@ -133,7 +131,7 @@ export const DEFAULT_SETTINGS = {
   sortControls: {},
   libraryOrder: [],
   catalogView: 'cards', recentTags: [] as string[], queueSort: {}, pageSizes: {}, localAppearance: false,
-  homeTiers: true, homePreviewOnly: false, gridColumns: 4, gridDefaultsVersion: 1, autoChineseSubtitles: false,
+  homeTiers: true, gridColumns: 4, gridDefaultsVersion: 1, autoChineseSubtitles: false,
 } as const;
 
 /** 白名单里的值原样给回，否则给 `fallback`。 */
@@ -182,7 +180,6 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.pictureInPictureMode = allowedSetting(settings.pictureInPictureMode, PICTURE_IN_PICTURE_MODES, 'auto');
   settings.uiSounds = settings.uiSounds !== false;
   settings.homeTiers = settings.homeTiers !== false;
-  settings.homePreviewOnly = settings.homePreviewOnly === true;
   // 旧版会把默认的自动列数一起保存。只迁移一次，之后仍可手动选回自动。
   if (saved.gridColumns === 0 && saved.gridDefaultsVersion == null) {
     settings.gridColumns = DEFAULT_SETTINGS.gridColumns;

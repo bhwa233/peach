@@ -2242,6 +2242,9 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(item['performers'], [])
         self.assertEqual(item['performer_entities'], [])
 
+    async def test_ingest_stream_requires_login(self):
+        self.assertEqual((await self.client.get("/api/ingest-events")).status_code, 401)
+
     async def test_auth_and_items_contract(self):
         denied = await self.client.get("/api/items")
         self.assertEqual(denied.status_code, 401)
