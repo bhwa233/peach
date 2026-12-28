@@ -16,6 +16,18 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.28.3] - 2026-12-28
+
+### Changed / 变更
+
+- **Playback**: The details sidebar groups artwork, ratings and playback actions, with the post-trash preference under More (#22). / **播放**：详情侧栏重新排列封面、评分和播放操作，移除快捷键与文件信息面板，回收站后续操作移到更多菜单（#22）。
+- **Playback**: You can cancel and retry version searches in the sidebar, and searches time out after 30 seconds (#22). / **播放**：侧栏版本搜索可取消和重试，等待超过 30 秒会提示超时（#22）。
+
+### Fixed / 修复
+
+- **Playback**: Previous and next controls stay visible in queues, and the default playback button keeps its height in narrow panels (#22). / **播放**：修复队列切换图标看不清和窄侧栏默认播放按钮被挤压的问题（#22）。
+- **Sourcing**: Peach reads reviews from the matching JavDB title page when the reviews API is unavailable (#22). / **采集**：JavDB 短评接口不可用时，改从对应作品网页读取短评（#22）。
+
 ## [2026.12.28.2] - 2026-12-28
 
 ### Added / 新增
@@ -1761,7 +1773,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.2...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.3...HEAD
+[2026.12.28.3]: https://github.com/bhwa233/peach/compare/v2026.12.28.2...v2026.12.28.3
 [2026.12.28.2]: https://github.com/bhwa233/peach/compare/v2026.12.28.1...v2026.12.28.2
 [2026.12.28.1]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...v2026.12.28.1
 [2026.12.27.9]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...v2026.12.27.9
