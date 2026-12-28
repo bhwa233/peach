@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
 from .sources.dmm import JST
-from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_UC_EXACT, EDITION_RE_CRACKED, EDITION_RE_CN)
+from .catalog_rules import (EDITION_RE_4K, EDITION_RE_LTX, EDITION_RE_UC, EDITION_RE_CN, classify_video_editions)
 from .catalog_rules import release_code_from_filename, release_code_from_text, release_identity
 from .downloads import DownloadError
 from .downloads_xunlei import (
@@ -27,10 +27,11 @@ from .downloads_xunlei import (
     save_xunlei_config,
     save_xunlei_token,
 )
-from . import interface_text
+from . import interface_text, version_policy
 from .follow_secrets import CredentialStore
 from .ingest_notices import NOTICES
 from .interaction import reveal_path
+from .xunlei_landing import CompletionLog
 from .scan import medium_of
 from .user_messages import UserFacingError, UserValueError
 
@@ -110,41 +111,6 @@ def _text_quality_flags(text: str) -> dict[str, bool]:
     }
 
 
-def classify_video_editions(
-    name: Any,
-    path: Any = "",
-    width: Any = 0,
-    height: Any = 0,
-    code: Any = "",
-) -> list[str]:
-    """识别单个作品文件的组合规格标签：ltx / 4k / uc / cracked / cn；全无则返回 ['ordinary']。"""
-    sample = f"{name or ''} {path or ''}"
-    code_str = str(code or "").strip()
-    after_code = sample
-    if code_str:
-        idx = sample.upper().find(code_str.upper())
-        if idx >= 0:
-            after_code = sample[idx + len(code_str):]
-    w, h = int(width or 0), int(height or 0)
-    is_ltx = bool(EDITION_RE_LTX.search(after_code))
-    is_4k = w >= 3800 or h >= 2100 or bool(EDITION_RE_4K.search(after_code))
-    is_uc_exact = bool(EDITION_RE_UC_EXACT.search(after_code))
-    is_cracked = bool(EDITION_RE_CRACKED.search(after_code))
-    is_cn = bool(EDITION_RE_CN.search(after_code))
-    tags: list[str] = []
-    if is_ltx:
-        tags.append("ltx")
-    if is_4k:
-        tags.append("4k")
-    if is_uc_exact or (is_cracked and is_cn):
-        tags.append("uc")
-    elif is_cracked:
-        tags.append("cracked")
-    elif is_cn:
-        tags.append("cn")
-    return tags or ["ordinary"]
-
-
 def _format_first_seen_date(value: Any) -> str:
     text = str(value or "").strip()
     if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
@@ -190,22 +156,24 @@ def _load_followed_names(connection) -> set[str]:
     return names
 
 
-def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], set[str]]:
+def _load_library_index(contract) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]], set[str]]:
     """一次查询构建 Peach 馆藏索引：按规范番号键、规范化路径索引未删除资产与关注艺人名集合。"""
-    by_code: dict[str, dict[str, Any]] = {}
+    by_code = {}
+    prefs = version_policy.preference(contract)
     by_path: dict[str, dict[str, Any]] = {}
     with contract.read_connection() as connection:
         followed = _load_followed_names(connection)
         rows = connection.execute(
-            "SELECT id, code, COALESCE(catalog_title, original_title, name, '') AS title, "
-            "path, size, width, height, vcodec, creator "
-            "FROM asset WHERE disposal IS NULL"
+            "SELECT id, location, code, name, COALESCE(catalog_title, original_title, name, '') AS title, "
+            "path, size, width, height, fps, vcodec, creator, medium "
+            "FROM asset WHERE disposal IS NULL AND medium='video'"
         ).fetchall()
     for row in rows:
         creator = str(row["creator"] or "").strip()
+        code = row["code"] or release_code_from_filename(row["name"])
         asset = {
             "id": int(row["id"]),
-            "code": str(row["code"] or ""),
+            "code": str(code or ""),
             "title": str(row["title"] or ""),
             "path": str(row["path"] or ""),
             "size": int(row["size"] or 0),
@@ -214,11 +182,16 @@ def _load_library_index(contract) -> tuple[dict[str, dict[str, Any]], dict[str, 
             "followed": bool(creator and creator.casefold() in followed),
         }
         path_key = asset["path"].replace("/", "\\").rstrip("\\").casefold()
-        if path_key:
+        if path_key and row["location"] == "local":
             by_path[path_key] = asset
         ident = release_identity(asset["code"]) if asset["code"] else ""
-        if ident and ident not in by_code:
-            by_code[ident] = asset
+        if ident:
+            by_code.setdefault(ident, []).append(asset)
+    # 单版本不做规格排序。目录页轮询时只对有多份文件的作品计算偏好。
+    indexed = {row["id"]: row for row in rows}
+    for copies in by_code.values():
+        if len(copies) > 1:
+            copies.sort(key=lambda a: (version_policy.media_rank(dict(indexed[a["id"]]), prefs), a["id"]), reverse=True)
     return by_code, by_path, followed
 
 
@@ -231,17 +204,29 @@ def _local_path_exists(local_path: str) -> bool:
         return False
 
 
-def _match_path_in_library(local_path: str, by_path: Mapping[str, dict[str, Any]]) -> dict[str, Any] | None:
+def _match_path_in_library(local_path, by_path, directories):
     if not local_path:
-        return None
-    norm = local_path.replace("/", "\\").rstrip("\\").casefold()
-    direct = by_path.get(norm)
-    if direct is not None:
-        return direct
-    prefix = norm + "\\"
-    for path_key, asset in by_path.items():
-        if path_key.startswith(prefix):
-            return asset
+        return None, False
+    norm = str(PureWindowsPath(local_path)).casefold()
+    if norm in by_path:
+        return by_path[norm], False
+    if norm not in directories:
+        return None, False
+    # 目录前缀只能证明部分文件已登记。读取不完整时禁止整单清理。
+    try:
+        files = _collect_video_paths(local_path, strict=True)
+    except OSError:
+        return None, True
+    matches = [by_path.get(str(PureWindowsPath(path)).casefold()) for path in files]
+    if matches and all(matches):
+        return matches[0], False
+    return None, any(matches)
+
+
+def _matching_version(copies, name):
+    # 已有任意一版覆盖所需规格就不重复推荐，否则按用户的版本偏好展示首选版本。
+    if copies:
+        return next((a for a in copies if not detect_upgrade_reason(name, a)), copies[0])
     return None
 
 
@@ -250,20 +235,31 @@ def annotate_tasks_with_library(
     tasks: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     by_code, by_path, _followed = _load_library_index(contract)
+    # 只有已完成且未精确命中的目录任务才需要检查子文件。
+    candidates = {str(PureWindowsPath(t["local_path"])).casefold() for t in tasks
+                  if t.get("status") == "completed" and t.get("local_path")} - by_path.keys()
+    directories = set()
+    if candidates:
+        for path in by_path:
+            directories.update(parent for parent in map(str, PureWindowsPath(path).parents) if parent in candidates)
     for task in tasks:
         name = task.get("name", "") or task.get("file_name", "")
         code = _extract_code(name, task.get("url", ""))
         task["code"] = code
         ident = release_identity(code) if code else ""
         local_path = str(task.get("local_path") or "")
-        matched_path = _match_path_in_library(local_path, by_path)
-        matched_code = by_code.get(ident) if ident else None
+        matched_path, partial = None, False
+        if task.get("status") == "completed":
+            matched_path, partial = _match_path_in_library(local_path, by_path, directories)
+        matched_code = _matching_version(by_code.get(ident), name)
         asset = matched_path or matched_code
         status = task.get("status")
         upgrade_reason = "" if matched_path is not None else detect_upgrade_reason(name, matched_code)
 
         if status == "error":
             peach_status = "error"
+        elif partial:
+            peach_status = "partial"
         elif matched_path is not None:
             peach_status = "ingested"
         elif status == "completed":
@@ -425,7 +421,7 @@ def q_xunlei_tasks(contract, args) -> dict[str, Any]:
     completed = sum(1 for t in tasks if t["status"] == "completed")
     paused = sum(1 for t in tasks if t["status"] == "paused")
     errored = sum(1 for t in tasks if t["status"] == "error")
-    ready_to_ingest = sum(1 for t in tasks if t["peach_status"] == "ready_to_ingest")
+    ready_to_ingest = sum(1 for t in tasks if t["peach_status"] in ("ready_to_ingest", "partial"))
     ingested_count = sum(1 for t in tasks if t["peach_status"] == "ingested")
     total_speed = sum(int(t["speed"]) for t in tasks if t["status"] == "running")
 
@@ -527,7 +523,7 @@ def w_xunlei_resolve(contract, body) -> dict[str, Any]:
         name = resolved.get("name") or ""
         code = _extract_code(name, url)
         ident = release_identity(code) if code else ""
-        matched_asset = by_code.get(ident) if ident else None
+        matched_asset = _matching_version(by_code.get(ident), name)
         in_xunlei = (resolved.get("info_hash") and resolved["info_hash"] in existing_hashes) or (url in existing_urls)
         sf_eval = _evaluate_size_filter(resolved, min_bytes)
         dedup_status, selected, upgrade_reason = _classify_resolve_item(resolved, sf_eval, matched_asset, in_xunlei)
@@ -605,14 +601,17 @@ def w_xunlei_create(contract, body) -> dict[str, Any]:
     }
 
 
-def _collect_video_paths(local_target: str) -> list[str]:
+def _collect_video_paths(local_target: str, *, strict=False) -> list[str]:
     path = Path(local_target)
     if not path.exists():
         return []
     if path.is_file():
         return [str(PureWindowsPath(str(path)))] if medium_of(path.name) == "video" else []
     found: list[str] = []
-    for root, _dirs, files in os.walk(path):
+    def failed(error):
+        raise error
+
+    for root, _dirs, files in os.walk(path, onerror=failed if strict else None):
         for fname in files:
             if medium_of(fname) == "video":
                 found.append(str(PureWindowsPath(str(Path(root) / fname))))
@@ -638,6 +637,13 @@ def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -
     if not local_target:
         return {"ok": False, "ingested": 0, "error": interface_text.text("server:errors.xunlei.missingMapping")}
     files = _collect_video_paths(local_target)
+    if len(files) > 1:
+        with contract.read_connection() as connection:
+            known = {str(PureWindowsPath(row[0])).casefold() for row in connection.execute(
+                "SELECT path FROM asset WHERE disposal IS NULL AND medium='video' AND location='local'")}
+        files = [name for name in files if str(PureWindowsPath(name)).casefold() not in known]
+        if not files:
+            return {"ok": True, "ingested": 0, "checked": 0, "error": ""}
     if not files:
         return {"ok": False, "ingested": 0, "error": interface_text.text("server:errors.xunlei.noVideos", {"path": local_target})}
     ingested = 0
@@ -649,6 +655,7 @@ def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -
                 ingested += 1
         except Exception as exc:
             errors.append(str(exc))
+    asset_id = 0
     if ingested > 0:
         if hasattr(contract, "bump_foreground"):
             contract.bump_foreground()
@@ -656,12 +663,25 @@ def _ingest_local_target(contract, local_target: str, *, notify: bool = False) -
             asset_id, label = _lookup_ingested_asset(contract, files)
             if asset_id > 0:
                 NOTICES.add("download", asset_id, label or Path(local_target).name)
+                feed = getattr(contract, "release_feed", None)
+                if feed and len(files) == 1:
+                    feed.ingested(_extract_code(PureWindowsPath(files[0]).name), asset_id)
     return {
         "ok": ingested > 0 or not errors,
         "ingested": ingested,
+        "asset_id": asset_id,
         "checked": len(files),
         "error": errors[0] if errors else "",
     }
+
+
+def _clear_ingested(contract, cfg, client):
+    tasks = client.list_tasks(limit=300, mappings=cfg.path_mappings)
+    annotate_tasks_with_library(contract, tasks)
+    ingested_ids = [t["id"] for t in tasks if t["status"] == "completed" and t["peach_status"] == "ingested" and t.get("id")]
+    if ingested_ids:
+        client.delete_tasks(ingested_ids, delete_files=False)
+    return {"ok": True, "action": "clear_ingested", "affected": len(ingested_ids), "errors": []}
 
 
 def w_xunlei_batch(contract, body) -> dict[str, Any]:
@@ -674,12 +694,7 @@ def w_xunlei_batch(contract, body) -> dict[str, Any]:
     cfg, client = _build_client(contract)
 
     if action == "clear_ingested":
-        tasks = client.list_tasks(limit=300, mappings=cfg.path_mappings)
-        annotate_tasks_with_library(contract, tasks)
-        ingested_ids = [t["id"] for t in tasks if t["peach_status"] == "ingested" and t.get("id")]
-        if ingested_ids:
-            client.delete_tasks(ingested_ids, delete_files=False)
-        return {"ok": True, "action": "clear_ingested", "affected": len(ingested_ids), "errors": []}
+        return _clear_ingested(contract, cfg, client)
 
     raw_ids = body.get("task_ids")
     task_ids = [
@@ -806,8 +821,6 @@ class XunleiAutoIngestWatcher:
         self.interval = max(5.0, float(interval))
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._bootstrapped = False
-        self._seen_completed: set[str] = set()
 
     def start(self) -> None:
         if not self.available or self._thread is not None:
@@ -824,46 +837,87 @@ class XunleiAutoIngestWatcher:
             thread.join(timeout=3.0)
 
     def poll_once(self) -> int:
-        cfg = load_xunlei_config(_state_root(self.contract))
-        if not cfg.address or not cfg.auto_ingest or not cfg.path_mappings:
+        if not self.available:
             return 0
+        cfg = load_xunlei_config(_state_root(self.contract))
+        feed = getattr(self.contract, "release_feed", None)
+        if not cfg.address or not cfg.path_mappings:
+            return 0
+        if not cfg.auto_ingest:
+            if not feed or not isinstance(getattr(feed, "path", None), Path) or not feed.path.is_file():
+                return 0
+            with feed.connect() as db:
+                if not db.execute("""SELECT 1 FROM replacements WHERE state IN
+                        ('submitting','downloading','checking','paused','uncertain','importing') LIMIT 1""").fetchone():
+                    return 0
         try:
             _, client = _build_client(self.contract, cfg)
             tasks = client.list_tasks(limit=200, mappings=cfg.path_mappings)
         except Exception:
             return 0
-        completed_ids = {t["id"] for t in tasks if t.get("status") == "completed" and t.get("id")}
-        if not self._bootstrapped:
-            self._seen_completed.update(completed_ids)
-            self._bootstrapped = True
+        log = CompletionLog(_state_root(self.contract), cfg)
+        from .replacement_landing import poll
+        excluded = poll(feed, cfg, log, tasks)
+        pending = log.pending([t for t in tasks if t["id"] not in excluded]) if cfg.auto_ingest else []
+        total = self._register_completed(log, pending, cfg)
+        log.save()
+        if cfg.auto_ingest:
+            self._collect_pending(log)
+        return total
+
+    def _register_completed(self, log, pending, cfg):
+        if not pending:
             return 0
-        newly_done = [t for t in tasks if t.get("id") in (completed_ids - self._seen_completed)]
-        if not newly_done:
-            return 0
-        annotate_tasks_with_library(self.contract, newly_done)
-        ingested_total = 0
-        for task in newly_done:
-            tid = task["id"]
-            if task.get("peach_status") == "ready_to_ingest" and task.get("local_path"):
-                if _local_path_exists(task["local_path"]):
-                    # 多文件、番号不一致和已有版本交由用户在待入库列表核对。
-                    files = _collect_video_paths(task["local_path"])
-                    if not files:
-                        continue
-                    if len(files) != 1 or not task["code"] or task["peach_asset"]:
-                        self._seen_completed.add(tid)
-                        continue
-                    filename = PureWindowsPath(files[0]).name
-                    if release_identity(_extract_code(filename)) != release_identity(task["code"]):
-                        self._seen_completed.add(tid)
-                        continue
-                    res = _ingest_local_target(self.contract, files[0], notify=True)
-                    ingested_total += int(res.get("ingested") or 0)
-                    if res.get("ingested"):
-                        self._seen_completed.add(tid)
+        annotate_tasks_with_library(self.contract, pending)
+        total, imported = 0, set()
+        for task in pending:
+            if self._stop.is_set():
+                break
+            if task.get("peach_status") == "ingested":
+                log.mark(task, "done")
+                continue
+            path = task.get("local_path") or ""
+            key = release_identity(task.get("code") or "")
+            if task.get("peach_asset") or key in imported:
+                log.mark(task, "duplicate")
+            elif not path or not _within_mapped_prefixes(path, cfg) or any(
+                    PureWindowsPath(path) == PureWindowsPath(m.local_prefix) for m in cfg.path_mappings):
+                log.mark(task, "outside")
+            elif not _local_path_exists(path):
+                log.mark(task, "missing")
             else:
-                self._seen_completed.add(tid)
-        return ingested_total
+                target = log.ready(task, path, cfg, _collect_video_paths(path), _extract_code)
+                if not target:
+                    continue
+                result = _ingest_local_target(self.contract, target, notify=True)
+                if result["ingested"]:
+                    total += result["ingested"]
+                    imported.add(key)
+                    log.mark(task, "done")
+                    if result.get("asset_id"):
+                        log.rows[log.key(task)]["collect"] = result["asset_id"]
+                else:
+                    log.mark(task, "failed")
+        return total
+
+    def _collect_pending(self, log):
+        """只补全本次迅雷登记的视频。手动任务运行或暂停时保留待办，下轮继续。"""
+        from . import library_new_assets, web_library_processing as processing
+
+        rows = [row for row in log.rows.values() if row.get("collect")]
+        if not rows or self._stop.is_set():
+            return
+        pending = set(library_new_assets.pending(self.contract.db_path))
+        ids = sorted({row["collect"] for row in rows} & pending)
+        if ids:
+            if processing._current(self.contract).get("status") in processing.ACTIVE:
+                return
+            started = processing.w_library_processing(self.contract, {"stage": "collect", "asset_ids": ids}, automatic=True)
+            if started is None:  # 手动任务抢先启动，不能把它的回执当成本次补全。
+                return
+        for row in rows:
+            del row["collect"]
+        log.save()
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval):
@@ -1087,7 +1141,7 @@ def lookup_code_editions(contract, code: str) -> dict[str, Any]:
     if not ident:
         return {}
     by_code, _, _ = _load_library_index(contract)
-    asset = by_code.get(ident)
+    asset = _matching_version(by_code.get(ident), "")
     if not asset:
         return {}
     with contract.read_connection() as conn:

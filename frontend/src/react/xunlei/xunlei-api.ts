@@ -34,7 +34,7 @@ export interface XunleiPeachAsset {
 }
 
 export type XunleiTaskStatus = 'running' | 'pending' | 'paused' | 'completed' | 'error';
-export type XunleiPeachStatus = 'ingested' | 'upgrade' | 'duplicate' | 'ready_to_ingest' | 'untracked' | 'error';
+export type XunleiPeachStatus = 'ingested' | 'partial' | 'upgrade' | 'duplicate' | 'ready_to_ingest' | 'untracked' | 'error';
 
 export interface XunleiTask {
   id: string;
@@ -59,6 +59,7 @@ export interface XunleiTask {
   peach_status: XunleiPeachStatus;
   peach_asset: XunleiPeachAsset | null;
   upgrade_reason?: string;
+  intake?: 'stable' | 'multiple' | 'identity' | 'outside' | 'size' | 'missing' | 'failed' | 'duplicate';
   performer?: string;
   followed?: boolean;
 }

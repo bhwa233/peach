@@ -83,8 +83,7 @@ class UpgradeRepairTests(unittest.TestCase):
         self.service.tick()
         keys = upgrade_repairs._read(self.service.receipt)['queued']
         expected = {f'upgrade-library:{rule}:{asset_id}' for rule, ids in (
-            (upgrade_stock_repair.COVER, [1]), (upgrade_stock_repair.METADATA, [3, 4, 5, 8, 9, 10]),
-            (upgrade_stock_repair.VISUAL, [7]))
+            (upgrade_stock_repair.COVER, [1]), (upgrade_stock_repair.METADATA, [3, 4, 5, 8, 9, 10]))
                     for asset_id in ids}
         self.assertEqual({key for key in keys if upgrade_repairs.item_of(key)}, expected)
         self.service.prepare()
@@ -119,7 +118,7 @@ class UpgradeRepairTests(unittest.TestCase):
                 (f'media:{upgrade_stock_repair.COVER}',))}
         self.assertEqual(states, {1: 'done', 2: 'failed'})
 
-    def test_stock_visual_repair_analyzes_the_saved_preview_without_regenerating_it(self):
+    def test_retired_visual_repair_leaves_existing_snapshot_untouched(self):
         from PIL import Image
         from peach import artifact_rules, junk_visual, upgrade_stock_repair
 
@@ -139,7 +138,7 @@ class UpgradeRepairTests(unittest.TestCase):
         process.assert_not_called()
         self.assertEqual(result['done'], 1)
         self.assertEqual(sheet.read_bytes(), content)
-        self.assertEqual(junk_visual.read(self.database, 1)[1]['verdict'], 'no_candidate')
+        self.assertEqual(junk_visual.read(self.database, 1), {})
 
     def test_auto_repair_speed_survives_dispatch_batches_without_changing_other_tasks(self):
         from peach import task_control
@@ -3133,7 +3132,7 @@ class UpgradeRepairTests(unittest.TestCase):
         self.assertEqual(set(states.values()), {'done'})
         self.assertEqual(len(states), 19)
 
-    def test_cloud_previews_without_a_rule_are_left_to_their_own_tool(self):
+    def test_old_snapshots_do_not_schedule_local_or_cloud_regeneration(self):
         snapshots = self.contract.snapshot_root / 'cloud' / '115'
         snapshots.mkdir(parents=True)
         for key, location in ((1, '115'), (2, 'local')):
@@ -3146,7 +3145,7 @@ class UpgradeRepairTests(unittest.TestCase):
         with patch('peach.library_processing._people_allowed', return_value=False), patch(
                 'peach.seed_followup.plan', return_value=[]), patch('peach.media_sources.cost_for', return_value='free'):
             batch = self.service._plan({'queued': {}})
-        self.assertEqual([item.key for item in batch], ['upgrade-library:processing-v2:2'])
+        self.assertEqual([item.key for item in batch], [])
 
     def test_media_handler_finishes_when_only_media_issues_remain(self):
         from peach.settings_file import load_config

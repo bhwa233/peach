@@ -721,21 +721,45 @@ def _track_processing_usage(config, operation, stage, asset_ids, *, resume, auto
     return run
 
 
+def _processing_initial(contract, config, estimate_config, stage, library_id, mode,
+                        incremental, asset_ids, retry_ids, directory_scope, recheck, auto_ids):
+    # 起步那行字按这一趟真正要做的事写：点了「只扫描」却看到「读取本地资料」，
+    # 人会以为点错了。
+    labels = {ALL_STAGES: 'library.startAll', SCAN_STAGE: 'library.startScan', COLLECT_STAGE: 'library.startCollect',
+              METADATA_STAGE: 'library.startCollect', COVERS_STAGE: 'library.fetchCovers'}
+    estimate_ids = asset_ids if asset_ids is not None else retry_ids
+    if incremental:
+        from .library_processing import incremental_pending
+        estimate_ids = incremental_pending(config, contract.db_path)
+    estimate_ids = scoped_assets(config, contract.db_path, library_id, estimate_ids)
+    if directory_scope:
+        estimate_ids = scoped_assets(estimate_config, contract.db_path, next(iter(estimate_config.library_catalog)), estimate_ids)
+    library_name = config.library_catalog.get(library_id, {}).get('name', '')
+    return {**stage_fields(labels[stage]), 'requested_stage': stage,
+            'library_id': library_id, 'library_name': library_name,
+            **({'automatic_ids': auto_ids} if auto_ids else {}),
+            **directory_scope,
+            **({'recheck': True} if recheck else {}),
+            **initial_estimate(estimate_config, contract.db_path, stage, estimate_ids, mode)}
+
+
 def w_library_processing(contract, body, *, resume=False, automatic=False):
+    body = body or {}
     config = settings_file.active()
-    if (body or {}).get('action'):
+    if body.get('action'):
         return _control_action(contract, config, body)
     previous = _current(contract)
+    auto_ids = body.get('asset_ids') if automatic else None
     if previous.get('status') in ACTIVE and not resume:
-        return public_state(previous)
-    if (body or {}).get('retry') is not None:
+        return None if auto_ids else public_state(previous)
+    if body.get('retry') is not None:
         _project_pending_issues(contract, previous)
     config, library_id, retry_ids, asset_ids, stage = _scoped_processing_request(
         contract, config, previous, body, resume)
-    incremental = (body or {}).get('incremental', False)
+    incremental = body.get('incremental', False)
     estimate_config, directory_scope = _directory_request(config, previous, body, stage, asset_ids, retry_ids, resume)
     recheck = _recheck_grant(body, stage, asset_ids)
-    if (body or {}).get('scope') == 'new':
+    if body.get('scope') == 'new':
         from .library_new_assets import remember
         remember(contract.db_path, asset_ids)
     if retry_ids is not None and not retry_ids:
@@ -772,30 +796,18 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
             return result
         finally:
             contract.cache_bust()
-    # 起步那行字按这一趟真正要做的事写：点了「只扫描」却看到「读取本地资料」，
-    # 人会以为点错了。
-    labels = {ALL_STAGES: 'library.startAll', SCAN_STAGE: 'library.startScan', COLLECT_STAGE: 'library.startCollect',
-              METADATA_STAGE: 'library.startCollect', COVERS_STAGE: 'library.fetchCovers'}
-    estimate_ids = asset_ids if asset_ids is not None else retry_ids
-    if incremental:
-        from .library_processing import incremental_pending
-        estimate_ids = incremental_pending(config, contract.db_path)
-    estimate_ids = scoped_assets(config, contract.db_path, library_id, estimate_ids)
-    if directory_scope:
-        estimate_ids = scoped_assets(estimate_config, contract.db_path, next(iter(estimate_config.library_catalog)), estimate_ids)
-    library_name = config.library_catalog.get(library_id, {}).get('name', '')
+    initial = _processing_initial(contract, config, estimate_config, stage, library_id, mode,
+                                  incremental, asset_ids, retry_ids, directory_scope, recheck, auto_ids)
     work = _track_processing_usage(config, process, stage, asset_ids, resume=resume, automatic=automatic)
     result = contract.library_processing_job.start(
-        work, restart=True, initial={**stage_fields(labels[stage]), 'requested_stage': stage,
-                                    'library_id': library_id, 'library_name': library_name,
-                                    **directory_scope,
-                                    **({'recheck': True} if recheck else {}),
-                                    **initial_estimate(estimate_config, contract.db_path, stage, estimate_ids, mode)},
+        work, restart=True, initial=initial,
         recovery={'stage': stage, 'speed_mode': mode, 'incremental': incremental, 'library_id': library_id,
                   **directory_scope,
                   **({'recheck': True} if recheck else {}),
                   **({'asset_ids': asset_ids or retry_ids}
                                     if asset_ids is not None or retry_ids is not None else {})})
+    if auto_ids and result.get('automatic_ids') != auto_ids:
+        return None
     if not resume:
         control.select_next_mode(None)
     return public_state(result)

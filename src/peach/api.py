@@ -786,6 +786,7 @@ def create_app(
         transcode_root=settings.transcode_root,
         stream_root=settings.stream_root,
         follow_state_root=settings.follow_state_root,
+        follow_secrets_root=settings.secrets_root,
         entry_links_root=settings.entry_links_root,
         taste_history_root=settings.taste_history_output_root,
         taste_history_store=settings.taste_history_store,
@@ -860,6 +861,8 @@ def create_app(
         token=settings.token,
         proxy=settings.review_writer_proxy,
     )
+    from .web_release_feed import ReleaseFeed
+    contract.release_feed = ReleaseFeed(contract, filesystem, available=_writer(sync))
     follow_scheduler = FollowUpdateScheduler(
         settings.follow_state_root,
         lambda: web_follow.w_follow_check(contract, {"automatic": True}),
@@ -959,7 +962,7 @@ def create_app(
         # 不等公网入口。连接进度由 `tunnel_manager.snapshot()` 报告。
         tunnel_startup = asyncio.create_task(asyncio.to_thread(_start_tunnel, settings, tunnel_manager))
         services = (seed_sharing, follow_scheduler, feed_scheduler, push_discovery, downloads, xunlei_watcher, recovery_service, jav_browser, upgrade_repairs,
-                    follow_backfill, _app.state.cover_repair)
+                    follow_backfill, _app.state.cover_repair, contract.release_feed)
         activation = _LedgerActivation(_app, settings, contract, services, automatic_updates, sharing)
         _app.state.ledger_activation = activation
         ledger_ready = await _activate_startup_ledger(activation, settings.configured)
@@ -1003,6 +1006,7 @@ def create_app(
             # 等在途接回收尾有上限，放在线程里等，不占事件循环。
             await asyncio.to_thread(recovery_service.stop)
             follow_scheduler.stop()
+            await asyncio.to_thread(contract.release_feed.stop)
             feed_scheduler.stop()
             await asyncio.to_thread(automatic_updates.stop)
             await asyncio.to_thread(upgrade_repairs.stop)

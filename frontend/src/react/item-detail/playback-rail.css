@@ -1,3 +1,24 @@
+[data-player-edge]{display:none}
+[data-stage][data-stage-kind="item"]:has([data-rail-layout]){resize:none}
+@media(min-width:1081px){
+  :not(:fullscreen)>[data-stage][data-stage-kind="item"]:has([data-rail-layout]){
+    --player-max-height:calc(100dvh - var(--shell-frame-top) - var(--shell-frame-bottom));
+    --stage-height:min(var(--player-max-height),max(420px,var(--player-height,min(78dvh,860px,calc(var(--player-max-height) - 32px)))));
+    --stage-inline-inset:max(8px,env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - max(760px,var(--player-width,min(86vw,1360px)))) / 2));
+  }
+  :not(:fullscreen)>[data-stage]:has([data-rail-layout])>[data-player-edge]{
+    display:block;position:absolute;z-index:20;touch-action:none;user-select:none;
+  }
+  [data-player-edge="n"],[data-player-edge="s"]{left:16px;right:16px;height:7px;cursor:ns-resize}
+  [data-player-edge="w"],[data-player-edge="e"]{top:16px;bottom:16px;width:7px;cursor:ew-resize}
+  [data-player-edge^="n"]{top:0}
+  [data-player-edge^="s"]{bottom:0}
+  [data-player-edge$="w"]{left:0}
+  [data-player-edge$="e"]{right:0}
+  [data-player-edge="nw"],[data-player-edge="se"]{width:16px;height:16px;cursor:nwse-resize}
+  [data-player-edge="ne"],[data-player-edge="sw"]{width:16px;height:16px;cursor:nesw-resize}
+  [data-player-edge]:hover,[data-player-edge]:active{background:var(--color-accent-500);opacity:.65}
+}
 /* 视频与右侧列表分开滚动，切换标签不改变画面几何。 */
 [data-stage][data-stage-kind="item"]:has([data-rail-layout]){
   --stage-inline-inset:max(7vw,env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 1360px) / 2));

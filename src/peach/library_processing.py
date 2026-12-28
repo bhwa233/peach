@@ -2834,8 +2834,11 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
                         registered = scan_location(
                             db_path, source, root, declared_roots=config.locations,
                             mounts=mounts, report=lambda line: None,
-                            read_directory=partial(reader.scan_directory, file_identity=source == 'local',
+                            # 增量扫描先跳过已登记路径，避免为每个 Windows 映射盘文件额外往返。
+                            read_directory=partial(reader.scan_directory, file_identity=source == 'local' and not incremental,
                                                    timings=timings),
+                            read_identity=lambda path, timings=timings, reader=reader: timings.call(
+                                'file_identity', reader.call, 'stat', str(path), interruptible=True),
                             onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
                             resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
                             new_only=incremental, timings=timings,
@@ -2949,15 +2952,30 @@ class _NetworkGate:
     def __init__(self, network, skipped=0):
         self.network, self.skipped = network, skipped
 
-    def probe(self, update):
+    def probe(self):
         """外部采集开始前当场探一次。快照可能是十分钟前的，断网时这一下最多等约 20 秒。
 
         探测线程顺带拉起：断网首扫之后没人打开页面，联网恢复也要有人发现。"""
         if self.network is None:
             return
-        update(**stage_fields('library.checkNetwork'), current_action='', current_started_at=None, current_deadline_at=None)
         self.network.tick()
         self.network.start()
+
+    def check_with_posters(self, jobs, state, update, issue, generated_root):
+        # 联网探测与处理本地图片相互独立。进度、来源预算和候选落库仍由任务线程负责。
+        if not self.network or not jobs:
+            failed = _read_local_posters(jobs, state, update=update, issue=issue, generated_root=generated_root)
+            if self.network:
+                update(**stage_fields('library.checkNetwork'))
+                self.probe()
+            return failed
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='PeachNetworkCheck') as checks:
+            reachability = checks.submit(self.probe)
+            failed = _read_local_posters(jobs, state, update=update, issue=issue, generated_root=generated_root)
+            if not reachability.done():
+                update(**stage_fields('library.checkNetwork'))
+            reachability.result()
+            return failed
 
     def offline(self):
         return self.network is not None and self.network.summary().get('state') == 'offline'
@@ -3083,6 +3101,20 @@ def _prepare_processing_media(config, db_path, database, locations, sources, ass
                        on_junk=lambda result: update(junk_isolated=state['junk_isolated'] + result['isolated']))
         update(**stage_fields('library.recheckJunk'), checked=0, total=0)
         _check_processing_junk(database, locations, sources.online_roots, asset_ids, protected_ids, state, update)
+
+
+def _collection_order(prepared, stages_of):
+    """先处理本地项和常规来源，再按番号处理可能需要逐站验证的 FC2 作品。"""
+    local, regular, fc2 = [], {}, {}
+    for entry in prepared:
+        row, code = entry[:2]
+        if not stages_of(row['path']) & {'metadata', 'cover'}:
+            local.append(entry)
+            continue
+        # 同番号相邻，后续版本直接复用本轮的来源答复；没有番号的作品各自独立。
+        group = fc2 if metadata_routes.classify(code, *_studio_evidence(row)) == 'fc2' else regular
+        group.setdefault(code or row['id'], []).append(entry)
+    return local + [item for group in (regular, fc2) for copies in group.values() for item in copies]
 
 
 def _active_prepared(database, prepared):
@@ -3727,7 +3759,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
     `library_id` 将目录扫描、资料处理与候选结算限制到一个媒体库，恢复时沿用原范围。
 
     `database` 是调用方已经在用的 `LedgerDatabase`。给了它才做收尾的自动落库与人物
-    资料补齐与本地预览登记，并且与调用方共用同一把进程内写锁。所有模式都会按范围
+    资料补齐，并且与调用方共用同一把进程内写锁。所有模式都会按范围
     检查垃圾并隔离到回收站；不给 `database` 时外部资料只采集候选。
 
     `route_overrides` 覆盖某几种内容类型的来源链，形状与判据见
@@ -3953,8 +3985,9 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             update(estimate_pending=dict(pending), **stage_fields('library.prepareImages'), checked=0, total=0,
                    current_asset_id=None, current_asset_name='', current_action='',
                    current_started_at=None, current_deadline_at=None)
-            poster_failed = _read_local_posters(poster_jobs, state, update=update, issue=issue,
-                                                generated_root=config.directory('generated') / 'posters')
+            gate = _NetworkGate(network, state['offline_skipped'])
+            poster_failed = gate.check_with_posters(
+                poster_jobs, state, update, issue, config.directory('generated') / 'posters')
             pending.pop('images')
             update(estimate_pending=dict(pending), **stage_fields('library.checkCompanions'), checked=0, total=0,
                    current_asset_id=None, current_asset_name='', current_action='',
@@ -3966,9 +3999,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 update(estimate_pending=dict(pending), **stage_fields('library.prepareMetadata'), checked=0, total=0)
             _check_processing_junk(judgement_database, locations, sources.online_roots,
                                    scope_ids, protected_ids, state, update)
-            prepared = _active_prepared(judgement_database, prepared)
-            gate = _NetworkGate(network, state['offline_skipped'])
-            gate.probe(update)
+            prepared = _collection_order(_active_prepared(judgement_database, prepared), stages_of)
             from .metadata_amane import PreparationError
             try:
                 remote.prepare(prepared, stages_of, update, cover_root=cover_root, groups=groups,

@@ -7,7 +7,9 @@ export function readFollowView(search: string, previousSeed: number, rollSeed: (
   const seconds = (key: string) => { const value = Number(params.get(key)); return value > 0 ? value : 0 };
   const status = params.get('status');
   const sort = params.get('sort');
+  const tab = params.get('tab');
   return {
+    ...(tab === 'posts' || tab === 'manage' || tab === 'calendar' || tab === 'subscriptions' || tab === 'upgrades' ? { tab } : {}),
     status: FOLLOW_FILTERS.find(([key]) => key && key === status)?.[0] || '',
     media: params.get('media') === 'images' ? 'images' : 'videos',
     author: csv('author')[0] || '', provider: csv('provider')[0] || '', work: csv('work')[0] || '',
@@ -20,6 +22,7 @@ export function readFollowView(search: string, previousSeed: number, rollSeed: (
 
 export function followViewPath(view: FollowView): string {
   const params = new URLSearchParams();
+  if (view.tab) params.set('tab', view.tab);
   if (view.author) params.set('author', view.author);
   if (view.provider) params.set('provider', view.provider);
   if (view.tags.length) params.set('tag', view.tags.join(','));

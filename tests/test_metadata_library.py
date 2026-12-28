@@ -605,6 +605,27 @@ class LibraryNfoTests(unittest.TestCase):
         self.assertTrue(read_rows(self.root / 'generated/library-metadata-field-candidates.csv'))
 
     @windows_ledger_roots
+    def test_network_check_overlaps_local_posters(self):
+        started = threading.Event()
+        posters = threading.Event()
+        def tick():
+            started.set()
+            self.assertTrue(posters.wait(5))
+        def read_posters(*args, **kwargs):
+            self.assertTrue(started.wait(5))
+            posters.set()
+            return {2}
+        gate = library_processing._NetworkGate(Mock(tick=tick))
+        with patch.object(library_processing, '_read_local_posters', side_effect=read_posters):
+            self.assertEqual(gate.check_with_posters([1], {}, Mock(), Mock(), self.root), {2})
+
+    def test_local_and_regular_titles_do_not_queue_behind_fc2_verification(self):
+        codes = ['FC2-PPV-100001', 'ABC-101', 'XYZ-102', 'ABC-101', 'LOCAL-103']
+        rows = [({'id': i, 'path': code}, code) for i, code in enumerate(codes)]
+        ordered = library_processing._collection_order(
+            rows, lambda path: set() if path.startswith('LOCAL') else {'metadata'})
+        self.assertEqual([row['id'] for row, _ in ordered], [4, 1, 3, 2, 0])
+
     def test_library_policy_decides_which_network_steps_run(self):
         from dataclasses import replace
         from peach import media_identity

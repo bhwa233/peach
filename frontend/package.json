@@ -51,6 +51,7 @@
     "@shadcn/lint": "0.2.5",
     "@tailwindcss/vite": "4.3.5",
     "@types/d3-sankey": "0.12.5",
+    "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "agentation": "3.1.2",

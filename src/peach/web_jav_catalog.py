@@ -140,29 +140,68 @@ def _actor_refs(contract, name):
     return refs
 
 
-def javdb_actor_catalog(contract, name: str, page: int, filters: str = "") -> dict:
-    """从演员页直接取一页作品，不逐部查询详情。"""
+def _actor_page(html, path, page, tags):
     from bs4 import BeautifulSoup
-    from . import entry_links, javdb
+    from . import javdb
     from .content_words import JAVDB_WORK_COUNT
-    from .source_page_words import JAVDB_MAGNET_TAGS
-    from .scraping_access import with_account
-    from .sources.javdb import _cdn, page_reader
+    from .source_page_words import JAVDB_MAGNET_TAGS, JAVDB_SUBTITLE_TAG
+    from .sources.javdb import _cdn
 
-    refs = _actor_refs(contract, name)
+    identity = javdb.actor_id(html)
+    if identity and path != "/actors/" + identity:
+        raise UserValueError("errors.javdbPublic.identityMismatch")
+    parsed = feeds.parse_javdb_actor(html, "https://javdb.com" + path)
+    soup = BeautifulSoup(html, "html.parser")
+    if parsed is None:
+        if tags and soup.select_one(".actor-section-name") and soup.select_one(".empty-message"):
+            return {"items": [], "page": page, "pages": page, "total": 0, "actor_id": path.split("/")[-1]}
+        raise UserValueError("errors.javdbPublic.unrecognizedFormat")
+    boxes = {box["href"]: box for box in soup.select('a.box[href^="/v/"]')}
+    items = []
+    for entry in parsed.entries:
+        box = boxes[entry.item_key]
+        code = box.select_one(".video-title strong").get_text(strip=True)
+        if not code:
+            continue
+        image = box.select_one(".cover img")
+        cover = _cdn(image.get("data-src") or image.get("src")) if image else ""
+        labels = {tag.get_text(strip=True) for tag in box.select(".tag")}
+        items.append({"has_magnet": bool(labels & JAVDB_MAGNET_TAGS or {"d", "l", "c"}.intersection(tags)),
+                      "cover_source": cover, "solo": "s" in tags,
+                      "ltx": "l" in tags or any("LTX" in label.upper() for label in labels),
+                      "cn": "c" in tags or any(JAVDB_SUBTITLE_TAG in label for label in labels),
+                      "code": code, "title": entry.title.removeprefix(code).strip() or code,
+                      "date": entry.published_at, "javdb_url": entry.link,
+                      "cover_url": "/cover-image?" + urlencode({"catalog": _COVER.dumps(cover)}) if cover else ""})
+    more = bool(soup.select_one('a[rel="next"][href], a.pagination-next[href]:not([disabled])'))
+    count = None if tags else re.search(JAVDB_WORK_COUNT, html)
+    return {"items": items, "actor_id": path.split("/")[-1], "page": page, "pages": None if more else page,
+            "total": int(count[1]) if count else None}
+
+
+def javdb_actor_catalog(contract, name: str, page: int, filters: str = "", *, actor_id="") -> dict:
+    """从演员页直接取一页作品，不逐部查询详情。"""
+    from . import entry_links, javdb
+    from .scraping_access import with_account
+    from .sources.javdb import page_reader
+
     # JavDB 演员页的 t 参数依次表示单体、含磁链、LTX 磁链和字幕。
     tags = filters.split(",") if filters else []
     if not set(tags) <= {"s", "d", "l", "c"}:
         raise UserValueError("api.feeds.catalogFacetInvalid")
-    link = entry_links.javdb_performer_link({}, name, refs)
+    link = ({"url": "https://javdb.com/actors/" + actor_id, "fallback": False} if actor_id
+            else entry_links.javdb_performer_link({}, name, _actor_refs(contract, name)))
     target = urlsplit(link["url"])
 
     def fetch():
         with with_account(), page_reader(contract.follow_secrets_root) as read:
             if link["fallback"]:
-                hits = javdb.search_hits(read(target.path + "?" + target.query), {javdb.name_key(name)})
+                results = read(target.path + "?" + target.query)
+                hits = javdb.search_hits(results, {javdb.name_key(name)})
                 if len(hits) != 1:
-                    raise UserValueError("api.feeds.javdbActorMatch")
+                    error = UserValueError("api.feeds.javdbActorMatch")
+                    error.actor_candidates = javdb.search_cards(results)[:12]
+                    raise error
                 path = hits[0]
             else:
                 path = target.path
@@ -170,33 +209,7 @@ def javdb_actor_catalog(contract, name: str, page: int, filters: str = "") -> di
             if tags:
                 query.update(t=filters, sort_type=0)
             html = read(path + ("?" + urlencode(query, safe=",") if query else ""))
-        identity = javdb.actor_id(html)
-        if identity and path != "/actors/" + identity:
-            raise UserValueError("errors.javdbPublic.identityMismatch")
-        parsed = feeds.parse_javdb_actor(html, "https://javdb.com" + path)
-        soup = BeautifulSoup(html, "html.parser")
-        if parsed is None:
-            if tags and soup.select_one(".actor-section-name") and soup.select_one(".empty-message"):
-                return {"items": [], "page": page, "pages": page, "total": 0}
-            raise UserValueError("errors.javdbPublic.unrecognizedFormat")
-        boxes = {box["href"]: box for box in soup.select('a.box[href^="/v/"]')}
-        items = []
-        for entry in parsed.entries:
-            box = boxes[entry.item_key]
-            code = box.select_one(".video-title strong").get_text(strip=True)
-            if not code:
-                continue
-            image = box.select_one(".cover img")
-            cover = _cdn(image.get("data-src") or image.get("src")) if image else ""
-            labels = {tag.get_text(strip=True) for tag in box.select(".tag")}
-            items.append({"has_magnet": bool(labels & JAVDB_MAGNET_TAGS),
-                          "code": code, "title": entry.title.removeprefix(code).strip() or code,
-                          "date": entry.published_at, "javdb_url": entry.link,
-                          "cover_url": "/cover-image?" + urlencode({"catalog": _COVER.dumps(cover)}) if cover else ""})
-        more = bool(soup.select_one('a[rel="next"][href], a.pagination-next[href]:not([disabled])'))
-        count = None if tags else re.search(JAVDB_WORK_COUNT, html)
-        return {"items": items, "page": page, "pages": None if more else page,
-                "total": int(count[1]) if count else None}
+        return _actor_page(html, path, page, tags)
 
     try:
         # 和 DMM 目录共用五分钟有效期，避免切换发行状态重新拉同一演员页。

@@ -304,25 +304,22 @@ class StrmPlaybackTests(unittest.TestCase):
             self.assertEqual(client.get('/stream?id=1').status_code, 400)
         self.assertEqual(self.requests, [])
 
-    def test_policy_endpoint_stops_timeline_without_touching_ledger(self):
+    def test_policy_endpoint_does_not_create_timeline_jobs(self):
         with addressed_client(self.app, '127.0.0.1') as client:
-            response = client.post('/api/media-processing', json={'metadata_only': True})
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(client.get('/api/media-processing').json()['metadata_only'])
-            self.assertEqual(client.post('/api/thumbnail-jobs', json={'mode': 'precise'}).status_code, 400)
-            self.assertEqual(client.post('/api/media-processing', json={'metadata_only': 'yes'}).status_code, 400)
-            self.assertFalse(client.post('/api/media-processing', json={'metadata_only': False}).json()['metadata_only'])
-        self.assertEqual(json.loads((self.root / 'state' / 'timeline-thumbnails.json').read_text())['mode'], 'off')
+            self.assertNotIn('metadata_only', client.get('/api/media-processing').json())
+            self.assertEqual(client.post('/api/media-processing', json={'metadata_only': True}).status_code, 400)
+            self.assertEqual(client.post('/api/thumbnail-jobs', json={'mode': 'precise'}).status_code, 404)
+        self.assertFalse((self.root / 'state' / 'timeline-thumbnails.json').exists())
 
     def test_machine_media_settings_only_answer_the_machine_running_peach(self):
         refused = '请在运行 Peach 的电脑上打开配置'
-        for path in ('/api/media-processing', '/api/thumbnail-jobs'):
+        for path in ('/api/media-processing',):
             with self.subTest(path=path), addressed_client(self.app, '192.0.2.50') as client:
                 for response in (client.get(path), client.post(path, json={'playback_acceleration': 'software', 'mode': 'off'})):
                     self.assertEqual((response.status_code, response.json()['error']), (403, refused))
         self.assertEqual(policy.acceleration(self.root / 'state'), 'auto')
         with addressed_client(self.app, '127.0.0.1') as client:
-            self.assertEqual(client.get('/api/thumbnail-jobs').status_code, 200)
+            self.assertEqual(client.get('/api/thumbnail-jobs').status_code, 404)
             self.assertEqual(client.post('/api/media-processing', json={'playback_acceleration': 'software'}).status_code, 200)
         self.assertEqual(policy.acceleration(self.root / 'state'), 'software')
 
@@ -341,16 +338,10 @@ class StrmPlaybackTests(unittest.TestCase):
             self.assertEqual(client.get('/api/media-processing').json()['playback_acceleration'], 'auto')
             self.assertEqual(client.post('/api/media-processing', json={'playback_acceleration': 'software'}).status_code, 200)
             self.assertEqual(client.get('/api/media-processing').json()['playback_acceleration'], 'software')
-            saved = client.post('/api/media-processing', json={'metadata_only': True}).json()
-            self.assertEqual(saved, {'metadata_only': True, 'preview_acceleration': 'auto', 'playback_acceleration': 'software',
-                                     'playback_max_height': 0})
             self.assertEqual(client.post('/api/media-processing', json={'playback_acceleration': 'invalid'}).status_code, 400)
-            self.assertEqual(client.post('/api/media-processing', json={'preview_acceleration': 'software'}).json(),
-                             {'metadata_only': True, 'preview_acceleration': 'software', 'playback_acceleration': 'software',
-                              'playback_max_height': 0})
+            self.assertEqual(client.post('/api/media-processing', json={'preview_acceleration': 'software'}).status_code, 400)
             self.assertEqual(client.post('/api/media-processing', json={'playback_acceleration': 'auto'}).json(),
-                             {'metadata_only': True, 'preview_acceleration': 'software', 'playback_acceleration': 'auto',
-                              'playback_max_height': 0})
+                             {'playback_acceleration': 'auto', 'playback_max_height': 0})
 
 
 class StrmPlaylistTests(unittest.TestCase):

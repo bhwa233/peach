@@ -1805,3 +1805,38 @@ EDITION_RE_UC = re.compile(r"(?:-uc|-u|uncensored)(?:$|[\s._\-\]\)])|无码破�
 EDITION_RE_UC_EXACT = re.compile(r"(?:^|[\s._\-\[\(])uc(?:$|[\s._\-\]\)])|-uc(?:$|[\s._\-\]\)])", re.IGNORECASE)
 EDITION_RE_CRACKED = re.compile(r"(?:-u|-umr|-c-u|uncensored)(?:$|[\s._\-\]\)])|无码破解|破解|流出|ai去码", re.IGNORECASE)
 EDITION_RE_CN = re.compile(r"(?:-uc|-c|-ch)(?:$|[\s._\-\]\)])|中字|中文", re.IGNORECASE)
+
+
+def classify_video_editions(
+    name: object,
+    path: object = "",
+    width: object = 0,
+    height: object = 0,
+    code: object = "",
+) -> list[str]:
+    """识别单个作品文件的组合规格标签：ltx / 4k / uc / cracked / cn；全无则返回 ['ordinary']。"""
+    sample = f"{name or ''} {path or ''}"
+    code_str = str(code or "").strip()
+    after_code = sample
+    if code_str:
+        idx = sample.upper().find(code_str.upper())
+        if idx >= 0:
+            after_code = sample[idx + len(code_str):]
+    w, h = int(width or 0), int(height or 0)
+    is_ltx = bool(EDITION_RE_LTX.search(after_code))
+    is_4k = w >= 3800 or h >= 2100 or bool(EDITION_RE_4K.search(after_code))
+    is_uc_exact = bool(EDITION_RE_UC_EXACT.search(after_code))
+    is_cracked = bool(EDITION_RE_CRACKED.search(after_code))
+    is_cn = bool(EDITION_RE_CN.search(after_code))
+    tags: list[str] = []
+    if is_ltx:
+        tags.append("ltx")
+    if is_4k:
+        tags.append("4k")
+    if is_uc_exact or (is_cracked and is_cn):
+        tags.append("uc")
+    elif is_cracked:
+        tags.append("cracked")
+    elif is_cn:
+        tags.append("cn")
+    return tags or ["ordinary"]

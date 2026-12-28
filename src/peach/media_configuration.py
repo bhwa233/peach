@@ -83,7 +83,8 @@ def rows(config, *, windows: bool, probe: bool = False, known: dict | None = Non
                            "library": library["name"], "library_icon": library.get("icon", ""),
                            "library_color": library.get("color", ""),
                            "library_policy": library.get("policy", "") or "auto",
-                           "library_stages": library.get("stages", ""),
+                           "library_stages": ",".join(stage for stage in library.get("stages", "").split(",")
+                                                      if stage in media_identity.STAGES),
                            "cost": cost_for(location, root, config),
                            "transport": value.get('transport', 'filesystem'),
                            "online": _online(root, root_id, mount, probe, config, known), **smb_fields})

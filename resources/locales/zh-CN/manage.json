@@ -1463,6 +1463,7 @@
       "ingested": "已入库",
       "upgrade": "可洗版 ({{reason}})",
       "duplicate": "Peach 已有同番号",
+      "partial": "部分入库 · 待核对",
       "readyToIngest": "待入库",
       "untracked": "未入库",
       "followed": "已关注",

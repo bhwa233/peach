@@ -4,15 +4,13 @@ from __future__ import annotations
 import json
 from itertools import chain
 from pathlib import Path
-import re
 
-from . import artifact_rules, junk_visual, upgrade_rules, western_artwork
+from . import upgrade_rules, western_artwork
 from .catalog_rules import compile_code_patterns, normalise_code_key, release_code_from_filename
 from .field_owners import SCAN_FILENAME, owner_of
 from .images import measure_image_file
 from .library_nfo import NFO_PARSER_VERSION
 from .media_identity import path_key
-from .platform import translate_ledger_path
 from .profiles import read_settings
 
 RECEIPT = 'stock-repair-1'
@@ -44,10 +42,6 @@ def _issue_rule(record):
         evidence = json.dumps([diagnostics, record.get('message_code'), record.get('message_params')])
         if 'identity_ambiguous' in evidence or 'errors.javdb.identityAmbiguous' in evidence:
             return METADATA
-    if action == 'generating_preview' and code == 'errors.junkVisual.ocrUnavailable':
-        reason = (record.get('message_params') or {}).get('reason', '')
-        if re.search(r'QRCodeDetector|checkQRInputImage|detectAndDecode', reason):
-            return VISUAL
     return None
 
 
@@ -111,13 +105,6 @@ def _cover_present(contract, row):
     return measure_image_file(Path(contract.cover_root) / f'{name}.jpg') is not None
 
 
-def _current_preview(contract, row):
-    if not row['snapshot_path'] or contract.snapshot_root is None:
-        return False
-    path = translate_ledger_path(row['snapshot_path'])
-    return path.is_relative_to(Path(contract.snapshot_root)) and path.is_file() and artifact_rules.current(path)
-
-
 def collect(connection, config, contract):
     """只安排有旧证据或可由文件名确定的项目，完成态交给现有逐片队列。"""
     state = config.directory('state')
@@ -129,7 +116,6 @@ def collect(connection, config, contract):
              if miss_cache.get('western_scene_rules') != upgrade_rules.WESTERN_SCENE_MISSES else {})
     prestige = (misses.get('prestige', {})
                 if miss_cache.get('prestige_sku_rules') != upgrade_rules.PRESTIGE_SKU_MISSES else {})
-    incomplete = junk_visual.read(contract.database, verdict='incomplete')
     try:
         patterns = compile_code_patterns(read_settings(connection).get('codePatterns'))
     except ValueError:
@@ -151,37 +137,4 @@ def collect(connection, config, contract):
             selected[METADATA].append(asset_id)
         elif key in targets[COVER] and not _cover_present(contract, row):
             selected[COVER].append(asset_id)
-        if (key in targets[VISUAL] or asset_id in incomplete) and _current_preview(contract, row):
-            entry = incomplete.get(asset_id) or junk_visual.read(contract.database, asset_id).get(asset_id)
-            if not junk_visual.current(row, entry) or entry['verdict'] == 'incomplete':
-                selected[VISUAL].append(asset_id)
     return selected
-
-
-def analyse_previews(contract, config, asset_ids, *, checkpoint):
-    """重算已有九宫格的画面证据，保留九宫格和原媒体。"""
-    from .image_ocr import ImageReader, OcrUnavailable
-    from .library_processing import _library_stages
-    from .media_processing_policy import metadata_only
-
-    if metadata_only(config.directory('state')):
-        return []
-    stages = _library_stages(config)
-    reader = ImageReader(config.directory('tools'))
-    with contract.database.read_connection() as connection:
-        rows = connection.execute(
-            'SELECT * FROM asset WHERE disposal IS NULL AND id IN (SELECT value FROM json_each(?))',
-            (json.dumps(asset_ids),)).fetchall()
-    failed = []
-    for row in rows:
-        checkpoint()
-        if 'preview' not in stages(row['path']) or not _current_preview(contract, row):
-            continue
-        try:
-            entry = junk_visual.analyse(contract.database, row, reader, checkpoint=checkpoint)
-        except OcrUnavailable:
-            failed.append(row['id'])
-        else:
-            if entry['verdict'] == 'incomplete':
-                failed.append(row['id'])
-    return failed

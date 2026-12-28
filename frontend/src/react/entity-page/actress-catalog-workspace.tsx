@@ -6,6 +6,8 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RiCheckLine,
+  RiNotification3Line,
+  RiNotification3Fill,
   RiPlayFill,
   RiExternalLinkLine,
   RiLoader4Line,
@@ -246,7 +248,6 @@ export interface ActressCatalogGridProps {
   actions: MediaCardActions;
   selectMode: boolean;
   selected: ReadonlySet<number>;
-  seekSeconds: number;
   receipt(message: string): void;
 }
 
@@ -294,9 +295,21 @@ export function useActressCatalogQuery(performer: string, enabled: boolean, incl
     }
     return [...unique.values()];
   }, [catalog.data, javdb, filters.magnet]);
-  const items = useMemo(() => {
+  const items = useTaskItems(works, tasks.data?.tasks);
+  const counts = useMemo(() => ({
+    owned: items.filter(i => i.status === 'owned').length,
+    unowned: items.filter(i => i.status !== 'owned' && i.task?.status !== 'completed' && i.release_state !== 'upcoming').length,
+    released: items.filter(i => i.release_state === 'released').length,
+    upcoming: items.filter(i => i.release_state === 'upcoming').length,
+    all: items.length,
+  }), [items]);
+  return { ...catalog, online, items, counts, tasks, source, setSource, filters, setFilters };
+}
+
+export function useTaskItems<T extends ActressCatalogItem>(works: T[], tasks: XunleiTask[] | undefined) {
+  return useMemo(() => {
     const byCode = new Map<string, XunleiTask[]>();
-    for (const task of tasks.data?.tasks ?? []) {
+    for (const task of tasks ?? []) {
       const code = workCodeKey(task.code);
       if (!code) continue;
       const group = byCode.get(code) ?? [];
@@ -312,15 +325,7 @@ export function useActressCatalogQuery(performer: string, enabled: boolean, incl
       return { ...item, group, task, asset_id: item.asset_id ?? asset?.id ?? null,
         status: asset ? 'owned' as const : item.status };
     });
-  }, [tasks.data?.tasks, works]);
-  const counts = useMemo(() => ({
-    owned: items.filter(i => i.status === 'owned').length,
-    unowned: items.filter(i => i.status !== 'owned' && i.task?.status !== 'completed' && i.release_state !== 'upcoming').length,
-    released: items.filter(i => i.release_state === 'released').length,
-    upcoming: items.filter(i => i.release_state === 'upcoming').length,
-    all: items.length,
-  }), [items]);
-  return { ...catalog, online, items, counts, tasks, source, setSource, filters, setFilters };
+  }, [tasks, works]);
 }
 
 type TrailerItem = ActressCatalogItem & { download?: DownloadPrefill };
@@ -391,9 +396,9 @@ function matchesEdition(item: ActressCatalogItem, edition: EditionFilter): boole
 }
 
 export function ActressCatalogGrid(props: ActressCatalogGridProps) {
-  const { performer, layout, scope, edition, query, sort, actions, helpers, firstPage, receipt } = props;
+  const { performer, scope, edition, query, sort, firstPage } = props;
   const { catalog } = props;
-  const [columns, setColumns] = useState(initialGridColumns);
+
   // 资料页已经取过首页卡片数据。只补齐未加载的馆藏分页，避免逐张请求详情。
   const rest = useQuery({
     queryKey: ['entity-items', 'performer', performer, 'catalog-rest', props.revision, firstPage?.items.length],
@@ -417,11 +422,6 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
     }
     return { byId, byCode };
   }, [firstPage, rest.data]);
-  const client = useQueryClient();
-  const menu = useWorkContextMenu();
-  const ingest = useAction();
-  const [trailer, setTrailer] = useState<TrailerItem | null>(null);
-  const [download, setDownload] = useState<DownloadPrefill | null>(null);
   const needle = query.trim().toLowerCase();
   const visible = useMemo(() => catalog.items.filter(item => {
     if (scope === 'owned' && item.status !== 'owned') return false;
@@ -433,19 +433,9 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
     return scope === 'upcoming' ? a.release_date.localeCompare(b.release_date) : b.release_date.localeCompare(a.release_date);
   }), [catalog.items, scope, edition, needle, sort]);
   const page = catalog.data?.pages.at(-1);
-  const refreshTasks = () => client.invalidateQueries({ queryKey: XUNLEI_TASKS_KEY });
-  const importTask = (id: string) => void ingest.run(id,
-    () => batchXunleiTasks({ action: 'ingest', task_ids: [id] }), result => {
-      void refreshTasks();
-      if (result.errors.length) { ingest.setError(result.errors.map(e => e.error).join(' · ')); return }
-      void client.invalidateQueries({ queryKey: ['entity-items'] });
-      void client.invalidateQueries({ queryKey: ['xunlei-actress-catalog', performer] });
-      receipt(t('manage:xunlei.receipts.ingest', { count: result.affected }));
-    });
   return <div className="peach-react flex flex-col gap-3">
     {catalog.tasks.error ? <QueryErrorNote titleKey="catalog:actressCatalog.tasksFailed" query={catalog.tasks} />
       : catalog.tasks.data?.error ? <Note tone="warning">{catalog.tasks.data.error}</Note> : null}
-    {ingest.error ? <Note tone="error">{ingest.error}</Note> : null}
     {catalog.isPending ? <div role="status" className="flex items-center justify-center gap-2 py-14 text-sm text-text-secondary">
       <RiLoader4Line className="size-4 animate-spin text-text-primary" />{t('catalog:actressCatalog.loadingOnline')}
     </div> : null}
@@ -458,10 +448,46 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
     {page && !visible.length ? <Note tone="neutral">{catalog.hasNextPage
       ? t('catalog:actressCatalog.noLoadedMatch') : t('catalog:actressCatalog.empty')}</Note> : null}
     {rest.error ? <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={rest} /> : null}
+    <WorkGrid {...props} visible={visible} library={library} />
+    {catalog.isFetchNextPageError ? <Note tone="error">{String(catalog.error)}</Note> : null}
+    {catalog.online && catalog.hasNextPage ? <div className="flex justify-center py-3"><Button variant="secondary" {...busyProps(catalog.isFetchingNextPage)}
+      onClick={() => void catalog.fetchNextPage()}>{catalog.isFetchNextPageError ? t('catalog:shared.retryNow') : t('catalog:actressCatalog.more')}</Button></div> : null}
+  </div>;
+}
+
+type GridWork = ReturnType<typeof useActressCatalogQuery>['items'][number];
+
+export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'actions' | 'helpers' | 'selectMode' | 'selected' | 'receipt' | 'scope'> & {
+  performer?: string; performerRef?: FaceRef;
+  visible: GridWork[];
+  library: { byId: Map<number, MediaItem>; byCode: Map<string, MediaItem> };
+  release?: (item: GridWork) => { names: string[]; refs: FaceRef[]; label: string; read(after?: () => void): void; toggle(): void; toggleLabel: string; watch(): void; watched: boolean; watchLabel: string };
+}) {
+  const { layout, scope, actions, helpers, receipt, visible, library } = props;
+  const [columns, setColumns] = useState(initialGridColumns);
+  const client = useQueryClient();
+  const menu = useWorkContextMenu();
+  const ingest = useAction();
+  const [trailer, setTrailer] = useState<TrailerItem | null>(null);
+  const [download, setDownload] = useState<DownloadPrefill | null>(null);
+  const refreshTasks = () => client.invalidateQueries({ queryKey: XUNLEI_TASKS_KEY });
+  const importTask = (id: string) => void ingest.run(id,
+    () => batchXunleiTasks({ action: 'ingest', task_ids: [id] }), result => {
+      void refreshTasks();
+      if (result.errors.length) { ingest.setError(result.errors.map(e => e.error).join(' · ')); return }
+      void client.invalidateQueries({ queryKey: ['entity-items'] });
+      void client.invalidateQueries({ queryKey: props.release ? ['release-feed'] : ['xunlei-actress-catalog', props.performer] });
+      receipt(t('manage:xunlei.receipts.ingest', { count: result.affected }));
+    });
+  return <div className="peach-react flex flex-col gap-3">
+    {ingest.error ? <Note tone="error">{ingest.error}</Note> : null}
     <MediaGrid selectMode={props.selectMode} onColumns={setColumns}>
       {visible.map((item, index) => {
         const { code, asset_id: id, task } = item;
         const local = id == null ? undefined : library.byId.get(id) ?? library.byCode.get(workCodeKey(code));
+        const release = props.release?.(item);
+        const names = release?.names ?? [props.performer!];
+        const performer = names.join(' · ');
         const owned = id != null;
         const priority = index < columns ? 'high' : index < columns * 2 ? 'eager' : undefined;
         const upcoming = item.release_state === 'upcoming';
@@ -481,6 +507,11 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
           : upcoming ? t('catalog:actressCatalog.preOrder')
           : item.release_state === 'released' ? t('catalog:actressCatalog.scopeUnownedIdle') : t('catalog:actressCatalog.unknown');
         const detailUrl = '/works/' + encodeURIComponent(code);
+        const openDetails = () => {
+          const navigate = () => window.location.assign(detailUrl);
+          if (release) release.read(navigate);
+          else navigate();
+        };
         const taskUrl = '/xunlei?code=' + encodeURIComponent(code);
         const trailerLabel = t('catalog:actressCatalog.trailer');
         const searchLabel = t(owned ? 'catalog:actressCatalog.upgrade' : 'catalog:actressCatalog.findResources');
@@ -490,9 +521,11 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
         if (item.javdb_url) operations.push({ id: 'javdb', label: t('catalog:actressCatalog.openJavdb'), icon: RiExternalLinkLine,
           run: () => { window.open(item.javdb_url, '_blank', 'noopener,noreferrer') } });
         if (!owned && code) operations.push({ id: 'details', label: t('shell:mediaCard.openDetails'), icon: RiExternalLinkLine,
-          run: () => { window.location.assign(detailUrl) } });
+          run: openDetails });
         if (task) operations.push({ id: 'tasks', label: t('catalog:organizer.tasks'), icon: RiExternalLinkLine,
           run: () => { window.location.assign(taskUrl) } });
+        if (release) operations.push({ id: 'subscribe', label: release.watchLabel, icon: RiNotification3Line, run: release.watch });
+        if (release) operations.push({ id: 'read', label: release.toggleLabel, icon: RiCheckLine, run: release.toggle });
         const pending = task && task.peach_status !== 'ingested';
         const showStatus = pending || (owned ? scope !== 'owned' : upcoming ? scope !== 'upcoming'
           : item.release_state !== 'released' || scope !== 'unowned');
@@ -505,11 +538,13 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
               aria-label={t('catalog:catalogPicture.previewCover') + ' · ' + (code || item.title)}
               onClick={() => void openPhotoLightbox(0, [{ src: cover, thumb: item.cover_url || cover, name: coverLabel }])} />
           </div> : null}
-          {showStatus ? <span data-work-state="" data-state={pending ? task.status : owned ? 'owned' : upcoming ? 'upcoming' : 'released'}>
-            {status}{item.group.length > 1 ? ' · ' + item.group.length : ''}
+          {showStatus || release?.label ? <span data-work-state="" data-state={pending ? task.status : owned ? 'owned' : upcoming ? 'upcoming' : 'released'}>
+            {release?.label ? release.label + ' · ' : ''}{status}{item.group.length > 1 ? ' · ' + item.group.length : ''}
           </span> : null}
           {code ? <div data-work-actions="" data-local={owned ? '' : undefined} onClick={event => event.stopPropagation()}>
-            {owned ? <IconButton size="small" icon={RiPlayFill} aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer} /> : null}
+            {release && <IconButton size="small" icon={release.watched ? RiNotification3Fill : RiNotification3Line}
+              title={release.watchLabel} aria-label={release.watchLabel + ' · ' + code} onClick={release.watch} />}
+            {owned || release ? <IconButton size="small" icon={RiPlayFill} aria-label={trailerLabel} title={trailerLabel} onClick={showTrailer} /> : null}
             {ready ? <IconButton size="small" icon={RiCheckLine} disabled={!!ingest.busy} {...busyProps(ingest.busy === task.id)}
               title={t('manage:xunlei.actions.ingestNow')} aria-label={t('manage:xunlei.actions.ingestNow')} onClick={() => importTask(task.id)} /> : pending ? <a href={taskUrl} aria-label={status}
                 title={item.group.map(row => row.name + ' · ' + row.progress + '%').join('\n')}><RiExternalLinkLine aria-hidden className="size-4" /></a> : null}
@@ -519,15 +554,16 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
           </div> : null}
         </>;
         if (id != null) {
-          const media: MediaItem = local ?? { id, code, name: item.name, is_jav: true, performers: [performer],
+          const media: MediaItem = local ?? { id, code, name: item.name, is_jav: true, performers: names,
             duration: item.duration, size: item.size, release_date: item.release_date, first_seen: item.first_seen,
             catalog_title: item.title, has_cover: item.cover_url.startsWith('/cover?'),
             has_local_poster: item.cover_url.startsWith('/poster?') };
           return <MediaCard key={item.key} item={media} variant="grid" layout={layout} artPriority={priority}
             actions={actions} helpers={helpers} onOpen={(row, anchor) => {
+              release?.read();
               playbackSources.set(anchor, { title: performer, items: visible.flatMap(work => work.asset_id == null ? [] :
                 [library.byId.get(work.asset_id) ?? { id: work.asset_id, code: work.code, name: work.title, duration: work.duration,
-                  is_jav: true, performers: [performer], has_cover: work.cover_url.startsWith('/cover?') }]) });
+                  is_jav: true, performers: names, has_cover: work.cover_url.startsWith('/cover?') }]) });
               actions.open(row, anchor);
             }} selected={props.selected.has(media.id)}
             selectMode={props.selectMode} extra={{ overlay, operations,
@@ -543,16 +579,18 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
         }
         const context = { key: item.key, operations: [...operations,
           { id: 'copy', label: t('catalog:organizer.copy'), icon: RiExternalLinkLine, run: () => navigator.clipboard.writeText(code) }] };
-        const identity = identityParts({ is_jav: true, performers: [performer], performer_entities: [props.performerRef] });
+        const identity = identityParts({ is_jav: true, performers: names, performer_entities: release?.refs ?? [props.performerRef!] });
         const date = t('catalog:actressCatalog.releaseDate', { date: item.release_date });
         return <article key={item.key} data-media-card="" data-variant="grid" data-jav-item="" data-online-work={code}
           {...menu.touchProps} onContextMenu={e => menu.onContextMenu(e, context)} onKeyDown={e => menu.onKeyDown(e, context)}
           onClick={event => {
-            if ((event.target as Element).closest('[data-entity-kind]')) actions.openEntity('performer', performer);
-            else if ((event.target as Element).closest('[data-media-title]')) window.location.assign(detailUrl);
+            if ((event.target as Element).closest('[data-entity-kind]')) actions.openEntity('performer', (event.target as Element).closest<HTMLElement>('[data-entity-name]')?.dataset.entityName ?? names[0]!);
+            else if (release || (event.target as Element).closest('[data-media-title]')) {
+              openDetails();
+            }
             else showTrailer();
           }}>
-          <AriaButton type="button" data-media-open="" data-open="" aria-label={trailerLabel + ' · ' + code} />
+          <AriaButton type="button" data-media-open="" data-open="" aria-label={(release ? t('shell:mediaCard.openDetails') : trailerLabel) + ' · ' + code} />
           <MediaPicture ratio={layoutRatio(layout)}>
             <span data-media-art="cover">{item.cover_url ? <img src={item.cover_url} alt="" decoding="async"
               className={catalogCoverClass(layout.size)} data-cover-code={code}
@@ -564,19 +602,17 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
           </MediaPicture>
           <MediaCardInfo {...identity} titleHtml={javTitleHtml({ code, name: item.title, is_jav: true })}
             facts={item.release_date ? <CardDate value={item.release_date} title={date} label={date} /> : null}>
-            {item.has_magnet != null ? <div data-media-tags=""><span data-magnet={String(item.has_magnet)}>
+            {item.has_magnet != null ? <div data-media-tags="">{item.editions.map(ed =>
+              <span key={ed} data-media-tag="" className={EDITION_STYLES[ed].cls}>{t(EDITION_STYLES[ed].labelKey)}</span>)}<span data-magnet={String(item.has_magnet)}>
               {t(item.has_magnet ? 'catalog:actressCatalog.hasMagnet' : 'catalog:actressCatalog.noMagnet')}
             </span></div> : null}
           </MediaCardInfo>
         </article>;
       })}
     </MediaGrid>
-    {catalog.isFetchNextPageError ? <Note tone="error">{String(catalog.error)}</Note> : null}
-    {catalog.online && catalog.hasNextPage ? <div className="flex justify-center py-3"><Button variant="secondary" {...busyProps(catalog.isFetchingNextPage)}
-      onClick={() => void catalog.fetchNextPage()}>{catalog.isFetchNextPageError ? t('catalog:shared.retryNow') : t('catalog:actressCatalog.more')}</Button></div> : null}
     {menu.menu}
     {trailer ? <Trailer item={trailer} close={() => setTrailer(null)} search={data => { setTrailer(null); setDownload(data) }} /> : null}
-    <CloudDownloadDialog prefill={download} close={() => setDownload(null)} provider="xunlei"
-      receipt={message => { receipt(message); void refreshTasks() }} />
+    {download ? <CloudDownloadDialog prefill={download} close={() => setDownload(null)} provider="xunlei"
+      receipt={message => { receipt(message); void refreshTasks() }} /> : null}
   </div>;
 }

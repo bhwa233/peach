@@ -82,6 +82,8 @@ export interface XunleiPageProps {
   failure: (action: string, error: unknown) => void;
 }
 
+import { ReplacementJobs } from '../follow-feed/replacement-actions';
+
 export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<FilterTab>(() => {
@@ -110,7 +112,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = allTasks.filter((task) => {
-      if (tab === 'pending' && task.peach_status !== 'ready_to_ingest') return false;
+      if (tab === 'pending' && task.peach_status !== 'ready_to_ingest' && task.peach_status !== 'partial') return false;
       if (tab === 'upgrade' && !task.upgrade_reason) return false;
       if (tab === 'duplicates' && task.peach_status !== 'duplicate') return false;
       if (tab === 'check' && !(task.status === 'completed' && task.peach_status === 'untracked')) return false;
@@ -190,7 +192,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
       if (res.affected || !res.errors.length) receipt(t(`manage:xunlei.receipts.${action}`, { count: res.affected }));
       if (res.errors.length) failure(t(`manage:xunlei.batch.${action}`), new Error(res.errors.map(row => row.error).join('\n')));
       if (action === 'ingest' && res.affected) {
-        for (const group of ['catalog-grid', 'entity-items', 'xunlei-actress-catalog', 'release-calendar']) {
+        for (const group of ['catalog-grid', 'entity-items', 'xunlei-actress-catalog', 'release-feed', 'release-media']) {
           void qc.invalidateQueries({ queryKey: [group] });
         }
       }
@@ -220,6 +222,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
 
   return (
     <div className="peach-react mx-auto flex w-full max-w-295 flex-col gap-5 px-4 py-6 sm:px-6">
+      <ReplacementJobs />
       {/* Header + 3 compact shadcn KPI cards */}
       <div className="flex flex-col gap-4">
         <div className="space-y-1">
@@ -685,6 +688,7 @@ function TaskRow({
 
       <td className="px-3 py-3 align-middle max-lg:w-full">
         <div className="flex flex-wrap items-center gap-1.5">
+          {task.intake && <span className="w-full text-xs text-text-secondary">{t('catalog:releaseCenter.intake.' + task.intake)}</span>}
           {task.peach_asset && task.peach_status !== 'ingested' ? <details className="min-w-0 text-xs text-text-secondary">
             <summary className="cursor-pointer text-accent-500">{t('catalog:organizer.compare')}</summary>
             <div className="inline-grid w-full gap-2 whitespace-normal break-all py-2">
@@ -738,10 +742,10 @@ function TaskRow({
                 </Button>
               ) : null}
             </>
-          ) : task.peach_status === 'ready_to_ingest' ? (
+          ) : task.peach_status === 'ready_to_ingest' || task.peach_status === 'partial' ? (
             <>
               <span className="whitespace-nowrap rounded-md border border-status-yellow-text/30 bg-status-yellow-background px-2 py-0.5 text-caption-2-regular font-medium text-status-yellow-text">
-                {t('manage:xunlei.peach.readyToIngest')}
+                {task.peach_status === 'partial' ? t('manage:xunlei.peach.partial') : t('manage:xunlei.peach.readyToIngest')}
               </span>
               <Button size="xs" variant="ghost"
                 type="button"
@@ -819,7 +823,7 @@ function TaskRow({
               onClick={onResume}
               title={t('manage:xunlei.actions.resume')}
               aria-label={t('manage:xunlei.actions.resume')} />
-          ) : task.peach_status === 'ready_to_ingest' ? (
+          ) : task.peach_status === 'ready_to_ingest' || task.peach_status === 'partial' ? (
             <IconButton size="small" icon={RiFolderDownloadLine}
               type="button"
               disabled={busy}

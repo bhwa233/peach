@@ -19,10 +19,76 @@ Entries are written for users to scan: one sentence each, saying where something
 ### Changed / 变更
 
 - **Library**: New files appear as soon as they are registered while metadata and covers continue in the background. / **馆藏**：新文件登记后立即显示，资料与封面在后台继续补全。
+- **Library**: Xunlei now flags partially imported folders and queues new videos for background metadata collection. / **馆藏**：迅雷标明部分入库的目录，自动登记的新影片会在后台补全资料。
+- **Library**: Incremental scans skip extra file identity checks for registered paths on Windows network drives. / **馆藏**：Windows 映射盘增量扫描跳过已登记路径的额外文件身份查询。
+
+### Fixed / 修复
+
+- **Library**: After an interrupted upgrade, Peach checks whether the old edition reached the recycle bin before offering to restore it. / **馆藏**：洗版中断后重新核对旧版的回收状态，确认已回收时可恢复旧版。
 
 ### Removed / 移除
 
 - **Library**: Removed local video preview generation, timeline thumbnails, and preview settings while keeping official online samples and playback. / **馆藏**：移除本地视频预览生成、时间轴缩略图和预览设置，保留官方在线样片与正片播放。
+
+## [2026.12.27.9] - 2026-12-27
+
+### Added / 新增
+
+- **Playback**: Drag any edge or corner to resize the desktop player. It remembers your size and can show the file in its folder (#17). / **播放**：桌面播放器支持拖动四边和四角并记住宽高，详情栏可直接打开文件所在文件夹（#17）。
+- **Following**: Rank editions, compare upgrades and confirm single or batch Xunlei replacements. Discovery alone never starts a download (#17). / **关注**：可调整版本偏好、对比升级资源，确认后单独或批量提交迅雷替换。发现资源只提醒（#17）。
+- **Library**: Track replacements in Xunlei, check downloaded videos before recycling originals and restore older copies (#17). / **馆藏**：在迅雷下载页跟踪替换任务，新文件通过校验后才将旧版移入回收站，并支持恢复（#17）。
+
+## [2026.12.27.8] - 2026-12-27
+
+### Fixed / 修复
+
+- **Library**: The Xunlei task list opens even when some videos have no catalog code yet (#15). / **馆藏**：媒体库中有尚未补齐番号的视频时，迅雷任务列表也能正常打开（#15）。
+
+## [2026.12.27.7] - 2026-12-27
+
+### Fixed / 修复
+
+- **Following**: Newly imported videos open from their cards and notifications while metadata is still loading (#14). / **关注**：刚入库的视频在资料补齐前也能从卡片和通知打开（#14）。
+
+## [2026.12.27.6] - 2026-12-27
+
+### Added / 新增
+
+- **Following**: Browse a release calendar, review performer matches and compare available editions with your library (#13). / **关注**：新增发行日历、艺人匹配核对和本地版本对比（#13）。
+- **Following**: Subscribe to release and resource conditions and review grouped notifications before choosing whether to download (#13). / **关注**：按发售、字幕、磁链、画质和体积订阅，通知按作品合并，下载由你确认（#13）。
+
+### Changed / 变更
+
+- **Following**: Release checks now run in batches with daily limits, saved progress and visible cooldown times (#13). / **关注**：新作按每日额度分批检查，显示冷却时间并保留进度（#13）。
+- **Library**: Xunlei imports wait for stable files and remember pending checks across restarts (#13). / **馆藏**：迅雷自动入库会等待文件写入稳定，重启后继续核对待入库任务（#13）。
+
+## [2026.12.27.5] - 2026-12-27
+
+### Changed / 变更
+
+- **Following**: Release updates now cover only the past month and upcoming titles, skipping older pages (#12). / **关注**：新作动态只显示近一个月和待发售的作品，停止补查历史作品（#12）。
+
+## [2026.12.27.4] - 2026-12-27
+
+### Fixed / 修复
+
+- **Following**: A signed-in JavDB profile with a background check script no longer stops release sync (#11). / **关注**：JavDB 个人页附带检测脚本时，已登录的用户也能继续同步新作（#11）。
+
+## [2026.12.27.3] - 2026-12-27
+
+### Fixed / 修复
+
+- **Following**: A release card opens an available local copy when the newest file is missing (#10). / **关注**：同一作品的最新文件失联时，新作卡片会打开仍可读取的本地版本（#10）。
+
+## [2026.12.27.2] - 2026-12-27
+
+### Added / 新增
+
+- **Following**: Browse releases on library cards, check for changes daily and resume after JavDB sign-in (#9). / **关注**：打开即看新作动态，沿用首页卡片，每天增量检查，JavDB 重新登录后可继续（#9）。
+
+### Changed / 变更
+
+- **Playback**: Drag the bottom-right corner of the desktop details window to resize it (#7). / **播放**：在电脑上拖动详情窗口右下角即可调整宽度（#7）。
 
 ## [2026.12.27.1] - 2026-12-27
 
@@ -44,6 +110,9 @@ Entries are written for users to scan: one sentence each, saying where something
 - **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (#5). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（#5）。
 - **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (#5). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（#5）。
 - **Library**: Your star rating appears before the tags on each rated video card (#5). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（#5）。
+- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (sources in #9). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（来源补录见 #9）。
+- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (sources in #9). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（来源补录见 #9）。
+- **Library**: Your star rating appears before the tags on each rated video card (sources in #9). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（来源补录见 #9）。
 - **Updates**: Track update download progress in the desktop app (#5). / **更新**：桌面端可查看更新包下载进度（#5）。
 
 ### Changed / 变更
@@ -54,6 +123,12 @@ Entries are written for users to scan: one sentence each, saying where something
 
 - **Sourcing**: Xunlei version comparison now shows both file sizes before the file details (#5). / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前（#5）。
 - **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect (#5). / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询（#5）。
+- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags (sources in #9). / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选（来源补录见 #9）。
+
+### Fixed / 修复
+
+- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details (sources in #9). / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前（来源补录见 #9）。
+- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect (sources in #9). / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询（来源补录见 #9）。
 
 ## [2026.12.26.1] - 2026-12-26
 
@@ -1671,7 +1746,15 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...HEAD
+[2026.12.27.9]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...v2026.12.27.9
+[2026.12.27.8]: https://github.com/bhwa233/peach/compare/v2026.12.27.7...v2026.12.27.8
+[2026.12.27.7]: https://github.com/bhwa233/peach/compare/v2026.12.27.6...v2026.12.27.7
+[2026.12.27.6]: https://github.com/bhwa233/peach/compare/v2026.12.27.5...v2026.12.27.6
+[2026.12.27.5]: https://github.com/bhwa233/peach/compare/v2026.12.27.4...v2026.12.27.5
+[2026.12.27.4]: https://github.com/bhwa233/peach/compare/v2026.12.27.3...v2026.12.27.4
+[2026.12.27.3]: https://github.com/bhwa233/peach/compare/v2026.12.27.2...v2026.12.27.3
+[2026.12.27.2]: https://github.com/bhwa233/peach/compare/v2026.12.27.1...v2026.12.27.2
 [2026.12.27.1]: https://github.com/bhwa233/peach/compare/v2026.12.26.3...v2026.12.27.1
 [2026.12.26.3]: https://github.com/bhwa233/peach/compare/v2026.12.26.2...v2026.12.26.3
 [2026.12.26.2]: https://github.com/bhwa233/peach/compare/v2026.12.26.1...v2026.12.26.2

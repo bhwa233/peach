@@ -189,6 +189,7 @@ amane 在自己的环境中运行，由 `tools/amane-bridge/uv.lock` 锁定，�
 | @types/react | MIT | React 类型定义 | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | @types/react-dom | MIT | React DOM 类型定义 | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | @types/d3-sankey | MIT | d3-sankey 类型定义 | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
+| @types/node | MIT | 前端构建脚本使用的 Node.js 类型定义 | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | oxlint | MIT | JavaScript 与 TypeScript lint | [oxc-project/oxc](https://github.com/oxc-project/oxc) |
 | oxc-parser | MIT | 界面文案的源码文本检查 | [oxc-project/oxc](https://github.com/oxc-project/oxc) |
 | @shadcn/lint | MIT | React 源码的设计规则 | [shadcn-ui/ui](https://github.com/shadcn-ui/ui) |

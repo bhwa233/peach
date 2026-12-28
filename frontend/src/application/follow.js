@@ -1,3 +1,4 @@
+import { gridLayout } from '../appearance/layout';
 import { createFollowController } from '../react/follow-feed/follow-controller';
 import { followViewPath as pathForFollow } from '../react/follow-feed/follow-view';
 import { createFollowFeedHelpers } from '../react/follow-feed/follow-helpers';
@@ -41,12 +42,13 @@ export function followViewPath(){return pathForFollow(followView())}
 export function readFollowView(){return followState.controller.read()}
 
 export function followView(){
-  return {status:followState.followFilter,media:followState.followMediaView,author:[...followState.followAuthors][0]||'',
+  return {tab:followState.tab,status:followState.followFilter,media:followState.followMediaView,author:[...followState.followAuthors][0]||'',
     provider:[...followState.followProviders][0]||'',work:[...followState.followWorks][0]||'',tags:[...followState.followTags],
     durMin:followState.followDurMin,durMax:followState.followDurMax,q:followState.followQuery||'',sort:followState.followSort,dir:followState.followDir,seed:followState.followSeed};
 }
 
 export function adoptFollowView(view){
+  followState.tab=view.tab;
   followState.followFilter=view.status;followState.followMediaView=view.media;
   followState.followAuthors=new Set(view.author?[view.author]:[]);
   followState.followProviders=new Set(view.provider?[view.provider]:[]);
@@ -158,7 +160,9 @@ export function connectFollowController(){
       session:()=>({discoverySeed:followDiscoverySeed,revision:followRevision,scrollY:followScrollY}),
       writeSession:patch=>writeShell({...(patch.discoverySeed===undefined?{}:{followDiscoverySeed:patch.discoverySeed}),
         ...(patch.revision===undefined?{}:{followRevision:patch.revision}),...(patch.scrollY===undefined?{}:{followScrollY:patch.scrollY})}),
-      preferences:()=>({selectMode,selected:followSelected,photoSize:photoSize(),photoLayout:photoLayout(),imagesOnly:!!preferencesState.appSettings.followImagesOnly}),
+      preferences:()=>({selectMode,selected:followSelected,photoSize:photoSize(),photoLayout:photoLayout(),imagesOnly:!!preferencesState.appSettings.followImagesOnly,
+        releaseCards:{layout:gridLayout({active:true,home:true}),helpers:catalogState.gridHelpers,
+          actions:catalogState.gridActions,seekSeconds:preferencesState.appSettings.seekSeconds}}),
       live:followFeedLive,push:pushFollowFeed,route:path=>{
         navigationState.route(path);
         rememberPageState('follow',{view:followView(),seed:followDiscoverySeed,revision:followRevision});

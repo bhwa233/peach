@@ -1324,6 +1324,7 @@
       "unrecognizedCode": "认不出这个番号"
     },
     "follow": {
+      "invalidReleaseAction": "请检查新作同步操作和参数。",
       "itemMissing": "关注内容不存在",
       "itemUnavailable": "关注内容已不可用",
       "entriesNotList": "entries 必须是列表",

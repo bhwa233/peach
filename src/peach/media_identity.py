@@ -10,9 +10,11 @@ from .user_messages import UserValueError
 
 #: 媒体库处理方式（ADR-0116）。`auto` 是默认值，配置里不写；`custom` 另存所选步骤。
 POLICIES = ("auto", "local", "custom")
-#: 处理步骤：读取视频信息、联网补资料、联网补封面、联网补人物图片、生成九宫格预览。
-STAGES = ("probe", "metadata", "cover", "people", "preview")
-_LOCAL_STAGES = frozenset({"probe", "preview"})
+#: 处理步骤：读取视频信息、联网补资料、联网补封面、联网补人物图片。
+STAGES = ("probe", "metadata", "cover", "people")
+_LOCAL_STAGES = frozenset({"probe"})
+# 旧版自定义库允许读入 preview，执行和重新保存时只使用现行步骤。
+_READABLE_STAGES = (*STAGES, "preview")
 #: 来源色取界面强调色的键名；具体色值由界面按键名取，这里只校验写法。
 _COLOR = re.compile(r"[a-z]{2,16}")
 
@@ -112,7 +114,7 @@ def _validate_library(value):
     if policy not in ("", *POLICIES):
         raise UserValueError("errors.mediaIdentity.libraryPolicyInvalid")
     stages = [stage for stage in value.get("stages", "").split(",") if stage]
-    if any(stage not in STAGES for stage in stages) or (stages and policy != "custom"):
+    if any(stage not in _READABLE_STAGES for stage in stages) or (stages and policy != "custom"):
         raise UserValueError("errors.mediaIdentity.stagesInvalid")
 
 
@@ -188,7 +190,7 @@ def _library_value(row, known, name):
         value["policy"] = policy
     if policy == "custom":
         chosen = str(row.get("library_stages", known.get("stages", ""))).split(",")
-        if any(stage and stage not in STAGES for stage in chosen):
+        if any(stage and stage not in _READABLE_STAGES for stage in chosen):
             raise UserValueError("errors.mediaIdentity.stagesInvalid")
         value["stages"] = ",".join(stage for stage in STAGES if stage in chosen)
     return value

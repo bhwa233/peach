@@ -1,9 +1,4 @@
-"""时间轴预览的采集任务：选一档密度、后台跑、页面轮询。
-
-档位存在服务端而不是浏览器里：跑的是这台机器上的一条长任务，从另一台设备打开设置
-时要看到的是「这台机器正在按 10 秒一帧采集」，不是那台设备自己的上一次选择。
-"""
-import json
+"""读取已有时间轴索引与图片，管理本机播放设置。"""
 import sqlite3
 import threading
 import time
@@ -11,46 +6,18 @@ from collections import OrderedDict
 from pathlib import Path
 
 from . import media_io, timeline_sheets, timeline_sources
-from .coded_text import coded
-from .config import STATE_DIR
-from .fsutil import atomic_path
-from .media_processing_policy import metadata_only
-from .user_messages import UserValueError
-
-MODE_PATH = STATE_DIR / 'timeline-thumbnails.json'
-
-
-def _mode_file(path: Path | None = None) -> Path:
-    return Path(path) if path is not None else MODE_PATH
-
-
-def read_mode(path: Path | None = None) -> str:
-    """时间轴预览已停用，始终保持关闭，避免在 NAS / 机械硬盘上逐帧启动 FFmpeg。"""
-    del path
-    return timeline_sheets.OFF
-
-
-def write_mode(mode: str, path: Path | None = None) -> None:
-    with atomic_path(_mode_file(path)) as destination:
-        destination.write_text(json.dumps({'mode': mode, 'saved_at': time.time()}),
-                               encoding='utf-8')
 
 
 def q_media_processing(contract, _args):
     from .media_processing_policy import acceleration, playback_max_height
-    return {'metadata_only': metadata_only(contract.follow_state_root),
-            'preview_acceleration': acceleration(contract.follow_state_root, purpose='preview'),
-            'playback_acceleration': acceleration(contract.follow_state_root),
+    return {'playback_acceleration': acceleration(contract.follow_state_root),
             'playback_max_height': playback_max_height(contract.follow_state_root)}
 
 
 def w_media_processing(contract, body):
     from .media_processing_policy import save_preferences
-    value = (body or {}).get('metadata_only')
-    save_preferences(contract.follow_state_root, body or {})
-    if value:
-        write_mode('off', Path(contract.follow_state_root) / 'timeline-thumbnails.json')
-        contract.thumbnail_job.stop(resume=False)
+    save_preferences(contract.follow_state_root, {key: value for key, value in (body or {}).items()
+                                                 if key in ('playback_acceleration', 'playback_max_height')})
     return q_media_processing(contract, {})
 
 
@@ -156,34 +123,3 @@ def external_frame(contract, timeline: timeline_sources.Timeline, number: int) -
             media_io.mount_key(frame.path), timeline_sources.frame_bytes, timeline, number))
     except TimeoutError:
         return None
-
-
-def q_thumbnail_jobs(contract, _args):
-    state = contract.thumbnail_job.snapshot() or {}
-    return {'mode': read_mode(), 'modes': list(timeline_sheets.MODES),
-            'intervals': dict(timeline_sheets.INTERVALS),
-            'status': state.get('status') or 'idle',
-            'stage': state.get('stage') or '',
-            'message': state.get('message') or '',
-            'waiting_for_update': bool(state.get('waiting_for_update')),
-            'job_id': state.get('job_id') or '',
-            'total': state.get('total') or 0, 'done': state.get('done') or 0,
-            'made': state.get('made') or 0, 'skipped': state.get('skipped') or 0,
-            'failed': state.get('failed') or 0, **coded('stopped', state.get('stopped') or '')}
-
-
-def _with_progress(fields: dict) -> dict:
-    """任务中心（活动页）按 `checked` / `total` 画进度条，这条链自己的计数叫 `done`。"""
-    return {**fields, 'checked': fields['done']} if 'done' in fields else fields
-
-
-def w_thumbnail_jobs(contract, body):
-    """时间轴预览已停用：无论传入什么档位都保持关闭并停止已有任务。"""
-    mode = str((body or {}).get('mode') or timeline_sheets.OFF)
-    if mode not in timeline_sheets.MODES:
-        raise UserValueError("api.timelineThumbnails.invalidMode")
-    if mode != timeline_sheets.OFF and metadata_only(contract.follow_state_root):
-        raise UserValueError("api.timelineThumbnails.previewsDisabled")
-    write_mode(timeline_sheets.OFF)
-    contract.thumbnail_job.stop(resume=False)
-    return q_thumbnail_jobs(contract, {})

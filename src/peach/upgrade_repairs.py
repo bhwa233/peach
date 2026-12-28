@@ -964,27 +964,13 @@ def _catalog_apply(connection, plan: dict) -> dict:
 
 
 def _stale_previews(contract, row):
-    """本地配套海报和九宫格分别按所属规则校验。
-
-    只看本机影片：影片补全只给本机影片重抽九宫格、重读配套海报。网盘影片的九宫格是
-    `scripts/sheets.py` 抽的，没有规则签名，算它过期就每次换版都把整个网盘库派一遍，派完照旧过期。
-    """
-    from .media_processing_policy import metadata_only
-    from .platform import translate_ledger_path
     if row['location'] != 'local':
         return False
     poster = Path(getattr(contract, 'poster_root', Path(contract.candidate_root) / 'posters')) / f'{row["id"]}_4.jpg'
     if poster.is_file() and not (artifact_rules.current(poster, source_required=True) or artifact_rules.current(
             poster, upgrade_rules.LOCAL_POSTERS, source_required=True)):
         return True
-    snapshot = translate_ledger_path(row['snapshot_path']) if row['snapshot_path'] else None
-    # SAR 补测只标记派生图过期；不能由此再自动安排整部影片的采集和重抽。
-    if snapshot is not None and any(artifact_rules.current(snapshot, f'invalid:{rule}') for rule in (
-            upgrade_rules.DISPLAY_DIMENSIONS, upgrade_rules.DISPLAY_DIMENSIONS_SAR)):
-        return False
-    return (snapshot is not None and contract.snapshot_root is not None
-            and snapshot.is_relative_to(contract.snapshot_root) and not artifact_rules.current(snapshot)
-            and not metadata_only(contract.follow_state_root))
+    return False
 
 
 class UpgradeRepairs:
@@ -2751,22 +2737,18 @@ def _batch_run(contract, key: str, handle) -> dict:
             paused = _read(service.receipt).get('media_paused')
             if paused:
                 raise DiskSpaceDenied('errors.upgradeRepairs.mediaPaused', {'message': _paused_phrase(paused)})
-        if targets:
+        if targets and stock_stage != 'visual':  # 旧版九宫格任务只结算，不再启动 OCR。
             guard = CapacityGuard(config)
             guard.check(force=True)
-            if stock_stage == 'visual':
-                unresolved = upgrade_stock_repair.analyse_previews(
-                    contract, config, targets, checkpoint=lambda: _check_visual_repair(active, guard))
-            else:
-                result = process_library(config, contract.db_path, contract.candidate_root, contract.cover_root,
-                                         database=contract.database, asset_ids=targets, stage=stock_stage or 'collect',
-                                         recheck_existing=stock_stage != 'covers', job_id=job_id, state_file=state_file,
-                                         resume_state=previous or None, active=active,
-                                         **({'protected_ids': targets} if stock_stage else {}),
-                                         report=lambda state: handle.progress(
-                                             **_media_progress(state, 'videosStage', count=len(targets))))
-                if stock_stage:
-                    unresolved = result.get('retryable_asset_ids', ())
+            result = process_library(config, contract.db_path, contract.candidate_root, contract.cover_root,
+                                     database=contract.database, asset_ids=targets, stage=stock_stage or 'collect',
+                                     recheck_existing=stock_stage != 'covers', job_id=job_id, state_file=state_file,
+                                     resume_state=previous or None, active=active,
+                                     **({'protected_ids': targets} if stock_stage else {}),
+                                     report=lambda state: handle.progress(
+                                         **_media_progress(state, 'videosStage', count=len(targets))))
+            if stock_stage:
+                unresolved = result.get('retryable_asset_ids', ())
             guard.check(force=True)
     except DiskSpaceDenied as error:
         _pause_for_capacity(service, handle, error)
@@ -2800,12 +2782,6 @@ def _batch_assets(contract, asset_ids, *, check_mount):
         except MalformedPath as error:
             broken[asset_id] = nested_message(error)
     return targets, offline, broken
-
-
-def _check_visual_repair(active, guard):
-    if not active():
-        raise InterruptedError()
-    guard.check()
 
 
 def _batch_checkpoint(contract, key: str) -> tuple[str, Path, dict]:

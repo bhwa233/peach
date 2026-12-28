@@ -9,7 +9,6 @@ from pathlib import Path
 from .job_recovery import resume
 from .web_library_processing import w_library_processing
 from .web_scraping import w_scraping_cover, w_scraping_amane_rebuild
-from .web_timeline_thumbnails import w_thumbnail_jobs
 from .web_follow import w_follow_check, w_follow_resolve
 from .web_feeds import w_feed_check
 from .web_wants import start_scrape, start_search
@@ -47,7 +46,6 @@ def restore(contract, track=lambda key, handler: handler, skip=()):
 
     handlers = {
         "library-processing": lambda body: w_library_processing(contract, body, resume=True),
-        "timeline-thumbnails": lambda body: w_thumbnail_jobs(contract, body),
         "scraping-cover": lambda body: w_scraping_cover(contract, body),
         "follow-check": lambda body: w_follow_check(contract, body),
         "feed-check": lambda body: w_feed_check(contract, body),

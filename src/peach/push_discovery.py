@@ -814,6 +814,9 @@ class PushDiscoveryService:
         from .scan import ingest_path
         result = ingest_path(self.db_path, location, path,
                              declared_roots=self.declared_roots, mounts=self.mounts, move_from=move_from)
+        # 文件登记已经提交。先让目录读到新增影片，不让 NAS 上的探测阻塞首页刷新。
+        if result.found and self.after_ingest:
+            self.after_ingest()
         # 附属文件按「处理完了」计：文件在，只是按规则不登记，不是「文件不在」。
         if result.found and not result.sidecar:
             self._measure(location, path)
@@ -821,8 +824,6 @@ class PushDiscoveryService:
             reattach_in(self.db_path, [result.asset_id] if result.new else [])
             if notify and result.new and not move_from and result.asset_id:
                 self._notify(result.asset_id)
-        if result.found and self.after_ingest:
-            self.after_ingest()
         return result.found
 
     def _notify(self, asset_id: int) -> None:

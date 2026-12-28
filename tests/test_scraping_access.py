@@ -292,8 +292,15 @@ class ScrapingAccessTests(unittest.TestCase):
         save(self.root, "javdb", {"cookie": "session=fixture"})
         request = {"source": "javdb", "verify_session": True}
         profile_url = "https://javdb.com/users/profile"
+        detector = b"<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
+        signed_in = b'<a href="/logout">Sign out</a>'
         for final_url, status, html, reason in (
-            (profile_url, 200, b'<a href="/logout">Sign out</a>', "ok"),
+            (profile_url, 200, signed_in, "ok"),
+            (profile_url, 200, signed_in + detector, "ok"),
+            (profile_url, 200, detector, "unexpected_page"),
+            (profile_url, 401, detector, "auth_required"),
+            (profile_url, 200, b'<title>Just a moment...</title>' + detector, "cloudflare_challenge"),
+            (profile_url, 200, b"<script src='/cdn-cgi/challenge-platform/h/b'></script>", "cloudflare_challenge"),
             (profile_url, 200, b'<form class="auth-view"><input type="password"></form>', "auth_required"),
             (profile_url, 200, b'<div class="modal"><form class="auth-view"><input type="password"></form></div>', "unexpected_page"),
             (profile_url, 403, b"", "unexpected_page"),
@@ -422,6 +429,16 @@ class ScrapingAccessTests(unittest.TestCase):
             transport.close()
             self.assertEqual(client.is_closed, owned)
             client.close()
+
+    def test_connection_check_distinguishes_a_detection_script_from_a_challenge(self):
+        contract = SimpleNamespace(follow_secrets_root=self.root)
+        page = b"<title>Catalog</title><script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
+        for headers, reason in (({}, "ok"), ({"Cf-Mitigated": "challenge"}, "cloudflare_challenge")):
+            with self.subTest(headers=headers), patch("peach.source_checks.SourceTransport") as factory:
+                factory.return_value.return_value = HttpResponse(200, headers, page, "https://javdb.com/")
+                result = w_scraping_check(contract, {"source": "javdb"})["results"][0]
+                self.assertEqual(result["reason"], reason)
+                self.assertEqual(result["ok"], reason == "ok")
 
     def test_connection_checks_classify_failures_and_store_only_diagnostics(self):
         from peach.scraping_access import source_checks

@@ -1,3 +1,4 @@
+import { releaseTabs, type ReleaseTab } from './release-center';
 import { ReleaseCalendar } from './release-calendar';
 /* 关注页 `/follow`：页头、创作者与题材两排、两排的筛选玻璃、交集条、卡片列表与底栏（ADR-0031 第 10g 步）。
  *
@@ -15,6 +16,7 @@ import { icon, leadingGraphemes, requestErrorMessage } from '@peach/legacy/core'
 import { tagLabel } from '@peach/legacy/tags';
 
 import { Button, ButtonLink } from '@/components/base/buttons/button';
+import { BoardTabs } from '../components/board-tabs';
 import { EmptyState } from '../components/empty-state';
 
 import { apiGet, apiSend } from '../../api';
@@ -46,7 +48,7 @@ import { authorAvatarHtml, followAuthorEntity, followAuthorName, sourceMark } fr
 import {
   FOLLOW_AUTO_LOAD_LIMIT, FOLLOW_CREDENTIALS_KEY, FOLLOW_FEED_SORTS, FOLLOW_FILTERS, FOLLOW_TAGS_FIRST,
   FOLLOW_WORKS_FIRST,
-  collectionItems, dropCondition, fetchFollowCredentials, followConditions, followFeedQuery, groupMediaKinds, itemForMedia,
+  collectionItems, followTab, useReleaseSummary, dropCondition, fetchFollowCredentials, followConditions, followFeedQuery, groupMediaKinds, itemForMedia,
   mergedPage, randomOrder, sortAriaLabel, backfillState, withStatus, beginFollowItemWrite, finishFollowItemWrite,
   type FollowCondition, type FollowConditionKind, type FollowContext, type FollowDrawer, type FollowFeedProps, type FollowGroup, type FollowPage, type FollowSource,
   type FollowJobState, type FollowView, type FollowWorkRow,
@@ -121,6 +123,26 @@ function useFacets(data: FollowPage | null, view: FollowView, seed: number) {
 type Facets = ReturnType<typeof useFacets>;
 
 export function FollowFeedPage(props: FollowFeedProps) {
+  const tab = followTab(props.view);
+  const summary = useReleaseSummary();
+  const change = (key: ReleaseTab) => props.actions.route({
+    seed: props.view.seed, sort: 'new', dir: 'desc', media: 'videos', status: '', tags: [],
+    author: '', provider: '', work: '', durMin: 0, durMax: 0, ...(key === 'releases' ? {} : { tab: key }),
+  });
+  return <>
+    <div data-release-tabs="" className="peach-react pt-3 pr-4">
+      <BoardTabs label={t('catalog:releases.navigation')} value={tab} onChange={change}
+        tabs={releaseTabs.map(value => ({
+          value, label: t('catalog:releases.' + value),
+          badge: value === 'releases' && summary.data?.unread ? summary.data.unread : null,
+        }))} />
+    </div>
+    {tab === 'posts' || !props.releaseCards ? <Posts {...props} /> :
+      <ReleaseCalendar summary={summary} cards={props.releaseCards} mode={tab} change={change} />}
+  </>;
+}
+
+function Posts(props: FollowFeedProps) {
   const { view, seed, revision, actions } = props;
   const query = followFeedQuery(view, revision);
   const result = useInfiniteQuery(query);
@@ -189,7 +211,6 @@ export function FollowFeedPage(props: FollowFeedProps) {
         : <Note tone={job.view.tone}>{job.view.message}</Note>}</div> : null}
       {credentialsResult.isError ? <RetryNote message={t('follow:followFeed.credentialStatusFailed')} onRetry={() => { void credentialsResult.refetch() }} /> : null}
       {!job.busy && job.report ? <Note tone="neutral" title={t('follow:followFeed.checkResults')}>{job.report}</Note> : null}
-      <ReleaseCalendar />
       <div data-follow-feed="" data-select-mode={props.selectMode ? '' : undefined}>
         <Head>
           {facets.sources.length ? (
