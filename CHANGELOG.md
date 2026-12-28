@@ -16,6 +16,17 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.28.2] - 2026-12-28
+
+### Added / 新增
+
+- **Interface**: Most played combines plays across versions of the same title and shows your top 100 (#21). / **界面**：热门作品按本馆累计播放次数展示前 100 部，同番号的版本合并统计（#21）。
+- **Following**: Set a minimum title count and solo appearance rules for automatic follows, or unfollow performers from the context menu (#20). / **关注**：自动关注可设置馆藏作品数和单体条件，右键菜单可取消关注艺人（#20）。
+
+### Changed / 变更
+
+- **Interface**: Discover replaces JAV in the sidebar and opens For me by default, with a shortcut to your JAV collection (#21). / **界面**：侧边栏「JAV」改为「发现」，默认打开「为我推荐」，右上角可直达 JAV 馆藏（#21）。
+
 ## [2026.12.28.1] - 2026-12-28
 
 ### Changed / 变更
@@ -1750,7 +1761,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.1...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.2...HEAD
+[2026.12.28.2]: https://github.com/bhwa233/peach/compare/v2026.12.28.1...v2026.12.28.2
 [2026.12.28.1]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...v2026.12.28.1
 [2026.12.27.9]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...v2026.12.27.9
 [2026.12.27.8]: https://github.com/bhwa233/peach/compare/v2026.12.27.7...v2026.12.27.8
