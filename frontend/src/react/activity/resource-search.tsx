@@ -111,6 +111,9 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
   const metadataRequest = useRef<AbortController | null>(null);
   const lastQuery = useRef('');
   useEffect(() => () => metadataRequest.current?.abort(), []);
+  const requestResources = (query: URLSearchParams, signal: AbortSignal) =>
+    apiGet<Result>(`/api/resources/search?${query}`,
+      versionsOnly ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : signal);
   const search = () => {
     if (!code.trim() || action.busy) return;
     const query = new URLSearchParams({ code: code.trim(), goal });
@@ -132,7 +135,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
     const requested = code.trim();
     onSearch?.(requested);
     metadataRequest.current?.abort();
-    void action.run('search', (signal) => apiGet<Result>(`/api/resources/search?${query}`, signal), (next) => {
+    void action.run('search', signal => requestResources(query, signal), (next) => {
       setResult(next);
       setSearched(requested);
     });
@@ -207,7 +210,7 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
     reviewAction.cancel();
     setReviewResult(null);
     query.set('retry_source', source);
-    void action.run(source, (signal) => apiGet<Result>(`/api/resources/search?${query}`, signal), next => {
+    void action.run(source, signal => requestResources(query, signal), next => {
       if (next.state === 'busy') {
         action.setError(codedText(next, 'error'));
         return;
@@ -249,8 +252,13 @@ export function ResourceSearch({ initialCode, reason, choose, onSearch, onWork, 
         <Input label={t('manage:resourceSearch.maxSize')} inputMode="decimal" value={max} onChange={setMax} />
       </div>
       </>}
-      {action.busy === 'search' ? <Help role="status">{t('manage:resourceSearch.searching')}</Help> : null}
-      {versionsOnly && (action.error || result?.error) ? <Button type="submit" size="small" variant="secondary">{t('shell:shared.retry')}</Button> : null}
+      {action.busy === 'search' ? <div className="flex items-center justify-between gap-2">
+        <Help role="status">{t('manage:resourceSearch.searching')}</Help>
+        {versionsOnly && <Button type="button" size="small" variant="secondary" onClick={action.cancel}>
+          {t('shell:shared.cancel')}</Button>}
+      </div> : null}
+      {versionsOnly && !action.busy && (!result || action.error || result.error) ?
+        <Button type="submit" size="small" variant="secondary">{t('shell:shared.retry')}</Button> : null}
       {action.error ? <ErrorText>{action.error}</ErrorText> : null}
       {result?.error ? <Note tone="error" action={result.error_code === 'labels.resourceSearch.noIndexer' ?
         <ButtonLink variant="secondary" size="small" href="/settings/subscriptions#sources-indexers">
