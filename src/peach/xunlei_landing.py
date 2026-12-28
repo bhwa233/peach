@@ -52,8 +52,8 @@ class CompletionLog:
                 active[token] = old or {"state": "watch" if recent else "existing"}
         # 短暂掉线、空列表或翻页不应丢失尚在下载的记录。
         for token, previous in self.rows.items():
-            if len(active) >= 600:
-                break
+            if len(active) >= 600 and not previous.get("collect"):
+                continue
             active.setdefault(token, previous)
         self.rows = active
         return [t for t in tasks if t.get("id") and t.get("status") == "completed" and

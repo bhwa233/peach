@@ -12,6 +12,8 @@
 /* ── 网格 ──
  * 目录列表是一叠：连续的一段视频合成一格网格，竖屏带插进来时从行边界剪开，上下两半各是
  * 一段。列距 16px 是给悬停面留的：卡片悬停时底色往盒外多铺 8px，列距再窄就顶到邻卡。 */
+/* 框选区向外延伸 16px，网格右侧需留出同等空间，避免撑宽页面。 */
+#main:has([data-media-grid]) { padding-inline-end: 16px; }
 .peach-react [data-media-sections] { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 [data-rectangle-area] { position: relative; }
 [data-rectangle-select]:not([data-board-data-table]),

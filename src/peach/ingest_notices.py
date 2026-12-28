@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import secrets
 import threading
 import time
@@ -23,6 +24,8 @@ class IngestNotices:
     def __init__(self, limit: int = LIMIT):
         self._lock = threading.Lock()
         self._items: deque[dict] = deque(maxlen=limit)
+        self._listeners = {}
+        self._closing = False
         self._next = 1
         self.epoch = secrets.token_hex(4)
 
@@ -33,6 +36,36 @@ class IngestNotices:
             self._items.append({"id": self._next, "kind": kind, "asset_id": asset_id,
                                 "label": str(label or "").strip()[:120], "at": int(time.time())})
             self._next += 1
+
+        self.changed()
+
+    def changed(self) -> None:
+        """只发出目录已变更信号。逐片详情仍由已鉴权的结果接口提供。"""
+        with self._lock:
+            for event, loop in self._listeners.items():
+                loop.call_soon_threadsafe(event.set)
+
+    def stop_streams(self):
+        # Uvicorn 等待在途响应结束后才退出，必须先唤醒尚未收到入库事件的页面。
+        with self._lock:
+            self._closing = True
+        self.changed()
+
+    async def events(self):
+        event = asyncio.Event()
+        with self._lock:
+            self._listeners[event] = asyncio.get_running_loop()
+        try:
+            yield ": connected\n\n"
+            while not self._closing:
+                await event.wait()
+                if self._closing:
+                    break
+                event.clear()
+                yield "data: catalog\n\n"
+        finally:
+            with self._lock:
+                del self._listeners[event]
 
     def snapshot(self) -> dict:
         with self._lock:

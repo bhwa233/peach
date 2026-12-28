@@ -4333,6 +4333,7 @@
     },
     "processingTraffic": {
       "metadata": "影片资料",
+      "covers": "封面",
       "previews": "预览与封面",
       "temporary": "临时文件",
       "mountUnobserved": "挂载缓存与预读未观测",

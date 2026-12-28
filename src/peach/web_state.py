@@ -264,8 +264,6 @@ class WebContract:
         self.face_models_job = self._job("PeachFaceModelsJob", "face-models")
         self.library_processing_job = self._job(
             "PeachLibraryProcessingJob", "library-processing")
-        self.thumbnail_job = self._job(
-            "PeachTimelineThumbnailJob", "timeline-thumbnails")
         self.resource_apply_job = self._job("PeachResourceApplyJob", "resource-apply")
         self.media_repair_job = self._job("PeachMediaRepairJob", "media-repair")
         # 整理（ADR-0039）：同一时间只跑一批，互斥由这个任务自己的键提供。
@@ -522,7 +520,6 @@ class WebContract:
         self.follow_job.stop()
         self.scraping_cover_job.stop()
         self.library_processing_job.stop()
-        self.thumbnail_job.stop()
         self.follow_resolve_job.stop()
         self.taste_refresh_job.stop()
         self.link_prune_job.stop()

@@ -62,7 +62,7 @@ import { prefetchPlayerMemory } from '../../player/memory';
 import { prefetchDetailStreamSource } from '../../player/stream';
 import { isPlayerGuidePreview } from '../../player/guide-preview';
 import { queryClient } from '../query';
-import { missingPreviewIds } from '../library-processing/library-completion';
+import { missingCoverIds } from '../library-processing/library-completion';
 import { DeferredComponent } from '../router/deferred-component';
 import { routeChunk } from '../router/route-chunk';
 import {
@@ -596,7 +596,7 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
   const readOnly = write.readOnly;
   const showExternal = (item.medium || 'video') === 'video' && !online && !String(item.name || '').toLowerCase().endsWith('.iso');
   const hasJavdb = Boolean(item.javdb_links?.work || item.javdb_links?.performers?.length);
-  const missingPreviews = missingPreviewIds([item], helpers.javImage());
+  const missingCovers = missingCoverIds([item], helpers.javImage());
   return (
     <div data-stage-side="" data-item-side="">
       <div data-stage-side-content="">
@@ -677,8 +677,8 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
         ) : null}
         <Identity item={item} helpers={helpers} actions={actions} />
         <Tags item={item} helpers={helpers} actions={actions} />
-        <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion} when={missingPreviews.length > 0}
-          props={{ assetIds: missingPreviews, onComplete: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) } }} />
+        <DeferredComponent chunk={libraryCompletionChunk} pick={pickLibraryCompletion} when={missingCovers.length > 0}
+          props={{ assetIds: missingCovers, onComplete: () => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }) } }} />
         {showReviews && item.is_jav && item.code ? <DeferredComponent key={item.code} chunk={reviewsChunk} pick={pickReviews}
           props={{ code: item.code, released: item.release_date ?? undefined, defaultOpen: true }} /> : null}
       </div>

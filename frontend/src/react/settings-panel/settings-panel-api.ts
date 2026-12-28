@@ -35,7 +35,6 @@ export interface PanelSettings {
   interfaceLanguage: InterfaceLanguageChoice;
   systemLanguage: InterfaceLanguage | null;
   homeTiers: boolean;
-  homePreviewOnly: boolean;
   gridColumns?: number;
   containHomeScroll: boolean;
   completionPrompt: boolean;
@@ -78,7 +77,7 @@ export type SettingsEffect =
   | 'batchSize' | 'defaultSort' | 'sortDirection' | 'hoverDelay' | 'hoverPreview' | 'seekSeconds'
   | 'groupCollapse' | 'feedCompilations' | 'miniplayer' | 'javImage'
   | 'searchHistoryLimit' | 'performerNameLanguage'
-  | 'homeTiers' | 'homePreviewOnly'
+  | 'homeTiers'
   | 'gridColumns'
   | 'containHomeScroll'
   | 'searchRecommendations';

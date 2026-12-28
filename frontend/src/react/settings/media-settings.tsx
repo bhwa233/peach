@@ -5,7 +5,6 @@
  *
  * 校验原因由服务端按字段给（400 的 `errors`），页面写回原位，不在前端复制一份路径与端口的判定。 */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '@/components/base/buttons/button';
 import { LinkButton } from '@/components/base/buttons/link-button';
@@ -25,11 +24,10 @@ import { CloudDriveGuide } from './clouddrive-guide';
 import { useMissingMountDependencies } from './use-mount-dependencies';
 import { CloudProxySettings } from './cloud-proxy-settings';
 import { CONFIGURATION_KEY, fetchConfiguration } from './configuration';
-import { MEDIA_PROCESSING_KEY, fetchMediaProcessing } from '../settings-panel/settings-data';
 import { ConfigurationContents } from './configuration-contents';
 import { useCheckReceipt } from './use-check-receipt';
 import { CodePatternSettings } from './code-pattern-settings';
-import { MediaProcessingSettings, PlaybackTranscodeSettings } from './media-processing-settings';
+import { PlaybackTranscodeSettings } from './media-processing-settings';
 import { TaskSpeedSettings } from './service-preferences';
 import {
   FolderField, FolderFieldLine, FolderRow, isCloudSource, MEDIA_SOURCES, MediaReadPolicy, MediaReadPolicyHelp, SourceSelect, sourceMark,
@@ -141,7 +139,6 @@ export function MediaSettings({ data, receipt, active = true }: ConfigurationGro
     available && data.push_discovery && { id: 'library-discovery', label: t('settings:fileDiscovery.title'),
       content: <PushDiscoveryForm initial={data.push_discovery} receipt={receipt} /> },
     { id: 'library-code-patterns', label: t('settings:codePatterns.title'), content: <CodePatternSettings receipt={receipt} /> },
-    { id: 'library-video-previews', label: t('settings:videoPreviews.title'), content: <MediaProcessingSettings receipt={receipt} /> },
     { id: 'library-transcoding', label: t('settings:transcoding.title'), content: <PlaybackTranscodeSettings receipt={receipt} /> },
     { id: 'library-task-speed', label: t('settings:taskSpeed.title'), content: <TaskSpeedSettings receipt={receipt} /> },
   ]} />;
@@ -154,8 +151,6 @@ function MediaForm({ data, receipt, active }: ConfigurationGroupProps & { active
   });
   const [removedLogins, setRemovedLogins] = useState<Set<string>>(new Set());
   /* 「视频预览」卡的开关和这里共用一份查询缓存：那边一关，自定义步骤里的九宫格当场变灰。 */
-  const processing = useQuery({ queryKey: MEDIA_PROCESSING_KEY, queryFn: ({ signal }) => fetchMediaProcessing(signal) }, queryClient);
-  const previewsOff = processing.data?.metadata_only === true;
   const [requireReadPolicy, setRequireReadPolicy] = useState(false);
   const [failure, setFailure] = useState('');
   const [smbResults, setSmbResults] = useState<Record<number, { message: string; directories: string[] }>>({});
@@ -291,7 +286,7 @@ function MediaForm({ data, receipt, active }: ConfigurationGroupProps & { active
                     })} />
                 </div>
                 {preset === 'custom'
-                  ? <StageChooser name={name} value={stagesOf(library)} previewsOff={previewsOff}
+                  ? <StageChooser name={name} value={stagesOf(library)}
                     onChange={(value) => editLibrary(first, { library_stages: AUTO_STAGES.filter(stage => value.includes(stage)).join(',') })} />
                   : null}
                 <div data-library-folders="" role="group" aria-label={t('settings:mediaLibraries.directoriesLabel', { name })}>

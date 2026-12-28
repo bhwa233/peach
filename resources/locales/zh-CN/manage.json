@@ -441,6 +441,7 @@
     "cancelTitle": "取消任务「扫描与采集」"
   },
   "processingNotice": {
+    "registered": "已登记 {{count, number}} 部影片",
     "collapseDetails": "收起任务详情",
     "currentStageName": "当前阶段 · {{stage}}",
     "expandDetails": "展开任务详情",
@@ -1462,6 +1463,7 @@
       "ingested": "已入库",
       "upgrade": "可洗版 ({{reason}})",
       "duplicate": "Peach 已有同番号",
+      "partial": "部分入库 · 待核对",
       "readyToIngest": "待入库",
       "untracked": "未入库",
       "followed": "已关注",

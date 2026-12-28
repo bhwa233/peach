@@ -1,13 +1,11 @@
-/* 设置偏好与 Peach 配置的五份服务端数据，各一个 Query 键。
+/* 设置偏好与 Peach 配置的四份服务端数据，各一个 Query 键。
  *
  * - `['settings']`：跟数据库走、所有访问端同一份的那几项（`/api/settings`，`src/peach/web_settings.py`）。
  *   面板每次打开都重取一次，取回来交给壳对账（`host.syncRemote`）：界面偏好的真相仍是壳里那一份
  *   `appSettings`，这个键只是数据库那边的快照。写入同样走这个端点，成功后回来的整份写回这个键。
  * - `['follow-schedule']`：这台机器上关注自动更新的档位与上次运行状态。
  * - `['feed-schedule']`：订阅源定时拉取的档位与上次运行状态，形状同上，只读。
- * - `['thumbnail-jobs']`：视频缩略图采集的档位与状态。档位跟着机器走，不存在浏览器里。
- * - `['media-processing']`：这台机器生成预览的开关与抽帧、转码的编解码方式。配置页「视频预览」与
- *   「视频播放」两张卡读写同一份。
+ * - `['media-processing']`：这台机器的播放转码与画质设置。
  *
  * 面板常驻不卸载，每次打开重取设置；Peach 配置在挂载时重取各自的数据。 */
 import type { InterfaceLanguageChoice } from '../../i18n';
@@ -25,20 +23,16 @@ import { PROFILE_SETTINGS_KEY, type TableLayout, type TableLayoutChange } from '
 export const SETTINGS_URL = '/api/settings';
 export const FOLLOW_SCHEDULE_URL = '/api/follow/schedule';
 export const FEED_SCHEDULE_URL = '/api/feeds/schedule';
-export const THUMBNAIL_JOBS_URL = '/api/thumbnail-jobs';
 
 export const SETTINGS_KEY = PROFILE_SETTINGS_KEY;
 export const settingsMutationKey = (scope: string) => [...SETTINGS_KEY, scope] as const;
 export const FOLLOW_SCHEDULE_KEY = ['follow-schedule'] as const;
 export const FEED_SCHEDULE_KEY = ['feed-schedule'] as const;
-export const THUMBNAIL_JOBS_KEY = ['thumbnail-jobs'] as const;
 export const MEDIA_PROCESSING_URL = '/api/media-processing';
 export const MEDIA_PROCESSING_KEY = ['media-processing'] as const;
 
 /** `/api/media-processing` 的整份；写入只送改了的那一项，回来的仍是整份。 */
 export interface MediaProcessingPolicy {
-  metadata_only: boolean;
-  preview_acceleration?: 'auto' | 'software';
   playback_acceleration?: 'auto' | 'software';
   /** 播放转码的画质上限（短边像素），0 为原画。 */
   playback_max_height?: number;
@@ -95,19 +89,11 @@ export interface FollowScheduleStatus {
   consecutive_failures?: number;
 }
 
-export interface ThumbnailJobStatus {
-  mode: string;
-  status: 'idle' | 'running' | 'failed' | 'complete' | string;
-  stopped?: string;
-}
-
 export const fetchSettings = (signal?: AbortSignal) => apiGet<SyncedSettings>(SETTINGS_URL, signal);
 export const fetchFollowSchedule = (signal?: AbortSignal) =>
   apiGet<FollowScheduleStatus>(FOLLOW_SCHEDULE_URL, signal);
 export const fetchFeedSchedule = (signal?: AbortSignal) =>
   apiGet<FollowScheduleStatus>(FEED_SCHEDULE_URL, signal);
-export const fetchThumbnailJobs = (signal?: AbortSignal) =>
-  apiGet<ThumbnailJobStatus>(THUMBNAIL_JOBS_URL, signal);
 
 /** 打开偏好弹窗时重取共享设置；采集状态由 Peach 配置中的控件读取。 */
 export function refreshPanelData(client: QueryClient = queryClient): Promise<SyncedSettings | null> {
@@ -159,10 +145,3 @@ export function useRunSchedule(kind: keyof typeof SCHEDULE_RUNS) {
 /** 调度正在跑时三秒重取一次，跑完就停，失败原因随之出现或消失；读失败按连续失败次数退避。
  *  直接作 `refetchInterval`。 */
 export const schedulePollInterval = withBackoff<FollowScheduleStatus>((data) => (data?.running ? 3_000 : false));
-
-export function useSaveThumbnailMode() {
-  return useMutation({
-    mutationFn: (mode: string) => apiSend<ThumbnailJobStatus>(THUMBNAIL_JOBS_URL, { mode }),
-    onSuccess: (status) => queryClient.setQueryData(THUMBNAIL_JOBS_KEY, status),
-  });
-}

@@ -150,7 +150,7 @@ export async function getBarsData(context){
   if(context.type==='home'&&state.state)facetParams.set('state',state.state);
   if(context.type!=='item'){
     const filters=entityState.activeFilterState();
-    ['loc','creator','performer','studio','tag','tag_match','quality','edition','subtitles','upgrade','edition_match','len','dur_min','dur_max','orient','region','year','q','thumb','folder','folder_recursive','translation_missing','column_filters',...CATALOG_ANY_KEYS].forEach(key=>{
+    ['loc','creator','performer','studio','tag','tag_match','quality','edition','subtitles','upgrade','edition_match','len','dur_min','dur_max','orient','region','year','q','folder','folder_recursive','translation_missing','column_filters',...CATALOG_ANY_KEYS].forEach(key=>{
       if(filters[key])facetParams.set(key,filters[key]);
     });
     if(preferencesState.appSettings.groupCollapse===false)facetParams.set('grouped','0');
@@ -252,7 +252,6 @@ export function catalogFilterActions(){
     currentHref:()=>{
       const href=new URL(homePath(),location.origin);
       href.searchParams.set('loc',state.loc||'');
-      href.searchParams.set('thumb',state.thumb||'0');
       href.searchParams.set('sort',state.sort||'');
       href.searchParams.set('dir',state.dir||'');
       return href.pathname+href.search;
@@ -282,8 +281,6 @@ export function catalogFilterActions(){
       state.sort=sort;state.dir=dir;notifyShell();replaceCatalogAddress();
     },
     reshuffle:()=>refreshAll(),
-    /* 读数旁的「显示全部」：这一次看全部，地址里不再带 `thumb`；回首页、刷新后按设置重新只看有预览图的。 */
-    showAll:()=>{state.thumb='0';notifyShell();paintCatalogFilter({previewOnly:false});replaceCatalogAddress()},
     setLayout:value=>{if(javActive())setJavLayout(value);else setHomeLayout(value)},
     /* 每排各记各的页号：两排的长度不一样，共用一个计数会让先到头的那排替另一排把页翻过去。
        页号跟着这一份名单走，`buildBars` 换名单时从头数起。两排翻到同一页时由 `fetchTopsPage` 共用一次请求。 */
@@ -306,7 +303,7 @@ export function catalogLayoutProp(){
 
 export function catalogHeadProps(){
   return {sorts:sortKeys(state.sort,state.dir),layout:catalogLayoutProp(),
-    state:state.state||'',query:state.q||'',trash:state.state==='trash',previewOnly:state.thumb==='1'&&state.state!=='trash'};
+    state:state.state||'',query:state.q||'',trash:state.state==='trash'};
 }
 
 export function catalogTags(filters){

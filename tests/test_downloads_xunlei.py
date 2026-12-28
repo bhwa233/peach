@@ -407,6 +407,40 @@ class XunleiWebEndpointsTests(unittest.TestCase):
         self.assertEqual(CompletionLog(self.root, cfg).pending([complete]), [])
         self.assertNotIn(str(folder), log.path.read_text(encoding="utf-8"))
 
+    def test_directory_requires_every_video_and_completed_status(self):
+        from peach.web_xunlei import annotate_tasks_with_library
+        folder = self.root / "collection"
+        folder.mkdir()
+        files = [folder / name for name in ("EXM-101.mp4", "EXM-101.4K.mp4")]
+        for path in files:
+            path.write_bytes(b"video")
+        task = dict(name="collection", local_path=str(folder), status="completed")
+        for path in files:
+            self.assertNotEqual(annotate_tasks_with_library(self.contract, [task])[0]["peach_status"], "ingested")
+            with self.contract.write_transaction() as conn:
+                conn.execute("INSERT INTO asset(location,path,name,size,mtime,medium,code) "
+                             "VALUES ('local',?,?,5,'2026-12-21','video','EXM-101')", (str(path), path.name))
+        self.assertEqual(annotate_tasks_with_library(self.contract, [task])[0]["peach_status"], "ingested")
+        (folder / "more.mp4").write_bytes(b"video")
+        self.assertEqual(annotate_tasks_with_library(self.contract, [task])[0]["peach_status"], "partial")
+        task.update(status="running", local_path=str(files[0]))
+        self.assertNotEqual(annotate_tasks_with_library(self.contract, [task])[0]["peach_status"], "ingested")
+        task.update(name="EXM-101.4K.mp4", local_path="")
+        self.assertEqual(annotate_tasks_with_library(self.contract, [task])[0]["peach_status"], "duplicate")
+
+    def test_busy_collection_preserves_only_the_downloads_waiting_for_metadata(self):
+        watcher = XunleiAutoIngestWatcher(self.contract)
+        log = mock.Mock(rows={"a": {"state": "done", "collect": 7}, "b": {"state": "done", "collect": 8}})
+        with mock.patch("peach.library_new_assets.pending", return_value=[7, 99]), mock.patch(
+                "peach.web_library_processing._current", side_effect=[{"status": "paused"}, {}]), mock.patch(
+                "peach.web_library_processing.w_library_processing") as start:
+            watcher._collect_pending(log)
+            start.assert_not_called()
+            self.assertEqual(log.rows["a"]["collect"], 7)
+            watcher._collect_pending(log)
+            start.assert_called_once_with(self.contract, {"stage": "collect", "asset_ids": [7]}, automatic=True)
+            self.assertNotIn("collect", log.rows["a"])
+
     def test_completed_task_notifies_follow_only_for_an_ingested_asset(self):
         path = self.root / "EXM-391.mp4"
         path.write_bytes(b"sample")

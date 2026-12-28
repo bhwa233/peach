@@ -112,7 +112,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = allTasks.filter((task) => {
-      if (tab === 'pending' && task.peach_status !== 'ready_to_ingest') return false;
+      if (tab === 'pending' && task.peach_status !== 'ready_to_ingest' && task.peach_status !== 'partial') return false;
       if (tab === 'upgrade' && !task.upgrade_reason) return false;
       if (tab === 'duplicates' && task.peach_status !== 'duplicate') return false;
       if (tab === 'check' && !(task.status === 'completed' && task.peach_status === 'untracked')) return false;
@@ -742,10 +742,10 @@ function TaskRow({
                 </Button>
               ) : null}
             </>
-          ) : task.peach_status === 'ready_to_ingest' ? (
+          ) : task.peach_status === 'ready_to_ingest' || task.peach_status === 'partial' ? (
             <>
               <span className="whitespace-nowrap rounded-md border border-status-yellow-text/30 bg-status-yellow-background px-2 py-0.5 text-caption-2-regular font-medium text-status-yellow-text">
-                {t('manage:xunlei.peach.readyToIngest')}
+                {task.peach_status === 'partial' ? t('manage:xunlei.peach.partial') : t('manage:xunlei.peach.readyToIngest')}
               </span>
               <Button size="xs" variant="ghost"
                 type="button"
@@ -823,7 +823,7 @@ function TaskRow({
               onClick={onResume}
               title={t('manage:xunlei.actions.resume')}
               aria-label={t('manage:xunlei.actions.resume')} />
-          ) : task.peach_status === 'ready_to_ingest' ? (
+          ) : task.peach_status === 'ready_to_ingest' || task.peach_status === 'partial' ? (
             <IconButton size="small" icon={RiFolderDownloadLine}
               type="button"
               disabled={busy}

@@ -512,53 +512,6 @@ class MediaIoTests(unittest.TestCase):
         self.assertEqual(result, ('ABW-101', True, None, []))
         self.assertTrue(issues.call_args.kwargs['retryable'])
 
-    def test_preview_frames_share_one_deadline(self):
-        video = self.root / 'video.mp4'
-        video.write_bytes(b'video')
-        row = dict(id=1, name=video.name, path=str(video), duration=30, location='local')
-        config = self.config
-        resolver = Mock()
-        resolver.ffmpeg.return_value = SimpleNamespace(path=Path('ffmpeg'))
-        now, budgets = [100.0], []
-        def capture(*_args, **options):
-            budgets.append(options['timeout'])
-            now[0] += options['timeout']
-            return True
-        with patch.object(library_processing.time, 'monotonic', side_effect=lambda: now[0]), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=capture), \
-                self.assertRaises(library_processing._PreviewCaptureError) as caught:
-            library_processing._generate_preview(config, row, Mock(), resolver, progress=lambda: None)
-        self.assertEqual(budgets, [45, 45, 30])
-        self.assertEqual(caught.exception.diagnostics['reason'], 'timeout')
-
-    def test_preview_timeout_continues_and_only_success_gets_checkpoint(self):
-        rows = [dict(id=index, name=f'{index}.mp4', path=str(self.root / f'{index}.mp4'), location='local')
-                for index in (1, 2)]
-        issue, checkpoint = Mock(), Mock()
-        with patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch.object(library_processing, '_generate_preview', side_effect=[TimeoutError('timed out'), True]):
-            made = library_processing._generate_previews(self.config, rows, Mock(), update=Mock(),
-                issue=issue, guard=Mock(), checkpoint=checkpoint)
-        self.assertEqual(made, 1)
-        self.assertEqual(issue.call_args.args[0]['id'], 1)
-        checkpoint.assert_called_once_with(rows[1])
-
-    def test_preview_progress_write_failure_stops_the_batch(self):
-        row = dict(id=1, name='video.mp4', path=str(self.root / 'video.mp4'), location='local')
-        issue = Mock()
-        def capture(_config, _row, _database, _resolver, *, progress):
-            progress()
-            return True
-        with patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch.object(library_processing, '_generate_preview', side_effect=capture), \
-                self.assertRaises(library_processing._ProcessingPersistenceError):
-            library_processing._generate_previews(self.config, [row], Mock(),
-                update=Mock(side_effect=[None, PermissionError('Permission denied')]), issue=issue, guard=Mock())
-        issue.assert_not_called()
-
 
 class BoundedReadTests(unittest.TestCase):
     """请求路径上的挂载读取：到期就回，卡住的挂载不再多开线程。"""

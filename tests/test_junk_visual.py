@@ -11,10 +11,9 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw, ImageFont
 
-from peach import image_ocr, junk, junk_visual, library_processing
+from peach import image_ocr, junk, junk_visual
 from peach.image_ocr import ImageReader, OcrUnavailable
 from peach.repository import LedgerDatabase
-from peach.settings_file import PeachConfig
 from peach.web_batch import q_ads, w_batch
 from peach.web_contract import WebContract
 from support.ledger import fresh_ledger
@@ -173,83 +172,6 @@ class VisualEvidenceTests(TestCase):
         with self.assertRaises(InterruptedError):
             junk_visual.analyse(self.database, self.row(), reader, checkpoint=Mock(side_effect=InterruptedError))
         self.assertFalse(junk_visual.cache_path(self.database).exists())
-
-    def test_cached_preview_processing_runs_analysis_and_retries_recognition_failure(self):
-        config = PeachConfig(self.root, self.root / 'config.toml', present=True)
-        checked, issue = Mock(), Mock()
-        with patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch.object(library_processing, '_generate_preview', return_value=False), \
-                patch.object(ImageReader, 'read', return_value=[PROMO] * 9):
-            made = library_processing._generate_previews(config, [self.row()], self.database,
-                update=Mock(), issue=issue, guard=Mock(), checkpoint=checked)
-        self.assertEqual(made, 0)
-        checked.assert_called_once()
-        issue.assert_not_called()
-        self.assertEqual(q_ads(self.contract)['total'], 1)
-        Image.new('RGB', (481, 270), 'green').save(self.snapshot)
-        checked.reset_mock()
-        with patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch.object(library_processing, '_generate_preview', return_value=False), \
-                patch.object(ImageReader, 'read', side_effect=OcrUnavailable('engine missing')):
-            library_processing._generate_previews(config, [self.row()], self.database,
-                update=Mock(), issue=issue, guard=Mock(), checkpoint=checked)
-        checked.assert_not_called()
-        self.assertTrue(issue.call_args.kwargs['retryable'])
-
-    def test_unavailable_engine_is_tried_once_per_batch_and_reported_once(self):
-        with self.database.write_transaction() as connection:
-            connection.execute('INSERT INTO asset(id,location,path,name,medium,size,duration,snapshot_path) '
-                               'VALUES(2,?,?,?,?,?,?,?)', ('local', r'R:\media\other.mp4', 'other.mp4', 'video',
-                                                        8 * 1024**2, 90, str(self.snapshot)))
-        with self.database.read_connection() as connection:
-            rows = [dict(row) for row in connection.execute('SELECT * FROM asset ORDER BY id')]
-        config = PeachConfig(self.root, self.root / 'config.toml', present=True)
-        issue = Mock()
-        with patch.dict(image_ocr._unavailable, clear=True), \
-                patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
-                patch.object(library_processing, 'metadata_only', return_value=False), \
-                patch.object(library_processing, '_generate_preview', return_value=False), \
-                patch.object(ImageReader, '_read',
-                             side_effect=OcrUnavailable('language unavailable', engine=True)) as engine, \
-                patch('peach.remote_reporting.capture') as capture:
-            library_processing._generate_previews(config, rows, self.database,
-                update=Mock(), issue=issue, guard=Mock())
-        engine.assert_called_once()
-        capture.assert_called_once()
-        self.assertEqual(issue.call_count, 2)
-        self.assertTrue(all(call.kwargs['retryable'] for call in issue.call_args_list))
-
-    def test_qr_failure_preserves_preview_and_retries_incomplete_evidence(self):
-        import cv2
-
-        detector = Mock()
-        detector.detectAndDecode.side_effect = [
-            cv2.error('empty image'), *[('', None, None)] * 8,
-        ]
-        config = PeachConfig(self.root, self.root / 'config.toml', present=True)
-        checked, issue = Mock(), Mock()
-        with (
-            patch.object(cv2, 'QRCodeDetector', return_value=detector),
-            patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}),
-            patch.object(library_processing, 'metadata_only', return_value=False),
-            patch.object(library_processing, '_generate_preview', return_value=True),
-            patch.object(ImageReader, 'read', return_value=[PROMO] * 9),
-        ):
-            made = library_processing._generate_previews(config, [self.row()], self.database,
-                update=Mock(), issue=issue, guard=Mock(), checkpoint=checked)
-        self.assertEqual(made, 1)
-        checked.assert_called_once()
-        issue.assert_not_called()
-        result = junk_visual.read(self.database, 1)[1]
-        self.assertEqual(result['verdict'], 'incomplete')
-        self.assertEqual([frame['index'] for frame in result['frames']], list(range(1, 9)))
-        self.assertTrue(all(call.args[0].size > 0 for call in detector.detectAndDecode.call_args_list))
-
-        entry, reader = self.analyse([PROMO] * 9)
-        reader.read.assert_called_once()
-        self.assertEqual(entry['verdict'], 'candidate')
 
     def test_invalid_saved_evidence_is_reported_as_unavailable(self):
         self.analyse([PROMO] * 9)

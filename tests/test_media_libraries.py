@@ -139,9 +139,9 @@ class MediaIdentityTests(unittest.TestCase):
         settings_file.write(media_identity.configure_sources(config, rows, windows=True), force=True)
         loaded = settings_file.load_config(environ=self.env)
         [library] = media_libraries.libraries(loaded)
-        self.assertEqual((library["color"], library["policy"], library["stages"]), ("sky", "custom", ["metadata", "preview"]))
+        self.assertEqual((library["color"], library["policy"], library["stages"]), ("sky", "custom", ["metadata"]))
         self.assertEqual(media_identity.stages_by_root(loaded),
-                         {media_identity.path_key(root): frozenset({"metadata", "preview"}) for root in ("D:\\JAV", "E:\\收藏\\JAV")})
+                         {media_identity.path_key(root): frozenset({"metadata"}) for root in ("D:\\JAV", "E:\\收藏\\JAV")})
         rows = media_configuration.rows(loaded, windows=True)
         for row in rows:
             row.update(library_color="", library_policy="auto", library_stages="")
@@ -151,8 +151,8 @@ class MediaIdentityTests(unittest.TestCase):
         self.assertNotIn("color", text)
         self.assertEqual(media_libraries.libraries(settings_file.load_config(environ=self.env))[0]["policy"], "auto")
 
-    def test_local_policy_keeps_probe_and_previews_and_drops_network_steps(self):
-        self.assertEqual(media_identity.library_stages({"policy": "local"}), frozenset({"probe", "preview"}))
+    def test_local_policy_only_probes_and_ignores_retired_preview_step(self):
+        self.assertEqual(media_identity.library_stages({"policy": "local"}), frozenset({"probe"}))
         self.assertEqual(media_identity.library_stages({}), frozenset(media_identity.STAGES))
         self.assertEqual(media_identity.library_stages({"policy": "custom", "stages": ""}), frozenset())
 

@@ -1,6 +1,6 @@
 /* 扫描与采集的数据契约、轮询节律与纯折算。
  *
- * 数据管理页卡片、常驻任务面与缺预览提示读同一个 `queryKey`，使用同一份任务快照。
+ * 数据管理页卡片、常驻任务面与缺封面提示读同一个 `queryKey`，使用同一份任务快照。
  * 轮询也由 Query 合成一份，进度、失败与完成状态由服务端统一提供。
  * 端点在 `frontend/src` 里只在这里声明一次（`tests/test_frontend_build.py` 盯着）。 */
 import { apiGet } from '../../api';
@@ -32,7 +32,6 @@ export interface LibraryProcessingIssue {
 export interface LibraryProcessingData {
   library_id?: string | null;
   library_name?: string;
-  metadata_only?: boolean;
   /** `idle` | `running` | `pausing` | `paused` | `stopping` | `cancelled` | `complete` | `failed`。 */
   status: string;
   /** 本轮各阶段已处理完但留有问题，或执行中断。 */
@@ -56,13 +55,13 @@ export interface LibraryProcessingData {
   steps?: { id: string; label: string; label_code?: string; status: 'pending' | 'current' | 'complete' }[];
   checked?: number;
   total?: number;
+  registered_count?: number;
   scanned?: number;
   scanned_bytes?: number;
   identified?: number;
   candidates?: number;
   auto_applied?: number;
   covers?: number;
-  previews?: number;
   /* 落库之后补齐女优资料那一步的四个读数：别名、头像、交回人工的冲突、没取到的头像。 */
   performer_aliases?: number;
   performer_avatars?: number;
@@ -139,7 +138,7 @@ export interface LibraryProcessingCommand {
   directory?: string;
   incremental?: boolean;
   scope?: 'new';
-  stage?: 'scan' | 'collect' | 'previews' | 'metadata' | 'covers';
+  stage?: 'scan' | 'collect' | 'metadata' | 'covers';
   asset_ids?: number[];
   job_id?: string;
   retry?: number[];
@@ -169,7 +168,7 @@ const SLOW_ACTIONS: Record<string, string> = { fetching_cover: t('manage:scanFet
 
 export interface SlowItem { what: string; source?: LibraryProcessingData['current_source'] }
 
-/** 跳过入口属于外部资料与封面采集，扫描和生成预览使用各自的任务控制。 */
+/** 跳过入口属于外部资料与封面采集，扫描使用任务控制。 */
 export function slowItem(state?: LibraryProcessingData): SlowItem | null {
   if (state?.status !== 'running' || state.current_asset_id == null) return null;
   const what = SLOW_ACTIONS[state.current_action || ''];
@@ -191,7 +190,7 @@ export const processingHasPartialResult = (state?: LibraryProcessingData) =>
   state?.status === 'failed' && state.outcome === 'partial';
 
 export const PARTIAL_RESULT_TEXT = t('manage:scanFetch.partialResult');
-export const ALL_CONTENT_URL = '/?loc=&thumb=0';
+export const ALL_CONTENT_URL = '/?loc=';
 
 /** 时间向分钟取整；区间两端始终使用同一单位。 */
 export function remainingTime(state: LibraryProcessingData): string {
@@ -269,7 +268,6 @@ const ACTION_LABELS: Record<string, string> = {
   querying_metadata: t('manage:scanFetch.actionQuerying'),
   fetching_cover: t('manage:scanFetch.actionFetchingCover'),
   skipped: t('manage:taskSummary.skipped'),
-  generating_preview: t('manage:scanFetch.actionPreviews'),
   writing_candidates: t('manage:scanFetch.actionCandidates'),
 };
 
@@ -353,14 +351,9 @@ export function announceCompletion(
     if (state.job_id && localStorage.getItem(ANNOUNCED_KEY) === state.job_id) return;
     if (state.job_id) localStorage.setItem(ANNOUNCED_KEY, state.job_id);
   } catch { /* 存储不可用时照常提示，最多重复一次 */ }
-  if (state.requested_stage === 'previews') {
-    toast(t('manage:scanFetch.previewsToast', { count: state.previews || 0 }));
-    return;
-  }
   if (state.requested_stage === 'covers') {
     toast(t('manage:scanFetch.coversToast', { count: state.covers || 0 }));
     return;
   }
-  toast(t('manage:scanFetch.doneToast', { count: state.identified || 0, candidates: state.candidates || 0, autoApplied: state.auto_applied || 0 })
-    + (state.previews ? t('manage:scanFetch.toastPreviewsTail', { count: state.previews }) : ''));
+  toast(t('manage:scanFetch.doneToast', { count: state.identified || 0, candidates: state.candidates || 0, autoApplied: state.auto_applied || 0 }));
 }

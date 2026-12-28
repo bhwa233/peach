@@ -248,7 +248,6 @@ export interface ActressCatalogGridProps {
   actions: MediaCardActions;
   selectMode: boolean;
   selected: ReadonlySet<number>;
-  seekSeconds: number;
   receipt(message: string): void;
 }
 
@@ -458,7 +457,7 @@ export function ActressCatalogGrid(props: ActressCatalogGridProps) {
 
 type GridWork = ReturnType<typeof useActressCatalogQuery>['items'][number];
 
-export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'actions' | 'helpers' | 'selectMode' | 'selected' | 'seekSeconds' | 'receipt' | 'scope'> & {
+export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'actions' | 'helpers' | 'selectMode' | 'selected' | 'receipt' | 'scope'> & {
   performer?: string; performerRef?: FaceRef;
   visible: GridWork[];
   library: { byId: Map<number, MediaItem>; byCode: Map<string, MediaItem> };
@@ -567,7 +566,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
                   is_jav: true, performers: names, has_cover: work.cover_url.startsWith('/cover?') }]) });
               actions.open(row, anchor);
             }} selected={props.selected.has(media.id)}
-            selectMode={props.selectMode} seekSeconds={props.seekSeconds} extra={{ overlay, operations,
+            selectMode={props.selectMode} extra={{ overlay, operations,
               tags: item.editions.filter(ed => {
                 const badges = Array.isArray(media.edition_badges) ? media.edition_badges : [];
                 if (ed === '4k') return !(Math.min(Number(media.width), Number(media.height)) >= 2160);

@@ -78,7 +78,14 @@ class WindowsShapeTests(_ScanCase):
         self.assertEqual(timings['directory_read']['count'], 3)
         self.assertEqual(timings['file_identity']['count'], 3)
         self.assertEqual(timings['checkpoint_write']['count'], 3)
-        self.assertGreaterEqual(timings['directory_read']['seconds'], timings['file_identity']['seconds'])
+        checkpoints.clear()
+        (self.media / "new.mp4").write_bytes(b"new")
+        library_processing._scan_sources(
+            config, self.db, locations=locations, asset_ids=None, stage=library_processing.ALL_STAGES,
+            guard=SimpleNamespace(check=lambda: None), update=lambda **_values: None,
+            issue=lambda *_args, **_kwargs: self.fail('unexpected scan issue'),
+            scan_checkpoints=checkpoints, incremental=True)
+        self.assertEqual(next(iter(checkpoints.values()))['result']['timings']['file_identity']['count'], 1)
         self.assertNotIn(str(self.media), json.dumps(timings))
 
     def test_rows_are_written_under_the_declared_root(self):
@@ -120,7 +127,7 @@ class WindowsShapeTests(_ScanCase):
         with route_client(create_app(PeachSettings(db_path=self.db, configured=True, token=""))) as client:
             self.assertEqual(client.get('/api/items').json()['total'], 1)
             self.assertEqual(client.get('/api/items?thumb=0').json()['total'], 1)
-            self.assertEqual(client.get('/api/items?thumb=1').json()['total'], 0)
+            self.assertEqual(client.get('/api/items?thumb=1').json()['total'], 1)
 
     def test_a_subdirectory_of_the_declared_root_is_accepted(self):
         declared = {"local": (str(self.media),)}
@@ -162,15 +169,13 @@ class PosixShapeTests(_ScanCase):
             (photo_id,) = connection.execute("SELECT id FROM asset WHERE name='new-photo.jpg'").fetchone()
         first = queue.first()
         self.assertEqual(first[0], str(scanned_id))
-        self.assertEqual(queue.first(kinds={"preview"})[0], f"preview:{scanned_id}")
-        self.assertEqual(queue.first(kinds={"timeline"})[0], f"timeline:{scanned_id}")
+        self.assertIsNone(queue.first(kinds={"preview", "timeline"}))
         self.assertEqual(queue.first(kinds={"remux"})[0], f"remux:{scanned_id}")
         self.assertEqual(queue.first(kinds={"photo"})[0], f"photo:{photo_id}")
-        queue.configure({"previews_idle": False, "playback_cache_idle": False})
+        queue.configure({"playback_cache_idle": False})
         self.assertIsNone(queue.first(kinds={"remux"}))
-        self.assertIsNone(queue.first(kinds={"preview"}))
-        queue.configure({"previews_idle": True})
-        self.assertEqual(queue.first(kinds={"preview"})[0], f"preview:{scanned_id}")
+        queue.configure({"playback_cache_idle": True})
+        self.assertEqual(queue.first(kinds={"remux"})[0], f"remux:{scanned_id}")
         queue.complete(first)
         self._scan('R:\\media', **options)
         self.assertIsNone(queue.first())

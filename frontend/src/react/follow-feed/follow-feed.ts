@@ -573,7 +573,7 @@ export type FollowPhotoSize = 'big' | 'small';
 export type FollowPhotoLayout = 'fixed' | 'masonry';
 
 export interface FollowFeedProps {
-  releaseCards?: Pick<import('../components/media-card').MediaCardProps, 'layout' | 'helpers' | 'actions' | 'seekSeconds'>;
+  releaseCards?: Pick<import('../components/media-card').MediaCardProps, 'layout' | 'helpers' | 'actions'>;
   view: FollowView;
   /** 这一次进入的取样种子。 */
   seed: number;

@@ -143,7 +143,7 @@ from .web_scraping import (
 from .web_state import WebContract, path_version, revision_snapshot
 from .web_tasks import q_result_updates, q_tasks
 from .web_timeline_thumbnails import (
-    q_media_processing, q_thumbnail_jobs, q_timeline, w_media_processing, w_thumbnail_jobs,
+    q_media_processing, q_timeline, w_media_processing,
 )
 from .web_wants import q_wants, q_want_magnets, w_wants
 from .web_stats import (
@@ -424,7 +424,6 @@ GET_HANDLERS = {
     "/api/taste/signals": q_taste_signals,
     "/api/library-processing": q_library_processing,
     "/api/library-processing/issues": q_library_processing_issues,
-    "/api/thumbnail-jobs": q_thumbnail_jobs,
     "/api/timeline": q_timeline,
     "/api/scraping": q_scraping,
     "/api/scraping/cover": lambda contract, args: contract.scraping_cover_job.snapshot() or {"status": "idle"},
@@ -507,7 +506,6 @@ POST_HANDLERS = {
     "/api/xunlei/tasks": w_xunlei_create,
     "/api/xunlei/tasks/batch": w_xunlei_batch,
     "/api/library-processing": w_library_processing,
-    "/api/thumbnail-jobs": w_thumbnail_jobs,
     "/api/scraping/settings": w_scraping_settings,
     "/api/scraping/cover": w_scraping_cover,
     "/api/jav/cover": w_jav_cover,

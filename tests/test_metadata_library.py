@@ -237,7 +237,7 @@ class LibraryNfoTests(unittest.TestCase):
         current = {}
         checkpoints = _LibraryCheckpoints(current, previous, database, database.db_path)
         self.assertEqual([row['id'] for _, row in checkpoints.remaining_metadata(rows)], [1])
-        self.assertEqual(set(current['completed_previews']), set(keys))
+        self.assertNotIn('completed_previews', current)
         self.assertEqual(set(current['completed_metadata']), set(keys[1:]))
 
     def test_creator_nicknames_with_numbers_stay_unknown_until_there_is_release_evidence(self):
@@ -605,6 +605,27 @@ class LibraryNfoTests(unittest.TestCase):
         self.assertTrue(read_rows(self.root / 'generated/library-metadata-field-candidates.csv'))
 
     @windows_ledger_roots
+    def test_network_check_overlaps_local_posters(self):
+        started = threading.Event()
+        posters = threading.Event()
+        def tick():
+            started.set()
+            self.assertTrue(posters.wait(5))
+        def read_posters(*args, **kwargs):
+            self.assertTrue(started.wait(5))
+            posters.set()
+            return {2}
+        gate = library_processing._NetworkGate(Mock(tick=tick))
+        with patch.object(library_processing, '_read_local_posters', side_effect=read_posters):
+            self.assertEqual(gate.check_with_posters([1], {}, Mock(), Mock(), self.root), {2})
+
+    def test_local_and_regular_titles_do_not_queue_behind_fc2_verification(self):
+        codes = ['FC2-PPV-100001', 'ABC-101', 'XYZ-102', 'ABC-101', 'LOCAL-103']
+        rows = [({'id': i, 'path': code}, code) for i, code in enumerate(codes)]
+        ordered = library_processing._collection_order(
+            rows, lambda path: set() if path.startswith('LOCAL') else {'metadata'})
+        self.assertEqual([row['id'] for row, _ in ordered], [4, 1, 3, 2, 0])
+
     def test_library_policy_decides_which_network_steps_run(self):
         from dataclasses import replace
         from peach import media_identity
@@ -717,14 +738,18 @@ class LibraryNfoTests(unittest.TestCase):
 
         provider = stub_provider()
         provider.query.side_effect = query
-        def previews(*args, **kwargs):
-            with closing(sqlite3.connect(db)) as connection:
-                self.assertEqual(connection.execute('SELECT catalog_title FROM asset ORDER BY id').fetchall(),
-                                 [('本地 ABW-358',), ('本地 ABW-359',)])
+        reports = []
 
-        with self.assertRaises(KeyboardInterrupt), patch('peach.library_processing._generate_previews', side_effect=previews):
+        def report(state):
+            if state['registered_count'] and not reports:
+                with closing(sqlite3.connect(db)) as connection:
+                    count = connection.execute("SELECT COUNT(*) FROM asset WHERE medium='video'").fetchone()[0]
+                reports.append((state['registered_count'], count, state['steps'][0]['status']))
+
+        with self.assertRaises(KeyboardInterrupt):
             process_library(config, db, self.root / 'generated', self.root / 'covers',
-                            provider_factory=lambda: provider, database=LedgerDatabase(db))
+                            provider_factory=lambda: provider, database=LedgerDatabase(db), report=report)
+        self.assertEqual(reports, [(2, 2, 'current')])
         self.assertEqual(seen, [[('本地 ABW-358',), ('本地 ABW-359',)]])
         self.assertTrue(read_rows(self.root / 'generated/library-metadata-field-candidates.csv'))
 
@@ -1004,7 +1029,6 @@ class LibraryNfoTests(unittest.TestCase):
         }
         factory = Mock(return_value=provider)
         with patch('peach.library_processing._asks_cover', return_value=False), \
-                patch('peach.library_processing._generate_previews', return_value=0), \
                 patch('peach.library_processing._enrich_finished_performers',
                       return_value={'aliases': 0, 'avatars': 0, 'conflicts': 0, 'failed': 0}):
             result = process_library(config, db, self.root / 'generated', self.root / 'covers',
@@ -1048,7 +1072,6 @@ class LibraryNfoTests(unittest.TestCase):
                 generated = root / 'generated'
                 covers = root / 'covers'
                 with patch('peach.library_processing._asks_cover', return_value=False), \
-                        patch('peach.library_processing._generate_previews', return_value=0), \
                         patch('peach.library_processing._enrich_finished_performers',
                               return_value={'aliases': 0, 'avatars': 0, 'conflicts': 0, 'failed': 0}):
                     for _ in range(2):
@@ -1074,7 +1097,6 @@ class LibraryNfoTests(unittest.TestCase):
                     with closing(sqlite3.connect(db)) as connection:
                         self.assertEqual(connection.execute('SELECT catalog_title FROM asset').fetchone()[0], '在线标题')
                     with patch('peach.library_processing._asks_cover', return_value=False), \
-                            patch('peach.library_processing._generate_previews', return_value=0), \
                             patch('peach.library_processing._enrich_finished_performers',
                                   return_value={'aliases': 0, 'avatars': 0, 'conflicts': 0, 'failed': 0}):
                         process_library(config, db, generated, covers, provider_factory=Mock(return_value=provider),
@@ -1369,8 +1391,7 @@ class LibraryNfoTests(unittest.TestCase):
         provider.cover.return_value = False
 
         with patch('peach.scraping_access.SourceTransport', return_value=transport), \
-                patch('peach.avatar_provider.FaceProbe') as face, \
-                patch('peach.library_processing._generate_previews', return_value=0):
+                patch('peach.avatar_provider.FaceProbe') as face:
             face.return_value.return_value = None
             result = process_library(
                 config, db, self.root / 'generated', self.root / 'covers',
@@ -4347,7 +4368,7 @@ class LibraryWatchdogTests(unittest.TestCase):
         self.assertLessEqual(timeout, 5)
 
 
-class LibraryPreviewCompletionTests(unittest.TestCase):
+class LibraryCompletionTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -4385,11 +4406,6 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         return process_library(self.config, self.db, self.root / 'candidates', self.root / 'covers',
                                database=self.database, **options)
 
-    @staticmethod
-    def make_tile(_ffmpeg, _pattern, _columns, _rows, destination, **_options):
-        Image.new('RGB', (1440, 810), 'green').save(destination, format='JPEG')
-        return True
-
     def test_a_missing_video_has_one_issue_and_incremental_sync_rechecks_the_restored_path(self):
         from peach.library_new_assets import pending
 
@@ -4398,8 +4414,6 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         video = self.media / 'clip-1.mp4'
         video.unlink()
         with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile), \
                 patch('peach.library_processing._finish_collection', return_value={}):
             first = self.run_processing(asset_ids=[1])
             self.assertEqual(pending(self.db), [])
@@ -4409,11 +4423,11 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         self.assertEqual(first['issue_preview'][0]['message_code'], 'errors.libraryProcessing.mediaInaccessible')
         self.assertEqual(first['retryable_asset_ids'], [1])
         self.assertEqual(retried['asset_ids'], [1])
-        self.assertEqual((retried['status'], retried['issue_preview'], retried['previews']), ('complete', [], 1))
+        self.assertEqual((retried['status'], retried['issue_preview']), ('complete', []))
         self.assertNotEqual(first['job_id'], retried['job_id'])
         self.assertTrue(Path(first['issues_log']).is_file())
 
-    def test_a_completed_metadata_checkpoint_keeps_an_unfinished_preview_pending(self):
+    def test_a_completed_metadata_checkpoint_keeps_a_retryable_asset_pending(self):
         from peach.library_new_assets import pending, remember
 
         remember(self.db, ids=[1])
@@ -4425,178 +4439,28 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         self.assertTrue(state['completed_metadata'])
         self.assertEqual(pending(self.db), [1])
 
-    def test_selected_completion_generates_a_snapshot_without_scanning_or_cloud_reads(self):
-        reports = []
-        with patch('peach.library_processing.scan_location') as scan, \
-                patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True) as capture, \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile), \
-                patch('peach.library_processing._finish_collection', return_value={}), \
-                patch('peach.library_processing.root_online', return_value=True) as online:
-            result = self.run_processing(asset_ids=[1], report=reports.append)
+    def test_selected_completion_skips_scanning_cloud_reads_and_video_frames(self):
+        with (patch('peach.library_processing.scan_location') as scan,
+              patch('peach.library_processing.FFmpegResolver', return_value=self.resolver),
+              patch('peach.frame_capture.capture_with_retry') as capture,
+              patch('peach.library_processing._finish_collection', return_value={}),
+              patch('peach.library_processing.root_online', return_value=True) as online):
+            result = self.run_processing(asset_ids=[1])
         scan.assert_not_called()
-        self.assertEqual(capture.call_count, 9)
+        capture.assert_not_called()
+        self.resolver.ffmpeg.assert_not_called()
         online.assert_called_once_with(self.media)
         self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 1)
-        self.assertEqual(result['requested_stage'], 'all')
-        self.assertEqual(result['asset_ids'], [1])
-        self.assertTrue(any(row.get('current_action') == 'generating_preview' for row in reports))
+        self.assertEqual([step['id'] for step in result['steps']], ['sources', 'inspect', 'local', 'collect'])
         with self.database.read_connection() as connection:
-            snapshot = connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0]
-            self.assertIsNone(connection.execute('SELECT snapshot_path FROM asset WHERE id=2').fetchone()[0])
-        self.assertTrue(Path(snapshot).is_relative_to(self.root / 'generated' / 'snapshots'))
-        self.assertTrue(Path(snapshot).is_file())
-        with patch('peach.frame_capture.capture_with_retry') as capture:
-            second = self.run_processing(stage='previews')
-        self.assertEqual(second['previews'], 0)
-        self.assertEqual(second['status'], 'complete')
-        capture.assert_not_called()
+            self.assertIsNone(connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0])
 
-    def cloud_clip(self, *, cost):
-        """把 2 号放进真实可读的网盘挂载目录，目录的流量保护按 `cost` 设。"""
-        from dataclasses import replace
-        mount = self.root / 'unmounted-cloud'
-        mount.mkdir(exist_ok=True)
-        (mount / 'clip-2.mp4').write_bytes(b'video')
-        self.config = replace(self.config, media_costs={self.ledger_roots['pikpak']: cost})
-        self.enterContext(patch('peach.settings_file.active', return_value=self.config))
-
-    def test_unprotected_cloud_directory_gets_previews_like_local(self):
-        self.cloud_clip(cost='free')
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile):
-            result = self.run_processing(stage='previews')
-        self.assertEqual((result['status'], result['previews']), ('complete', 2))
-        with self.database.read_connection() as connection:
-            snapshot = connection.execute('SELECT snapshot_path FROM asset WHERE id=2').fetchone()[0]
-        self.assertTrue(Path(snapshot).is_relative_to(self.root / 'generated' / 'snapshots' / 'pikpak'))
-
-    def test_protected_directory_is_read_only_with_an_explicit_grant(self):
-        self.cloud_clip(cost='metered')
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True) as capture, \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile):
-            skipped = self.run_processing(stage='previews', asset_ids=[2])
-            self.assertEqual((skipped['previews'], capture.call_count), (0, 0))
-            granted = self.run_processing(stage='previews', asset_ids=[2], allow_metered=True)
-        self.assertEqual((granted['status'], granted['previews']), ('complete', 1))
-        self.assertTrue(granted['allow_metered'])
-
-    def test_metered_grant_only_covers_named_videos_for_previews(self):
-        from peach.web_library_processing import _metered_grant
-        self.assertTrue(_metered_grant({'allow_metered': True}, 'previews', [2]))
-        self.assertFalse(_metered_grant({}, 'previews', None))
-        for body, stage, ids in (({'allow_metered': True}, 'collect', [2]),
-                                 ({'allow_metered': True}, 'all', [2]),
-                                 ({'allow_metered': True}, 'previews', None),
-                                 ({'allow_metered': 'yes'}, 'previews', [2])):
-            with self.subTest(stage=stage, ids=ids), self.assertRaises(ValueError):
-                _metered_grant(body, stage, ids)
-
-    def test_one_video_reuses_decode_probe_for_all_nine_frames(self):
-        from peach import frame_capture, hardware_transcode
-        from peach.media_io import file_stat
-        ffmpeg = self.root / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
-        ffmpeg.write_bytes(b'fixture')
-        ffmpeg.with_name('ffprobe' + ffmpeg.suffix).write_bytes(b'fixture')
-        self.resolver.ffmpeg.return_value = SimpleNamespace(path=ffmpeg)
-        timestamps = []
-
-        def capture(_ffmpeg, _source, timestamp, destination, **options):
-            timestamps.append(timestamp)
-            self.assertEqual(options['input_options'], ('-hwaccel', 'd3d11va'))
-            Image.new('RGB', (480, 270), 'green').save(destination, format='JPEG')
-            return True, ''
-
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.hardware_transcode.sys.platform', 'win32'), \
-                patch.object(hardware_transcode, '_d3d11va_ready', return_value=True), \
-                patch.object(hardware_transcode, '_frame_codec', return_value='hevc'), \
-                patch('peach.media_processing_policy.acceleration', return_value='auto'), \
-                patch('peach.media_io.file_stat', wraps=file_stat) as reads, \
-                patch.object(frame_capture, 'capture_frame', side_effect=capture), \
-                patch.object(frame_capture, 'tile_frames', side_effect=self.make_tile):
-            result = self.run_processing(stage='previews')
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 1)
-        self.assertEqual(len(set(timestamps)), 9)
-        self.assertEqual(reads.call_count, 1)
-        with self.database.read_connection() as connection:
-            snapshot = connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0]
-        self.assertTrue(Path(snapshot).is_file())
-
-    def test_preview_only_leaves_candidates_and_sources_untouched(self):
-        factory = Mock(side_effect=AssertionError('外部资料不属于预览任务'))
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile), \
-                patch('peach.library_processing._finish_collection') as finish:
-            result = self.run_processing(stage='previews', provider_factory=factory)
-        self.assertEqual(result['total'], 1)
-        self.assertEqual(result['previews'], 1)
-        self.assertFalse((self.root / 'candidates').exists())
-        finish.assert_not_called()
-        factory.assert_not_called()
-        self.assertEqual([(step['id'], step['status']) for step in result['steps']],
-                         [('sources', 'complete'), ('inspect', 'complete'), ('media', 'complete')])
-
-    def test_missing_ffmpeg_is_retryable_and_collection_can_finish_its_work(self):
-        self.resolver.ffmpeg.return_value = None
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.library_processing._finish_collection', return_value={'auto_applied': 2}) as finish:
-            result = self.run_processing(stage='collect', asset_ids=[1])
-        finish.assert_called_once()
-        self.assertEqual(result['auto_applied'], 2)
-        self.assertEqual(result['status'], 'failed')
-        self.assertEqual(result['retryable_asset_ids'], [1])
-        issue = json.loads(Path(result['issues_log']).read_text(encoding='utf-8').splitlines()[0])
-        self.assertEqual(issue['failed_action'], 'generating_preview')
-        self.assertIn('FFmpeg', result['issue_preview'][0]['message'])
-
-    def test_metadata_only_never_extracts_frames(self):
-        with patch('peach.library_processing._generate_previews') as generate, \
-                patch('peach.library_processing._finish_collection', return_value={}):
-            result = self.run_processing(stage='metadata', asset_ids=[1])
-        generate.assert_not_called()
-        self.assertEqual(result['previews'], 0)
-        self.assertEqual(result['status'], 'complete')
-
-    def test_management_mode_keeps_collection_and_suppresses_automatic_previews(self):
-        from peach.media_processing_policy import save
-        save(self.config.directory('state'), True)
-        with patch('peach.library_processing._generate_previews', side_effect=AssertionError('不应抽帧')), \
-                patch('peach.library_processing._finish_collection', return_value={}) as finish:
-            result = self.run_processing(stage='collect', asset_ids=[1])
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 0)
-        finish.assert_called_once()
-        with self.assertRaisesRegex(ValueError, '视频预览生成已关闭'):
+    def test_removed_preview_stage_is_rejected_before_media_access(self):
+        with patch('peach.library_processing.root_online') as online, self.assertRaises(ValueError):
             self.run_processing(stage='previews', asset_ids=[1])
+        online.assert_not_called()
 
-    def test_local_preview_is_available_when_online_collection_starts(self):
-        with self.database.write_transaction() as connection:
-            connection.execute("UPDATE asset SET code='ABW-358' WHERE id=1")
-        def collect(*_args, **_kwargs):
-            with self.database.read_connection() as connection:
-                path = connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0]
-            self.assertTrue(Path(path).is_file())
-            return [], 0
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile), \
-                patch('peach.metadata_amane.ensure'), \
-                patch('peach.library_processing._RemoteSession.collect', side_effect=collect) as online, \
-                patch('peach.library_processing._finish_collection', return_value={}):
-            result = self.run_processing(stage='collect', asset_ids=[1])
-        online.assert_called_once()
-        self.assertEqual(result['previews'], 1)
-        with self.database.read_connection() as connection:
-            path = connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0]
-        self.assertTrue(Path(path).is_file())
-
-    def test_inspection_uses_measured_rows_and_removes_ads_before_preview_or_metadata(self):
+    def test_inspection_uses_measured_rows_and_removes_ads_before_metadata(self):
         events = []
         with self.database.write_transaction() as connection:
             connection.execute("UPDATE asset SET duration=NULL,code='ABW-358' WHERE id=1")
@@ -4606,22 +4470,19 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         def probe(_ffprobe, path, _timeout):
             events.append('probe')
             return (10 if path.endswith('附件.mp4') else 1800), 1920, 1080, 'h264', 30, None
-        def previews(_config, rows, *_args, **_options):
-            events.append('preview')
-            self.assertEqual([(row['id'], row['duration']) for row in rows], [(1, 1800)])
-        def collect(*_args, **_options):
+        def collect(row, *_args, **_options):
+            self.assertEqual((row['id'], row['duration']), (1, 1800))
             events.append('metadata')
             return [], 0
         self.resolver.ffprobe.return_value = SimpleNamespace(path=Path('test-ffprobe'))
         with patch('peach.media_probe.probe_file', side_effect=probe), \
                 patch('peach.media_probe.resolve_case_insensitive', str), \
                 patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.library_processing._generate_previews', side_effect=previews), \
                 patch('peach.metadata_amane.ensure'), \
                 patch('peach.library_processing._RemoteSession.collect', side_effect=collect), \
                 patch('peach.library_processing._finish_collection', return_value={}):
             result = self.run_processing(stage='collect', asset_ids=[1, 5])
-        self.assertEqual(events, ['probe', 'probe', 'preview', 'metadata'])
+        self.assertEqual(events, ['probe', 'probe', 'metadata'])
         self.assertEqual((result['status'], result['junk_isolated']), ('complete', 1))
         with self.database.read_connection() as connection:
             self.assertEqual(connection.execute('SELECT disposal FROM asset WHERE id=5').fetchone()[0], 'trash')
@@ -4630,152 +4491,12 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
         with self.database.write_transaction() as connection:
             connection.execute("UPDATE asset SET name='点击进入.mp4',size=1000 WHERE id=1")
         with patch('peach.library_processing.probe_unmeasured') as probe, \
-                patch('peach.library_processing._generate_previews') as previews, \
                 patch('peach.library_processing._RemoteSession.collect') as collect, \
                 patch('peach.library_processing._finish_collection', return_value={}):
             result = self.run_processing(stage='metadata', asset_ids=[1])
         self.assertEqual((result['status'], result['junk_isolated']), ('complete', 1))
         probe.assert_not_called()
-        previews.assert_not_called()
         collect.assert_not_called()
-
-    def test_failed_tiling_leaves_no_registered_or_partial_snapshot(self):
-        import subprocess
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=subprocess.TimeoutExpired('ffmpeg', 60)):
-            result = self.run_processing(stage='previews')
-        self.assertEqual(result['status'], 'failed')
-        self.assertEqual(result['retryable_asset_ids'], [1])
-        self.assertIn('超时', result['issue_preview'][0]['message'])
-        self.assertFalse(list((self.root / 'generated').rglob('*.jpg')))
-        with self.database.read_connection() as connection:
-            self.assertIsNone(connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0])
-
-    def test_frame_failure_evidence_is_saved_and_included_in_the_support_zip(self):
-        import io
-        import zipfile
-        from peach import support_bundle
-
-        def fail(_ffmpeg, video, _timestamp, _destination, *, diagnostics, timeout, decode_options):
-            self.assertEqual(decode_options, ())
-            self.assertGreater(timeout, 0)
-            self.assertLessEqual(timeout, 45)
-            diagnostics.update(reason='ffmpeg_error', returncode=69, timestamp_seconds=2.4667,
-                               timeout_seconds=timeout, attempts=[],
-                               stderr=f'Error decoding {video}\nInvalid data token=private-token')
-            return False
-
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=fail):
-            result = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(result['status'], 'failed')
-        self.assertEqual(result['retryable_asset_ids'], [1])
-        issue = json.loads(Path(result['issues_log']).read_text(encoding='utf-8').splitlines()[0])
-        detail = issue['diagnostics']
-        self.assertEqual(detail['returncode'], 69)
-        self.assertEqual(detail['frame_index'], 0)
-        self.assertEqual(detail['duration_seconds'], 30)
-        self.assertIn('Invalid data', detail['stderr'])
-        self.assertNotIn(str(self.media), detail['stderr'])
-        self.assertNotIn('private-token', detail['stderr'])
-        self.assertIn('导出诊断报告', issue['message'])
-        with patch.object(support_bundle.error_reporting, 'log_directories', return_value=[]):
-            payload = support_bundle.bundle_bytes(config=self.config)
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            evidence = json.loads(archive.read('processing/' + Path(result['issues_log']).name))
-            state = json.loads(archive.read('processing/library-processing.json'))
-        self.assertEqual(evidence['diagnostics'], detail)
-        self.assertEqual(evidence['asset_id'], 1)
-        self.assertEqual(evidence['title'], '<media>')
-        self.assertNotIn(str(self.media), evidence['path'])
-        self.assertEqual(state['retryable_asset_ids'], [1])
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile):
-            retried = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(retried['status'], 'complete')
-        self.assertEqual(retried['issue_count'], 0)
-        self.assertEqual(retried['retryable_asset_ids'], [])
-
-    def test_cells_in_an_undecodable_tail_take_earlier_frames(self):
-        # 容器写 30 秒，实际只有前 9 秒解得出：靠后的格子先失败，再往前找到好帧。
-        calls = []
-
-        def capture(_ffmpeg, _video, timestamp, _destination, *, diagnostics, timeout, decode_options):
-            calls.append(timestamp)
-            if timestamp < 9:
-                diagnostics.update(reason='success', returncode=0)
-                return True
-            diagnostics.update(reason='ffmpeg_error', returncode=234, attempts=[],
-                               stderr='Could not open encoder before EOF')
-            return False
-
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=capture), \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile):
-            result = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 1)
-        planned = [30 * (0.03 + 0.94 * (index + 0.5) / 9) for index in range(9)]
-        healthy = [value for value in planned if value < 9]
-        taken = [value for value in calls if value < 9]
-        self.assertEqual(len(taken), 9)
-        self.assertEqual(taken[:len(healthy)], healthy)
-        self.assertGreater(len(calls), 9)
-        with self.database.read_connection() as connection:
-            snapshot = connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0]
-        self.assertTrue(Path(snapshot).is_file())
-
-    def test_healthy_video_extracts_each_cell_once(self):
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', return_value=True) as capture, \
-                patch('peach.frame_capture.tile_frames', side_effect=self.make_tile):
-            result = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(capture.call_count, 9)
-
-    def test_undecodable_video_still_fails_after_earlier_attempts(self):
-        calls = []
-
-        def fail(_ffmpeg, _video, timestamp, _destination, *, diagnostics, timeout, decode_options):
-            calls.append(timestamp)
-            diagnostics.update(reason='no_frame', returncode=0, attempts=[], stderr='')
-            return False
-
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=fail):
-            result = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(result['status'], 'failed')
-        self.assertEqual(result['retryable_asset_ids'], [1])
-        detail = json.loads(Path(result['issues_log']).read_text(encoding='utf-8').splitlines()[0])['diagnostics']
-        self.assertEqual((detail['frame_index'], detail['reason']), (0, 'no_frame'))
-        earlier = [attempt['timestamp_seconds'] for attempt in detail['earlier_attempts']]
-        self.assertTrue(earlier)
-        self.assertEqual(calls[1:], earlier)
-        self.assertEqual(earlier, sorted(earlier, reverse=True))
-        self.assertLess(earlier[0], calls[0])
-        with self.database.read_connection() as connection:
-            self.assertIsNone(connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0])
-
-    def test_timed_out_cell_does_not_retry_earlier_points(self):
-        def slow(_ffmpeg, _video, timestamp, _destination, *, diagnostics, timeout, decode_options):
-            diagnostics.update(reason='timeout', returncode=None, attempts=[], stderr='')
-            return False
-
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=slow) as capture:
-            result = self.run_processing(stage='previews', asset_ids=[1])
-        self.assertEqual(result['status'], 'failed')
-        self.assertEqual(capture.call_count, 1)
-
-    def test_earlier_points_stay_inside_the_clip_and_move_backwards(self):
-        from peach.library_processing import _earlier_timestamps
-        self.assertEqual(_earlier_timestamps(27.5, 30), [13.75, 6.875, 1.5])
-        # 0.1 秒的短片：0.5 秒那个保底点已经越过片尾，不再尝试。
-        self.assertEqual(_earlier_timestamps(0.08, 0.1), [0.04, 0.02])
-        # 首格本来就靠前：保底点不比上一次更早就跳过。
-        self.assertEqual(_earlier_timestamps(2.4, 30), [1.2, 0.6])
 
     def test_selected_assets_fit_the_connection_parameter_limit(self):
         from peach.library_processing import _asset_selection
@@ -4822,137 +4543,6 @@ class LibraryPreviewCompletionTests(unittest.TestCase):
             scan.assert_not_called()
         with self.assertRaises(ValueError):
             self.run_processing(asset_ids=[1], retry_ids=[1])
-
-    def test_stop_during_extraction_registers_no_snapshot(self):
-        alive = [True]
-        def capture(*_args, **_kwargs):
-            alive[0] = False
-            return True
-        with patch('peach.library_processing.FFmpegResolver', return_value=self.resolver), \
-                patch('peach.frame_capture.capture_with_retry', side_effect=capture), \
-                self.assertRaises(InterruptedError):
-            self.run_processing(stage='previews', active=lambda: alive[0])
-        with self.database.read_connection() as connection:
-            self.assertIsNone(connection.execute('SELECT snapshot_path FROM asset WHERE id=1').fetchone()[0])
-        self.assertFalse(list((self.root / 'generated').rglob('*.jpg')))
-
-    def test_web_request_preserves_preview_scope_when_retrying(self):
-        from peach.web_library_processing import w_library_processing
-        previous = {'job_id': 'old', 'status': 'failed', 'requested_stage': 'previews',
-                    'retryable_asset_ids': [1]}
-        job = SimpleNamespace(snapshot=lambda: None, update=lambda *_args, **_kwargs: None,
-                              start=lambda work, restart, initial, recovery: (work('new'), initial)[1])
-        contract = SimpleNamespace(db_path=self.db, database=self.database,
-                                   candidate_root=self.root / 'candidates', cover_root=self.root / 'covers',
-                                   library_processing_job=job, cache_bust=lambda: None)
-        with patch('peach.web_library_processing.settings_file.active', return_value=self.config), \
-                patch('peach.web_library_processing.snapshot', return_value=previous), \
-                patch('peach.web_library_processing.process_library', return_value={'status': 'complete'}) as run:
-            result = w_library_processing(contract, {'job_id': 'old', 'retry': []})
-            self.assertEqual(result['requested_stage'], 'previews')
-            self.assertEqual(run.call_args.kwargs['stage'], 'previews')
-            self.assertEqual(run.call_args.kwargs['retry_ids'], [1])
-            w_library_processing(contract, {'stage': 'collect', 'asset_ids': [1, 1]})
-            self.assertEqual(run.call_args.kwargs['asset_ids'], [1])
-            for selection in ([], None, [99], [True]):
-                with self.subTest(selection=selection), self.assertRaises(ValueError):
-                    w_library_processing(contract, {'asset_ids': selection})
-
-    def test_preview_checkpoint_restarts_only_unfinished_movies(self):
-        from peach import library_processing
-        with self.database.write_transaction() as connection:
-            video = self.media / 'clip-5.mp4'
-            video.write_bytes(b'video')
-            connection.execute(
-                "INSERT INTO asset(id,location,path,name,medium,duration) VALUES(5,'local',?,?, 'video',30)",
-                (str(PureWindowsPath(self.ledger_roots['local']) / video.name), video.name))
-        seen = []
-        def capture(_config, row, _database, _resolver, *, progress):
-            seen.append(row['id'])
-            progress()
-            if row['id'] == 5:
-                raise InterruptedError('simulated service exit')
-            return True
-        with patch.object(library_processing, '_generate_preview', side_effect=capture):
-            with self.assertRaises(InterruptedError):
-                self.run_processing(stage='previews', asset_ids=[1, 5])
-        saved = snapshot(self.config)
-        self.assertEqual(saved['completed_previews'],
-                         [f'1:{PureWindowsPath(self.ledger_roots["local"]) / "clip-1.mp4"}'])
-        seen.clear()
-        with patch.object(library_processing, '_generate_preview',
-                          side_effect=lambda _c, row, *_a, **_k: seen.append(row['id']) or True):
-            result = self.run_processing(stage='previews', asset_ids=[1, 5], resume_state=saved)
-        self.assertEqual(seen, [5])
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 2)
-
-    def test_retry_checkpoint_records_only_current_problems_and_keeps_completed_previews(self):
-        """定向重试保留成功检查点，并用本趟错误替换问题清单。"""
-        state_file = self.root / 'download-processing' / '1.json'
-        with patch.object(library_processing, '_generate_preview', side_effect=ValueError('first failure')):
-            first = self.run_processing(stage='previews', asset_ids=[1], state_file=state_file)
-        self.assertEqual(first['issue_count'], 1)
-        log = Path(first['issues_log'])
-        self.assertIn('first failure', log.read_text(encoding='utf-8'))
-        with patch.object(library_processing, '_generate_preview', side_effect=ValueError('current failure')):
-            second = self.run_processing(stage='previews', retry_ids=[1], state_file=state_file,
-                                         resume_state=first)
-        self.assertEqual((second['status'], second['issue_count']), ('failed', 1))
-        self.assertEqual(second['retryable_asset_ids'], [1])
-        issues = [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
-        self.assertEqual([row['message'] for row in issues], ['current failure'])
-        with patch.object(library_processing, '_generate_preview', return_value=True) as capture:
-            complete = self.run_processing(stage='previews', retry_ids=[1], state_file=state_file,
-                                           resume_state=second)
-            self.assertEqual(capture.call_count, 1)
-            capture.reset_mock()
-            resumed = self.run_processing(stage='previews', retry_ids=[1], state_file=state_file,
-                                          resume_state=complete)
-            capture.assert_not_called()
-        self.assertEqual((complete['status'], complete['issue_count'], complete['issue_preview']),
-                         ('complete', 0, []))
-        self.assertEqual(complete['retryable_asset_ids'], [])
-        self.assertEqual(resumed['completed_previews'], complete['completed_previews'])
-        self.assertEqual(resumed['previews'], 1)
-        self.assertFalse(log.exists())
-
-    def test_resume_checkpoint_keeps_problems_from_the_same_processing_attempt(self):
-        with patch.object(library_processing, '_generate_preview', side_effect=ValueError('preview failure')):
-            first = self.run_processing(stage='previews', asset_ids=[1])
-        with patch.object(library_processing, '_generate_preview', return_value=True):
-            resumed = self.run_processing(stage='previews', asset_ids=[1], resume_state=first)
-        self.assertEqual((resumed['status'], resumed['issue_count']), ('failed', 1))
-        self.assertEqual(resumed['issue_preview'], first['issue_preview'])
-
-    def test_real_local_video_produces_a_snapshot_and_card_poster(self):
-        import subprocess
-        from peach.ffmpeg import FFmpegResolver
-        from peach.previews import PreviewService
-        from peach.repository import LedgerRepository
-        resolver = FFmpegResolver(self.config.directory('tools') / 'ffmpeg')
-        choice = resolver.ffmpeg()
-        if choice is None or resolver.ffprobe() is None:
-            self.skipTest('需要 FFmpeg 和 ffprobe')
-        video = self.media / 'clip-1.mp4'
-        subprocess.run([str(choice.path), '-y', '-v', 'error', '-f', 'lavfi',
-                        '-i', 'testsrc2=size=320x180:rate=10', '-t', '3', '-an',
-                        '-c:v', 'mpeg4', str(video)], capture_output=True, check=True, timeout=30)
-        with self.database.write_transaction() as connection:
-            connection.execute('UPDATE asset SET duration=NULL WHERE id=1')
-        result = self.run_processing(stage='previews')
-        self.assertEqual(result['status'], 'complete')
-        self.assertEqual(result['previews'], 1)
-        with self.database.read_connection() as connection:
-            row = connection.execute('SELECT snapshot_path,duration FROM asset WHERE id=1').fetchone()
-        self.assertGreater(row['duration'], 0)
-        with Image.open(row['snapshot_path']) as image:
-            self.assertEqual(image.size, (1440, 810))
-        generated = self.root / 'generated'
-        service = PreviewService(LedgerRepository(self.database), resolver, generated / 'snapshots',
-                                 generated / 'posters', generated / 'avatars', generated / 'logos')
-        with Image.open(service.poster(1)) as image:
-            self.assertEqual(image.size, (480, 270))
 
 
 class ProcessingLockTests(unittest.TestCase):

@@ -132,7 +132,19 @@ class FollowReleaseTests(unittest.TestCase):
             self.assertTrue(source.is_file())
             self.send("version_job", id=job["id"], operation="retry")
             probe.return_value = (100, 1920, 1080, "h264", 30, None)
-            poll()
+            update = landing.vp.update
+
+            def interrupted(db, job, state, data, progress=None):
+                if state == "done":
+                    raise InterruptedError()
+                update(db, job, state, data, progress)
+
+            with patch.object(landing.vp, "update", side_effect=interrupted), self.assertRaises(InterruptedError):
+                poll()
+            client.list_tasks.return_value = []
+            with patch.object(self.contract.release_feed, "ingested", side_effect=OSError("offline")), self.assertLogs(
+                    landing.__name__, level="ERROR"):
+                poll()
             job = self.read(center="1")["replacements"][0]
             self.assertEqual(job["state"], "done", job)
             self.assertEqual(SubtitleMemory(memory, f"item:{job['asset']}").read()["position"]["seconds"], 25)

@@ -115,7 +115,6 @@ export const SETTING_CHAPTERS: GuideChapter[] = [
   ]) },
   { id: 'jav-settings', kind: 'settings', title: PREFERENCE_SECTIONS.jav, summary: t('onboarding:guideJavSettings.summary'), steps: fields('jav', [
     ['names', t('onboarding:guideJavSettings.namesTitle'), t('onboarding:guideJavSettings.namesBody'), '#performerNameLanguageSetting', shared],
-    ['image', t('onboarding:guideJavSettings.imageTitle'), t('onboarding:guideJavSettings.imageBody'), '#javImageSetting'],
     ['compilations', t('onboarding:guideJavSettings.compilationsTitle'), t('onboarding:guideJavSettings.compilationsBody'), '#feedHideGroupSetting', shared],
     ['solo-compilations', t('onboarding:guideJavSettings.soloCompilationsTitle'), t('onboarding:guideJavSettings.soloCompilationsBody'), '#feedHideSoloSetting', shared],
     ['excerpts', t('onboarding:guideJavSettings.excerptsTitle'), t('onboarding:guideJavSettings.excerptsBody'), '#feedHideExcerptSetting', shared],
@@ -136,7 +135,6 @@ export const SETTING_CHAPTERS: GuideChapter[] = [
     ['cloud-proxy', t('onboarding:guideLibrary.cloudProxyTitle'), t('onboarding:guideLibrary.cloudProxyBody')],
     ['discovery', t('onboarding:guideLibrary.discoveryTitle'), t('onboarding:guideLibrary.discoveryBody')],
     ['codes', t('onboarding:guideLibrary.codesTitle'), t('onboarding:guideLibrary.codesBody')],
-    ['preview', t('onboarding:guideLibrary.previewTitle'), t('onboarding:guideLibrary.previewBody')],
     ['transcode', t('settings:transcoding.title'), t('onboarding:guideLibrary.transcodeBody')],
   ], saved) },
   { id: 'subscriptions', kind: 'settings', title: CONFIGURATION_SECTIONS.subscriptions, summary: t('onboarding:guideSubscriptions.summary'), steps: fields('subscriptions', [
@@ -192,12 +190,6 @@ const FIELD_DETAILS: Record<string, readonly [string, string][]> = {
   'read-policy': [
     [t('onboarding:guideLibrary.readStandardTitle'), t('onboarding:guideLibrary.readStandardBody')],
     [t('onboarding:guideLibrary.readDataSaverTitle'), t('onboarding:guideLibrary.readDataSaverBody')],
-  ],
-  preview: [
-    [t('onboarding:guideLibrary.generatePreviewsTitle'), t('onboarding:guideLibrary.generatePreviewsBody')],
-    [t('onboarding:guideLibrary.seekPreviewTitle'), t('onboarding:guideLibrary.seekPreviewBody')],
-    [t('onboarding:guideLibrary.thumbnailIntervalTitle'), t('onboarding:guideLibrary.thumbnailIntervalBody')],
-    [t('onboarding:guideLibrary.frameDecodingTitle'), t('onboarding:guideLibrary.frameDecodingBody')],
   ],
   'cloud-proxy': [
     [t('onboarding:guideLibrary.dataProxyTitle'), t('onboarding:guideLibrary.dataProxyBody')], [t('onboarding:guideLibrary.apiProxyTitle'), t('onboarding:guideLibrary.apiProxyBody')],
@@ -275,7 +267,7 @@ const FIELD_DETAILS: Record<string, readonly [string, string][]> = {
 };
 for (const chapter of SETTING_CHAPTERS) for (const item of chapter.steps) {
   item.details = FIELD_DETAILS[item.id];
-  if (item.id === 'preview' || item.id === 'transcode') item.scope = t('onboarding:guideScopes.serverAutoSave');
+  if (item.id === 'transcode') item.scope = t('onboarding:guideScopes.serverAutoSave');
   if (item.id === 'follow-options' || item.id === 'sources' || item.id === 'reporting' || item.id === 'storage'
     || item.id === 'ledger-backups') item.scope = t('onboarding:guideScopes.perOption');
 }

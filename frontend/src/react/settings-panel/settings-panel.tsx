@@ -649,19 +649,6 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
         <ToggleRow id="groupCollapseSetting" title={t('settings:preferencesPanel.groupEditions')}
           description={t('settings:preferencesPanel.groupEditionsHelp')} checked={settings.groupCollapse}
           onToggle={(on) => { settings.groupCollapse = on; save(); current.changed('groupCollapse') }} />
-        <ToggleRow id="hoverPreviewSetting" title={t('settings:preferencesPanel.hoverPreview')} checked={settings.hoverPreview}
-          onToggle={(on) => { settings.hoverPreview = on; save(); current.changed('hoverPreview') }} />
-        {/* SFW 模式与关掉悬停预览时延迟不起作用：禁用，SFW 另加说明。 */}
-        <Row title={t('settings:preferencesPanel.hoverDelay')}
-          description={current.censored() ? t('settings:preferencesPanel.hoverDelaySfw') : t('settings:preferencesPanel.hoverDelayHelp')}>
-          <div id="hoverDelaySetting">
-            <NumberSetting key={epoch} id="hoverDelaySetting" label={t('settings:preferencesPanel.hoverDelay')} value={settings.hoverDelaySeconds}
-              disabled={current.censored() || !settings.hoverPreview}
-              onApply={(value) => {
-                settings.hoverDelaySeconds = boundedPreference(value, 0, 60, 5); save(); current.changed('hoverDelay');
-              }} />
-          </div>
-        </Row>
         <ToggleRow id="completionPromptSetting" title={t('settings:preferencesPanel.completionPrompt')}
           description={t('settings:preferencesPanel.completionPromptHelp')} checked={settings.completionPrompt}
           onToggle={(on) => { settings.completionPrompt = on; save() }} />
@@ -678,9 +665,6 @@ function BrowseGroup({ host: current, tab, epoch }: GroupProps) {
         </Row>
         <ToggleRow id="homeTiersSetting" title={t('settings:preferencesPanel.homeTiers')} checked={settings.homeTiers}
           onToggle={(on) => { settings.homeTiers = on; save(); current.changed('homeTiers') }} />
-        <ToggleRow id="homePreviewOnlySetting" title={t('settings:preferencesPanel.homePreviewOnly')}
-          description={t('settings:preferencesPanel.homePreviewOnlyHelp')} checked={settings.homePreviewOnly}
-          onToggle={(on) => { settings.homePreviewOnly = on; save(); current.changed('homePreviewOnly') }} />
         <ToggleRow id="containHomeScrollSetting" title={t('settings:preferencesPanel.containHomeScroll')}
           description={t('settings:preferencesPanel.containHomeScrollDescription')} checked={settings.containHomeScroll}
           onToggle={(on) => { settings.containHomeScroll = on; save(); current.changed('containHomeScroll') }} />

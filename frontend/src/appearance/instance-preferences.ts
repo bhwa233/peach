@@ -11,7 +11,6 @@ export interface BrowsePreferences {
   batchSize: number;
   followPageSize: number;
   homeTiers: boolean;
-  homePreviewOnly: boolean;
   autoChineseSubtitles: boolean;
   recentTags: string[];
   queueSort: Record<string, { sort: string; dir: string } | null>;
@@ -25,7 +24,7 @@ type Settings = BrowsePreferences & { localAppearance: boolean };
 type Key = keyof BrowsePreferences;
 const APPEARANCE: readonly Key[] = ['theme', 'accent'];
 const KEYS: readonly Key[] = ['catalogView', 'photoLayout', 'followLayout', 'defaultSort', 'defaultSortDirection', 'batchSize',
-  'followPageSize', 'homeTiers', 'homePreviewOnly', 'autoChineseSubtitles',
+  'followPageSize', 'homeTiers', 'autoChineseSubtitles',
   'recentTags', 'queueSort', 'pageSizes', ...APPEARANCE];
 const MAPS = ['queueSort', 'pageSizes'] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

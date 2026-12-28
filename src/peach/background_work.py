@@ -9,7 +9,7 @@ from .user_messages import UserValueError
 
 
 FILENAME = "background-work.json"
-IDLE_FLAGS = ("loudness_idle", "playback_cache_idle", "previews_idle", "timeline_idle", "images_idle", "precompute_idle")
+IDLE_FLAGS = ("loudness_idle", "playback_cache_idle", "images_idle", "precompute_idle")
 WINDOW_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 

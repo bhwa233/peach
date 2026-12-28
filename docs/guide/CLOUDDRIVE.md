@@ -43,9 +43,9 @@ Peach's file organizing supports previewing, running, and rolling back by templa
 
 ## Read policy and video previews
 
-Choose the "Data saver" read policy for mounted directories where reads cost data. Peach doesn't read videos in such a directory automatically: syncing doesn't extract frames or generate previews, and video data is read only during playback. To fill in previews for videos there, confirm it separately when filling in, which uses data from that source; command-line batch jobs must pass `--allow-metered` explicitly. This setting doesn't change CloudDrive2 or OpenList proxies. Existing directories keep their current setting, and you can change them one by one in Settings.
+Choose Data saver for metered mounts to skip background video probing. Playback still reads the video. This leaves CloudDrive2 and OpenList proxy settings unchanged.
 
-Previews and timeline thumbnails are controlled separately by "Generate previews". When it's off, Peach can still register files, probe ordinary media it's allowed to read, and fetch local NFO and online metadata. Timeline thumbnails are off by default and are generated only after you choose an interval. STRM and ISO aren't included in background probing or frame extraction. STRM reads its HTTP(S) target only during playback, and ISO is handed to an external player.
+Scanning registers files, reads NFO files and fills in metadata and covers according to library settings. It skips contact sheets and timeline thumbnails. Peach reads STRM targets during playback and opens ISO files in an external player.
 
 ## Three caches, three settings
 

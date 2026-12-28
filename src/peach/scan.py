@@ -754,13 +754,13 @@ def _follow_case_rename(connection, registered, conflicts, location, ledger_root
 
 
 def _scan_file_stat(connection, identities, registered, observations, location, ledger_path, directory, entry, *,
-                    direct, relocate=lambda path: None):
+                    direct, read_identity=None, relocate=lambda path: None):
     """读取本次文件快照，接回已移动的身份或同番号的旧行，并积累提交后的身份观测。"""
     stat = entry.stat()
     if identities is not None:
         native = Path(directory) / entry.name
-        if direct and not stat.st_ino:
-            stat = native.stat()
+        if not stat.st_ino and (direct or read_identity):
+            stat = native.stat() if direct else read_identity(native)
         if identities.relocate(connection, location, ledger_path, native, stat):
             registered[ledger_path.casefold()] = ledger_path
         observations.append((location, ledger_path, native, stat))
@@ -826,7 +826,7 @@ def _scan_location(
     progress: Callable[[int, int], None] = lambda files, total_bytes: None,
     resume_state: dict | None = None,
     save_checkpoint: Callable[[dict], None] = lambda state: None,
-    read_directory=None, onerror=lambda error: None, new_only=False, timings,
+    read_directory=None, read_identity=None, onerror=lambda error: None, new_only=False, timings,
 ) -> ScanResult:
     """遍历 `root`（数据库中的路径格式）对应的本机目录，把文件元数据 upsert 进 `asset`。
 
@@ -911,7 +911,7 @@ def _scan_location(
                 try:
                     stat = timings.call(
                         'file_registration', _scan_file_stat, connection, identities, registered, observations,
-                        location, ledger_path, directory, entry, direct=read_directory is None,
+                        location, ledger_path, directory, entry, direct=read_directory is None, read_identity=read_identity,
                         relocate=partial(relocator.relocate, video_names=partial(_video_names, entries)))
                 except OSError as error:
                     onerror(error)

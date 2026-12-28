@@ -189,14 +189,14 @@ class ProcessingTrafficTests(unittest.TestCase):
         self.assertEqual(traffic.snapshot(finished=True)['disk']['temporary_bytes'], 0)
 
     def test_disk_forecast_combines_one_volume_and_reports_shortfall(self):
-        traffic = ProcessingTraffic(self.config, self.db, 'previews')
+        traffic = ProcessingTraffic(self.config, self.db, 'collect')
         traffic.refresh_plan([{**self._video(), 'location':'local', 'path':'R:\\Media\\a.mp4'}])
         with patch('peach.processing_storage.volume_space', return_value=(1, 1024, 'R:\\', 10 * 1024**3)):
             result = traffic.snapshot()['disk']
         self.assertEqual(len(result['volumes']), 1)
         volume = result['volumes'][0]
         self.assertGreater(result['estimated_bytes'], 0)
-        self.assertGreater(result['temporary_bytes'], 0)
+        self.assertEqual(result['temporary_bytes'], 0)
         self.assertEqual(volume['reserve_bytes'], 1024**3)
         self.assertEqual(volume['shortfall_bytes'], result['estimated_bytes'] + result['temporary_bytes'] + 1024**3 - 1024)
         self.assertFalse(result['can_fit'])

@@ -168,7 +168,7 @@
 - AV1 硬解显式使用 FFmpeg 原生 `av1` 解码器，设备不支持时回退 dav1d 软件解码。
 - 「画质上限」只管重新编码的整片与 HLS 分片：按短边计，超过上限才缩小，同时压峰值码率；直接播放和只换封装的片子保持原画。换档后新缓存的文件名带档位。
 - 抽帧与播放的加速偏好分别保存在本机 `media-processing.json`，互不影响；保存对新任务生效，已生成的有效缓存继续使用，运行中的 FFmpeg 不被强行中断。抽帧失败在同一超时预算内回退软件解码；编码格式探测按文件大小和修改时间缓存。
-- `/api/media-processing`、`/api/thumbnail-jobs` 和 `/api/configuration/*` 只接受运行 Peach 的那台电脑发来的请求，其他设备即使已登录也返回 403。`PEACH_TRANSCODE_BACKEND` 用于管理员诊断，显式 `software` 保持禁用硬件。
+- `/api/media-processing` 和 `/api/configuration/*` 只接受运行 Peach 的那台电脑发来的请求，其他设备即使已登录也返回 403。`PEACH_TRANSCODE_BACKEND` 用于管理员诊断，显式 `software` 保持禁用硬件。
 - 卡片悬停预览的 `/stream` 不带播放会话，取消不了，也看不到浏览器断开；片源需要整片转码且没有现成缓存时直接回 415，不启动 FFmpeg。详情与沉浸模式带会话播放。
 - Range 响应要自己监听 `http.disconnect`（`streaming.BufferedFileResponse`）：uvicorn 断开后 `send()` 静默返回，Starlette 的 `FileResponse` 又不监听断开，不监听的话拖一次进度条就留下一个把整部片读完的读者。HLS 分片请求断开时取消该请求的生成任务，终止并等待子进程退出，再删除临时分片；同一会话的其他请求不受影响。
 - 数据库路径在 Windows 只做 `abspath`，不 `resolve()`：网盘挂载的盘符经 `resolve()` 会变成 UNC 形态，之后每个播放请求都慢几个数量级。

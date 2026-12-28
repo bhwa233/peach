@@ -8,7 +8,7 @@ from pathlib import Path
 from . import interface_text, product_usage, settings_file
 from .library_processing_scope import directory_choices, directory_config, scoped_config, scoped_assets
 from .library_processing import (ALL_STAGES, COLLECT_STAGE, COVERS_STAGE, SCAN_STAGE, STAGES,
-                                METADATA_STAGE, PREVIEWS_STAGE, _asset_selection,
+                                METADATA_STAGE, _asset_selection,
                                 decorate, issues_path, process_library, snapshot)
 from .processing_control import control_for, initial_estimate, valid_mode, mode_ratio
 from .task_stages import stage as stage_fields
@@ -22,9 +22,9 @@ LOGGER = logging.getLogger(__name__)
 #: `asset_ids`、`completed_metadata` 等大字段，页面一个都不读；照发的话每页每 10 秒轮询一次
 #: 就是两兆多，还把媒体路径交给了浏览器。续跑与重试读的是 `_current()`，不经过这里。
 PUBLIC_FIELDS = frozenset({
-    'library_id', 'library_name', 'run_id', 'metadata_only', 'status', 'outcome', 'speed_mode', 'eta_seconds_min', 'eta_seconds_max', 'eta_kind',
+    'library_id', 'library_name', 'run_id', 'status', 'outcome', 'speed_mode', 'eta_seconds_min', 'eta_seconds_max', 'eta_kind',
     'eta_scope', 'eta_scope_code', 'eta_initial', 'job_id', 'stage', 'stage_code', 'requested_stage', 'steps', 'checked', 'total',
-    'scanned', 'scanned_bytes', 'identified', 'candidates', 'auto_applied', 'covers', 'previews',
+    'scanned', 'scanned_bytes', 'identified', 'candidates', 'auto_applied', 'covers', 'registered_count',
     'performer_aliases', 'performer_avatars', 'performer_profile_conflicts',
     'performer_profile_failed', 'error', 'error_code', 'error_params', 'issue_count', 'paused_count', 'issue_preview',
     'issues_log', 'issues_truncated', 'retryable_asset_ids', 'notes', 'current_asset_id',
@@ -170,8 +170,6 @@ def q_library_processing(contract, _args):
     _project_speed(contract, state, run, control)
     state['skip_requested'] = (state.get('status') == 'running' and state.get('current_asset_id') is not None
                                and control.skip_asset_id == state.get('current_asset_id'))
-    from .media_processing_policy import metadata_only
-    state['metadata_only'] = metadata_only(settings_file.active().directory('state'))
     from .job_recovery import read
     recovery = read(contract.db_path, 'library-processing')
     if control.job_id == state.get('job_id') and control.cancelled and state.get('status') in ACTIVE:
@@ -572,9 +570,6 @@ def _processing_request(contract, config, previous, body):
         raise UserValueError('api.libraryProcessing.stageInvalid')
     if body.get('incremental') and stage not in (ALL_STAGES, SCAN_STAGE):
         raise UserValueError('api.libraryProcessing.incrementalStageUnsupported')
-    from .media_processing_policy import metadata_only
-    if stage == PREVIEWS_STAGE and metadata_only(config.directory('state')):
-        raise UserValueError('api.libraryProcessing.previewsDisabled')
     return retry_ids, asset_ids, stage
 
 
@@ -586,7 +581,6 @@ def _resume_request(previous, speed_mode):
         **({'directory': previous['directory']} if previous.get('directory') else
            {'incremental': True} if previous.get('incremental') else
            {'asset_ids': previous['asset_ids']} if previous.get('asset_ids') else {}),
-        **({'allow_metered': True} if previous.get('allow_metered') else {}),
         **({'recheck': True} if previous.get('recheck') else {}),
         'speed_mode': speed_mode,
     }
@@ -609,16 +603,6 @@ def _recheck_grant(body, stage, asset_ids):
     if granted and (stage not in (METADATA_STAGE, COLLECT_STAGE) or not asset_ids
                     or len(asset_ids) > RECHECK_LIMIT):
         raise UserValueError('api.libraryProcessing.recheckSelectedOnly', {'limit': RECHECK_LIMIT})
-    return granted
-
-
-def _metered_grant(body, stage, asset_ids):
-    """开了流量保护的目录只在人点名的影片上、只为抽帧读：整库同步与资料采集都不接受这个授权。"""
-    granted = (body or {}).get('allow_metered', False)
-    if type(granted) is not bool:
-        raise UserValueError('api.libraryProcessing.meteredGrantNotBoolean')
-    if granted and (stage != PREVIEWS_STAGE or asset_ids is None):
-        raise UserValueError('api.libraryProcessing.meteredGrantPreviewsOnly')
     return granted
 
 
@@ -737,22 +721,45 @@ def _track_processing_usage(config, operation, stage, asset_ids, *, resume, auto
     return run
 
 
+def _processing_initial(contract, config, estimate_config, stage, library_id, mode,
+                        incremental, asset_ids, retry_ids, directory_scope, recheck, auto_ids):
+    # 起步那行字按这一趟真正要做的事写：点了「只扫描」却看到「读取本地资料」，
+    # 人会以为点错了。
+    labels = {ALL_STAGES: 'library.startAll', SCAN_STAGE: 'library.startScan', COLLECT_STAGE: 'library.startCollect',
+              METADATA_STAGE: 'library.startCollect', COVERS_STAGE: 'library.fetchCovers'}
+    estimate_ids = asset_ids if asset_ids is not None else retry_ids
+    if incremental:
+        from .library_processing import incremental_pending
+        estimate_ids = incremental_pending(config, contract.db_path)
+    estimate_ids = scoped_assets(config, contract.db_path, library_id, estimate_ids)
+    if directory_scope:
+        estimate_ids = scoped_assets(estimate_config, contract.db_path, next(iter(estimate_config.library_catalog)), estimate_ids)
+    library_name = config.library_catalog.get(library_id, {}).get('name', '')
+    return {**stage_fields(labels[stage]), 'requested_stage': stage,
+            'library_id': library_id, 'library_name': library_name,
+            **({'automatic_ids': auto_ids} if auto_ids else {}),
+            **directory_scope,
+            **({'recheck': True} if recheck else {}),
+            **initial_estimate(estimate_config, contract.db_path, stage, estimate_ids, mode)}
+
+
 def w_library_processing(contract, body, *, resume=False, automatic=False):
+    body = body or {}
     config = settings_file.active()
-    if (body or {}).get('action'):
+    if body.get('action'):
         return _control_action(contract, config, body)
     previous = _current(contract)
+    auto_ids = body.get('asset_ids') if automatic else None
     if previous.get('status') in ACTIVE and not resume:
-        return public_state(previous)
-    if (body or {}).get('retry') is not None:
+        return None if auto_ids else public_state(previous)
+    if body.get('retry') is not None:
         _project_pending_issues(contract, previous)
     config, library_id, retry_ids, asset_ids, stage = _scoped_processing_request(
         contract, config, previous, body, resume)
-    incremental = (body or {}).get('incremental', False)
+    incremental = body.get('incremental', False)
     estimate_config, directory_scope = _directory_request(config, previous, body, stage, asset_ids, retry_ids, resume)
-    allow_metered = _metered_grant(body, stage, asset_ids)
     recheck = _recheck_grant(body, stage, asset_ids)
-    if (body or {}).get('scope') == 'new':
+    if body.get('scope') == 'new':
         from .library_new_assets import remember
         remember(contract.db_path, asset_ids)
     if retry_ids is not None and not retry_ids:
@@ -762,10 +769,24 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
     control.request('set_speed', mode=mode)
 
     def process(job_id):
+        published = (0, 0, 0)
+
+        def report(state):
+            nonlocal published
+            counts = tuple(state.get(key, 0) for key in ('registered_count', 'covers', 'auto_applied'))
+            if counts != published:
+                contract.cache_bust()
+                if counts[0] > published[0]:
+                    from .ingest_notices import NOTICES
+                    NOTICES.changed()
+                published = counts
+            contract.library_processing_job.update(job_id, **{
+                key: value for key, value in state.items() if key != 'job_id'})
+
         try:
             result = process_library(config, contract.db_path, contract.candidate_root, contract.cover_root,
                 job_id=job_id, retry_ids=retry_ids, stage=stage, asset_ids=asset_ids, incremental=incremental, library_id=library_id,
-                allow_metered=allow_metered, recheck_existing=recheck, **directory_scope,
+                recheck_existing=recheck, **directory_scope,
                 # 自动落库与页面写的是同一个 `LedgerDatabase`：进程内写锁在实例上，
                 # 另建一个就是在同一个进程里开第二条写入路径。
                 database=contract.database,
@@ -773,40 +794,23 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
                 speed_mode=control_for(config).mode,
                 network=getattr(contract, 'network_reachability', None),
                 active=lambda:(contract.library_processing_job.snapshot() or {}).get('job_id') == job_id,
-                report=lambda state: contract.library_processing_job.update(job_id, **{
-                    key: value for key, value in state.items() if key != 'job_id'}))
+                report=report)
             contract.library_processing_job.update(job_id, **{key: value for key, value in result.items() if key != 'job_id'})
             return result
         finally:
             contract.cache_bust()
-    # 起步那行字按这一趟真正要做的事写：点了「只扫描」却看到「读取本地资料」，
-    # 人会以为点错了。
-    labels = {ALL_STAGES: 'library.startAll', SCAN_STAGE: 'library.startScan', COLLECT_STAGE: 'library.startCollect',
-              METADATA_STAGE: 'library.startCollect', COVERS_STAGE: 'library.fetchCovers',
-              PREVIEWS_STAGE: 'library.startPreviews'}
-    estimate_ids = asset_ids if asset_ids is not None else retry_ids
-    if incremental:
-        from .library_processing import incremental_pending
-        estimate_ids = incremental_pending(config, contract.db_path)
-    estimate_ids = scoped_assets(config, contract.db_path, library_id, estimate_ids)
-    if directory_scope:
-        estimate_ids = scoped_assets(estimate_config, contract.db_path, next(iter(estimate_config.library_catalog)), estimate_ids)
-    library_name = config.library_catalog.get(library_id, {}).get('name', '')
+    initial = _processing_initial(contract, config, estimate_config, stage, library_id, mode,
+                                  incremental, asset_ids, retry_ids, directory_scope, recheck, auto_ids)
     work = _track_processing_usage(config, process, stage, asset_ids, resume=resume, automatic=automatic)
     result = contract.library_processing_job.start(
-        work, restart=True, initial={**stage_fields(labels[stage]), 'requested_stage': stage,
-                                    'library_id': library_id, 'library_name': library_name,
-                                    **directory_scope,
-                                    **({'allow_metered': True} if allow_metered else {}),
-                                    **({'recheck': True} if recheck else {}),
-                                    **initial_estimate(estimate_config, contract.db_path, stage, estimate_ids, mode,
-                                                       allow_metered=allow_metered)},
+        work, restart=True, initial=initial,
         recovery={'stage': stage, 'speed_mode': mode, 'incremental': incremental, 'library_id': library_id,
                   **directory_scope,
-                  **({'allow_metered': True} if allow_metered else {}),
                   **({'recheck': True} if recheck else {}),
                   **({'asset_ids': asset_ids or retry_ids}
                                     if asset_ids is not None or retry_ids is not None else {})})
+    if auto_ids and result.get('automatic_ids') != auto_ids:
+        return None
     if not resume:
         control.select_next_mode(None)
     return public_state(result)

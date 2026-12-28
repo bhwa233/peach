@@ -479,6 +479,7 @@
     "cancelTitle": "Cancel task: Scan & fetch"
   },
   "processingNotice": {
+    "registered": "{{count, number}} videos registered",
     "collapseDetails": "Collapse task details",
     "currentStageName": "Current stage · {{stage}}",
     "expandDetails": "Expand task details",
@@ -1585,6 +1586,7 @@
       "ingested": "In library",
       "upgrade": "Upgrade ({{reason}})",
       "duplicate": "Code in Peach",
+      "partial": "Partially imported · Review",
       "readyToIngest": "Ready to ingest",
       "untracked": "Not in library",
       "followed": "Followed",

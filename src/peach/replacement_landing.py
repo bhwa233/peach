@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -66,7 +67,7 @@ def validate(feed, row, data, raw):
     return ""
 
 
-def inherit(db, old, asset, trash):
+def inherit(db, old, asset, trash, applied_at):
     source = old["id"]
     fields = ("rating", "feedback", "feedback_at", "last_played", "watch_ratio", "play_count",
               "leave_ratio", "o_count", "play_seconds", "seek_count", "max_reached")
@@ -82,7 +83,7 @@ def inherit(db, old, asset, trash):
         db.execute("UPDATE OR IGNORE playlist_item SET asset_id=? WHERE asset_id=?", (asset, source))
         db.execute("UPDATE activity_event SET asset_id=? WHERE asset_id=?", (asset, source))
         from .web_batch import _write_batch_state
-        _write_batch_state(db, [old], "dispose", time.time(), "duplicate")
+        _write_batch_state(db, [old], "dispose", applied_at, "duplicate")
     else:
         db.execute("""INSERT OR IGNORE INTO playlist_item(playlist_id,asset_id,position,added_at)
                     SELECT playlist_id,?,(SELECT MAX(position)+1 FROM playlist_item b WHERE b.playlist_id=a.playlist_id),
@@ -108,6 +109,11 @@ def commit(feed, row, data, raw):
         return "ingest"
     if new_id <= data["asset_limit"]:
         return "changed"
+    # 在独立任务库中先记下目标及回收时间，重启时可用馆藏事务中的同一时间精确核对。
+    applied_at = time.time()
+    data.update(asset=new_id, applied_at=applied_at)
+    with feed.connect() as jobs:
+        vp.update(jobs, row["id"], "importing", data)
     with contract.write_transaction() as db:
         new = db.execute("SELECT * FROM asset WHERE id=? AND disposal IS NULL", (new_id,)).fetchone()
         if (not new or new["medium"] != "video" or new["size"] != local_path(raw).stat().st_size
@@ -127,12 +133,27 @@ def commit(feed, row, data, raw):
                 return "changed"
             if old["duration"]:
                 copy_resume(contract, old["id"], new_id, data["measured"][0])
-                inherit(db, old, new_id, data["policy"] == "trash")
+                inherit(db, old, new_id, data["policy"] == "trash", applied_at)
                 data["trashed"] = data["policy"] == "trash"
-    data["asset"] = new_id
-    contract.cache_bust()
-    feed.ingested(row["code"], new_id)
     return ""
+
+
+def _recycled(feed, data):
+    if data.get("policy") != "trash" or not data.get("local") or not data.get("applied_at"):
+        return False
+    with feed.contract.read_connection() as db:
+        old = db.execute("SELECT * FROM asset WHERE id=?", (data["local"]["id"],)).fetchone()
+        return bool(old and stamp(old) == data["original"] and old["disposal"] == "trash"
+                    and old["feedback_at"] == data["applied_at"]
+                    and db.execute("SELECT 1 FROM asset WHERE id=? AND disposal IS NULL", (data["asset"],)).fetchone())
+
+
+def _notify(feed, code, asset):
+    try:
+        feed.contract.cache_bust()
+        feed.ingested(code, asset)
+    except Exception:
+        logging.getLogger(__name__).exception("Replacement committed but notification failed for asset %s", asset)
 
 
 def advance(feed, cfg, log, task, row, data):
@@ -163,8 +184,6 @@ def advance(feed, cfg, log, task, row, data):
         return "failed", error
     if not log.ready(dict(task, code=row["code"]), path, cfg, files, nas._extract_code):
         return "checking", ""
-    with feed.connect() as db:
-        vp.update(db, row["id"], "importing", data)
     error = commit(feed, row, data, raw)
     return ("failed", error) if error else ("done", "")
 
@@ -181,6 +200,14 @@ def poll(feed, cfg, log, tasks):
                 continue
             task = next((t for t in tasks if (t["id"] == row["task"] if row["task"]
                          else same_resource(t, data["candidate"]["token"]))), None)
+            if row["state"] == "importing" and _recycled(feed, data):
+                data.update(trashed=True, error="")
+                vp.update(db, row["id"], "done", data, 100)
+                db.commit()
+                if task:
+                    excluded.add(task["id"])
+                _notify(feed, row["code"], data["asset"])
+                continue
             if not task:
                 if row["state"] in vp.ACTIVE and time.time() - row["updated"] > 600:
                     data["error"] = "missing"
@@ -203,4 +230,6 @@ def poll(feed, cfg, log, tasks):
             data["error"] = error
             vp.update(db, row["id"], state, data, task.get("progress", 0))
             db.commit()
+            if state == "done" and data.get("asset"):
+                _notify(feed, row["code"], data["asset"])
     return excluded

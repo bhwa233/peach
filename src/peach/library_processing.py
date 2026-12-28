@@ -8,7 +8,6 @@ import logging
 import re
 import sqlite3
 import subprocess
-import tempfile
 import threading
 import time
 import uuid
@@ -33,7 +32,7 @@ from .images import measure_image_file
 from .jav_cover_fetch import MIN_WIDTH, DeadlineExceeded, NotFound
 from .sources.base import SourceFailure
 from .library_nfo import NFO_PARSER_VERSION, sidecars, SidecarIndex
-from .media_io import MountWorker, directory_files, read_nfo, local_art, root_online, file_stat
+from .media_io import MountWorker, directory_files, read_nfo, local_art, root_online
 from .scan_timings import ScanTimings
 from .genre_decisions import load_genre_decisions
 from .metadata import (candidate_text_is_valid, source_text_is_valid,
@@ -57,7 +56,6 @@ from .jobs import JobDeferred, JobPolicyError
 from .storage_budget import CapacityGuard
 from .media_probe import probe_unmeasured
 from .media_sources import cost_for
-from .media_processing_policy import metadata_only
 from .scripting import HostLimiter
 from .strm import skip_background_read
 from .record_rehome import reattach_in
@@ -89,12 +87,12 @@ LABELS = {field: interface_text.text(f'server:{code}') for field, code in FIELD_
 #: 状态里最多保留这么多条问题；完整问题写在任务专属 JSONL 里，接口分页读取。
 ISSUE_PREVIEW_LIMIT = 20
 
-#: 扫描、资料与预览共用的阶段名，同时用于接口和页面。
+#: 扫描与资料采集共用的阶段名，同时用于接口和页面。
 SCAN_STAGE, COLLECT_STAGE, ALL_STAGES = 'scan', 'collect', 'all'
-METADATA_STAGE, PREVIEWS_STAGE = 'metadata', 'previews'
+METADATA_STAGE = 'metadata'
 #: 只补封面：本地检查照做（认番号、装本地海报），联网只走封面那一步，资料一项不问，配额全用在图上。
 COVERS_STAGE = 'covers'
-STAGES = (ALL_STAGES, SCAN_STAGE, COLLECT_STAGE, METADATA_STAGE, PREVIEWS_STAGE, COVERS_STAGE)
+STAGES = (ALL_STAGES, SCAN_STAGE, COLLECT_STAGE, METADATA_STAGE, COVERS_STAGE)
 
 #: 没有动作截止时间的阶段（本地读取）超过这么久没有心跳就在页面上预警。
 STALL_AFTER_SECONDS = 120.0
@@ -2801,8 +2799,7 @@ class _SourceScan:
 
 
 def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update, issue,
-                  scan_checkpoints=None, save_checkpoint=lambda: None, initial_probed=0, incremental=False,
-                  allow_metered=False):
+                  scan_checkpoints=None, save_checkpoint=lambda: None, initial_probed=0, incremental=False):
     """发现本趟可访问的来源根，按阶段登记文件并探测新视频。"""
     result = _SourceScan([], probed=initial_probed)
     def count_junk(checked):
@@ -2813,13 +2810,8 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
     mounts = {key: tuple(str(value) for value in values) for key, values in config.mounts.items()}
     ffprobe = _ffprobe_path(config) if stage == SCAN_STAGE else None
     for source, roots in locations.items():
-        if stage == PREVIEWS_STAGE and source == 'online':
-            continue
         for root in roots:
             guard.check()
-            # 只补预览不碰开了流量保护的目录，连目录在不在线都不探，除非这一趟显式授权了计费读取。
-            if stage == PREVIEWS_STAGE and not allow_metered and cost_for(source, root, config) == 'metered':
-                continue
             translated_root = _online_source_root(
                 source, root, chosen_paths, retrying=asset_ids is not None, issue=issue)
             if translated_root is None:
@@ -2827,17 +2819,26 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
             result.online_roots.append(translated_root)
             if scan:
                 key = f'{source}:{PureWindowsPath(root)}'.casefold()
+                published = 0
                 def remember(value, key=key):
+                    nonlocal published
                     scan_checkpoints[key] = value
                     save_checkpoint()
+                    count = len(value.get('result', value)['new_ids'])
+                    if count != published:
+                        published = count
+                        update(registered_count=len(result.new_ids) + count)
                 try:
                     timings = ScanTimings()
                     with MountWorker() as reader:
                         registered = scan_location(
                             db_path, source, root, declared_roots=config.locations,
                             mounts=mounts, report=lambda line: None,
-                            read_directory=partial(reader.scan_directory, file_identity=source == 'local',
+                            # 增量扫描先跳过已登记路径，避免为每个 Windows 映射盘文件额外往返。
+                            read_directory=partial(reader.scan_directory, file_identity=source == 'local' and not incremental,
                                                    timings=timings),
+                            read_identity=lambda path, timings=timings, reader=reader: timings.call(
+                                'file_identity', reader.call, 'stat', str(path), interruptible=True),
                             onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
                             resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
                             new_only=incremental, timings=timings,
@@ -2853,6 +2854,7 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
                 result.scanned_bytes += registered.total_bytes
                 result.junk_isolated += registered.junk_isolated
                 result.new_ids += registered.new_ids
+                update(registered_count=len(result.new_ids))
                 if stage == SCAN_STAGE:
                     result.probed += probe_unmeasured(
                         db_path, ffprobe, source, root, config=config,
@@ -2950,15 +2952,30 @@ class _NetworkGate:
     def __init__(self, network, skipped=0):
         self.network, self.skipped = network, skipped
 
-    def probe(self, update):
+    def probe(self):
         """外部采集开始前当场探一次。快照可能是十分钟前的，断网时这一下最多等约 20 秒。
 
         探测线程顺带拉起：断网首扫之后没人打开页面，联网恢复也要有人发现。"""
         if self.network is None:
             return
-        update(**stage_fields('library.checkNetwork'), current_action='', current_started_at=None, current_deadline_at=None)
         self.network.tick()
         self.network.start()
+
+    def check_with_posters(self, jobs, state, update, issue, generated_root):
+        # 联网探测与处理本地图片相互独立。进度、来源预算和候选落库仍由任务线程负责。
+        if not self.network or not jobs:
+            failed = _read_local_posters(jobs, state, update=update, issue=issue, generated_root=generated_root)
+            if self.network:
+                update(**stage_fields('library.checkNetwork'))
+                self.probe()
+            return failed
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='PeachNetworkCheck') as checks:
+            reachability = checks.submit(self.probe)
+            failed = _read_local_posters(jobs, state, update=update, issue=issue, generated_root=generated_root)
+            if not reachability.done():
+                update(**stage_fields('library.checkNetwork'))
+            reachability.result()
+            return failed
 
     def offline(self):
         return self.network is not None and self.network.summary().get('state') == 'offline'
@@ -3075,15 +3092,29 @@ def _check_processing_junk(database, locations, online_roots, asset_ids, protect
 
 def _prepare_processing_media(config, db_path, database, locations, sources, asset_ids,
                               protected_ids, stage, state, update):
-    """在配套资料、预览和联网采集前检查已知证据，补媒体测量后重新检查。"""
+    """在配套资料和联网采集前检查已知证据，补媒体测量后重新检查。"""
     update(**stage_fields('library.checkJunk'), checked=0, total=0)
     _check_processing_junk(database, locations, sources.online_roots, asset_ids, protected_ids, state, update)
-    if stage in (ALL_STAGES, COLLECT_STAGE, PREVIEWS_STAGE):
+    if stage in (ALL_STAGES, COLLECT_STAGE):
         _probe_sources(config, db_path, locations, sources.online_roots, asset_ids, update,
                        initial_probed=state['probed'], protected_ids=protected_ids,
                        on_junk=lambda result: update(junk_isolated=state['junk_isolated'] + result['isolated']))
         update(**stage_fields('library.recheckJunk'), checked=0, total=0)
         _check_processing_junk(database, locations, sources.online_roots, asset_ids, protected_ids, state, update)
+
+
+def _collection_order(prepared, stages_of):
+    """先处理本地项和常规来源，再按番号处理可能需要逐站验证的 FC2 作品。"""
+    local, regular, fc2 = [], {}, {}
+    for entry in prepared:
+        row, code = entry[:2]
+        if not stages_of(row['path']) & {'metadata', 'cover'}:
+            local.append(entry)
+            continue
+        # 同番号相邻，后续版本直接复用本轮的来源答复；没有番号的作品各自独立。
+        group = fc2 if metadata_routes.classify(code, *_studio_evidence(row)) == 'fc2' else regular
+        group.setdefault(code or row['id'], []).append(entry)
+    return local + [item for group in (regular, fc2) for copies in group.values() for item in copies]
 
 
 def _active_prepared(database, prepared):
@@ -3181,9 +3212,6 @@ def _asset_selection(db_path, asset_ids):
     return chosen
 
 
-PREVIEW_TIMEOUT_SECONDS = 120.0
-
-
 class _ProcessingPersistenceError(UserFacingError, RuntimeError):
     """公共进度或检查点未保存，必须由任务层处理。"""
 
@@ -3192,231 +3220,6 @@ def _raise_task_failure(error):
     if isinstance(error, (InterruptedError, JobPolicyError, sqlite3.Error, _ProcessingPersistenceError)):
         raise error
 
-
-class _PreviewCaptureError(UserValueError):
-    """预览失败的操作提示及脱敏工具证据。"""
-
-    def __init__(self, diagnostics):
-        from .error_reporting import scrub
-        from .diagnostic_exceptions import media_details
-        category = media_details(None, diagnostics, {})
-        self.diagnostics = {**scrub(diagnostics), 'failure_category': category or 'unclassified'}
-        code = {
-            'timeout': 'errors.libraryProcessing.captureTimeout',
-            'ffmpeg_error': 'errors.libraryProcessing.captureFfmpegFailed',
-            'no_frame': 'errors.libraryProcessing.captureNoFrame',
-        }.get(diagnostics.get('reason'), 'errors.libraryProcessing.captureUnfetched')
-        super().__init__(code)
-
-
-def _earlier_timestamps(timestamp, duration):
-    """某格抽帧失败后依次改取的更早时间点，只留比上一次更早、仍在片长内的点。
-
-    转存 mp4、只有几帧的短 hevc、尾部损坏的手机视频，容器声明的时长比实际能解码的长，
-    靠后的格子落进坏区，硬解软解都取不到帧；前段的帧是好的（#392 实测）。"""
-    candidates = []
-    for value in (timestamp * 0.5, timestamp * 0.25, max(0.5, duration * 0.05)):
-        if 0 < value < duration and value < (candidates[-1] if candidates else timestamp):
-            candidates.append(value)
-    return candidates
-
-
-def _capture_preview_cell(capture, timestamp, duration, *, deadline, progress):
-    """抽九宫格的一格，返回（是否取到, 首抽诊断）；回退尝试记进诊断的 earlier_attempts。
-
-    超时多是挂载慢，换点位只会耗尽预算；FFmpeg 报错或没出帧才往前找好帧。"""
-    diagnostic = {}
-    if capture(timestamp, diagnostic):
-        return True, diagnostic
-    if diagnostic.get('reason') not in ('ffmpeg_error', 'no_frame'):
-        return False, diagnostic
-    earlier = diagnostic['earlier_attempts'] = []
-    for fallback in _earlier_timestamps(timestamp, duration):
-        if deadline <= time.monotonic():
-            break
-        progress()
-        detail = {}
-        captured = capture(fallback, detail)
-        earlier.append(dict(timestamp_seconds=fallback, reason=detail.get('reason'),
-                            returncode=detail.get('returncode')))
-        if captured:
-            return True, diagnostic
-    return False, diagnostic
-
-
-def _generate_preview(config, row, database, resolver, *, progress):
-    """复用九宫格抽帧原语，产物可用后在共享写锁内登记。"""
-    from . import frame_capture, media_probe
-    from .fsutil import atomic_path
-    from .previews import PreviewUnavailable
-
-    deadline = deadline_after(PREVIEW_TIMEOUT_SECONDS)
-
-    def remaining(limit):
-        value = deadline - time.monotonic()
-        if value <= 0:
-            raise _PreviewCaptureError(dict(reason='timeout', timeout_seconds=PREVIEW_TIMEOUT_SECONDS))
-        return min(limit, value)
-
-    root = (config.directory('generated') / 'snapshots').resolve()
-    previous = row.get('snapshot_path')
-    if previous:
-        previous = translate_ledger_path(previous)
-        if previous.is_relative_to(root) and artifact_rules.current(previous) and measure_image_file(previous):
-            return False
-    choice = resolver.ffmpeg()
-    if choice is None:
-        raise PreviewUnavailable('errors.libraryProcessing.ffmpegMissing')
-    video = translate_ledger_path(row['path'])
-    import stat
-    try:
-        info = file_stat(video, timeout=remaining(20))
-    except (FileNotFoundError, NotADirectoryError) as error:
-        raise PreviewUnavailable(_MEDIA_INACCESSIBLE) from error
-    if not stat.S_ISREG(info.st_mode):
-        raise PreviewUnavailable(_MEDIA_INACCESSIBLE)
-    duration = row.get('duration') or 0
-    if duration <= 0:
-        probe = resolver.ffprobe()
-        if probe is None:
-            raise PreviewUnavailable('errors.libraryProcessing.ffprobeMissing')
-        measured = media_probe.measure(str(probe.path), row['id'], str(video), timeout=remaining(20))
-        duration = measured[0]
-        if duration <= 0:
-            raise PreviewUnavailable('errors.libraryProcessing.durationUnavailable')
-        progress()
-        with database.write_transaction() as connection:
-            connection.execute(media_probe.UPDATE, measured)
-    digest = hashlib.sha1(str(row['path']).encode('utf-8')).hexdigest()[:16]
-    destination = root / row['location'] / digest[:2] / (digest + '.jpg')
-    if not artifact_rules.current(destination) or not measure_image_file(destination):
-        from .hardware_transcode import frame_decode_options
-        decode_options = frame_decode_options(str(choice.path), str(video))
-        with tempfile.TemporaryDirectory(prefix='peach-preview-') as temporary:
-            frames = Path(temporary)
-            for index in range(9):
-                if metadata_only(config.directory('state')):
-                    return False
-                progress()
-                timestamp = duration * (0.03 + 0.94 * (index + 0.5) / 9)
-                captured, diagnostic = _capture_preview_cell(
-                    lambda at, detail, destination=frames / f's{index:02d}.jpg': frame_capture.capture_with_retry(
-                        str(choice.path), str(video), at, destination,
-                        diagnostics=detail, timeout=remaining(45), decode_options=decode_options),
-                    timestamp, duration, deadline=deadline, progress=progress)
-                if not captured:
-                    for attempt in diagnostic.get('attempts', []):
-                        attempt['stderr'] = attempt.get('stderr', '').replace(str(video), '<media>')[-4096:]
-                    diagnostic['stderr'] = diagnostic.get('stderr', '').replace(str(video), '<media>')[-4096:]
-                    diagnostic.update(frame_index=index, duration_seconds=duration,
-                                      tool_source=choice.source if hasattr(choice, 'source') else 'unknown',
-                                      tool_name=Path(choice.path).name)
-                    raise _PreviewCaptureError(diagnostic)
-            progress()
-            try:
-                with atomic_path(destination) as output:
-                    if not frame_capture.tile_frames(str(choice.path), str(frames / 's%02d.jpg'), 3, 3, output,
-                                                     timeout=remaining(60)):
-                        raise UserValueError('errors.libraryProcessing.previewNotGenerated')
-                    if not measure_image_file(output):
-                        raise UserValueError('errors.libraryProcessing.previewUnreadable')
-            except OSError as error:
-                raise _ProcessingPersistenceError('errors.libraryProcessing.previewNotSaved',
-                                                  {'error': str(error)}) from error
-    artifact_rules.remember(destination)
-    progress()
-    with database.write_transaction() as connection:
-        result = connection.execute(
-            "UPDATE asset SET snapshot_path=? WHERE id=? AND path=? AND location=? "
-            "AND medium='video' AND disposal IS NULL", (str(destination), row['id'], row['path'], row['location']))
-    if result.rowcount:
-        row.update(snapshot_path=str(destination), duration=duration)
-    return bool(result.rowcount)
-
-
-def preview_readable(row, config, *, allow_metered=False):
-    """抽帧可以读的视频：在线来源与 STRM/ISO 不读，开了流量保护的目录只在显式授权时读。
-
-    抽帧按九个时间点跳读，不读整部，免费的网盘挂载和本机一样处理。流量保护按目录算
-    （`cost_for`），和探测时长用的是同一份判据。扫描、计数、流量预估与抽帧都按它取舍，
-    各写一份迟早会出现「计数里有、抽帧时跳过」。"""
-    return (row['location'] != 'online' and not skip_background_read(row['path'])
-            and (allow_metered or cost_for(row['location'], row['path'], config) == 'free'))
-
-
-def _has_installed_cover(config, row) -> bool:
-    """已有可用官方封面的作品在常规同步中跳过九宫格抽帧，避免对 NAS 机械硬盘反复寻道。"""
-    code = row.get('code') or release_code_from_filename(row.get('name') or '')
-    key = normalise_code_key(code)
-    if not key:
-        return False
-    path = config.directory('generated') / 'covers' / f'{key}.jpg'
-    if not path.is_file():
-        return False
-    from .cover_artwork import has_javdb_source
-    return not has_javdb_source(path)
-
-
-def _generate_previews(config, rows, database, *, update, issue, guard,
-                       completed=(), checkpoint=lambda row: None, initial_made=0, allow_metered=False,
-                       skip_covered=False):
-    """来源失败与抽帧失败各自保留可重试项目。媒体库处理方式不生成九宫格、或常规同步中已有官方封面的作品跳过。"""
-    from .previews import PreviewUnavailable
-    from . import junk_visual
-    from .image_ocr import ImageReader, OcrUnavailable
-    if database is None:
-        return 0
-    stages_of = _library_stages(config)
-    rows = [row for row in rows if preview_readable(row, config, allow_metered=allow_metered)
-            and 'preview' in stages_of(row['path'])
-            and not (skip_covered and _has_installed_cover(config, row))]
-    base_done = sum(_checkpoint_key(row) in completed for row in rows)
-    rows = [row for row in rows if _checkpoint_key(row) not in completed]
-    resolver = FFmpegResolver(config.directory('tools') / 'ffmpeg')
-    image_reader = ImageReader(config.directory('tools'))
-    made = initial_made
-    for index, row in enumerate(rows):
-        if metadata_only(config.directory('state')):
-            break
-        started = time.time()
-        deadline = deadline_after(PREVIEW_TIMEOUT_SECONDS)
-        def progress(row=row, index=index, made=made, started=started, deadline=deadline,
-                     phase='library.makePreviews'):
-            guard.check()
-            try:
-                update(**stage_fields(phase), checked=base_done + index, total=base_done + len(rows), previews=made,
-                       current_asset_id=row['id'], current_asset_name=Path(str(row['name'] or '')).name,
-                       current_action='generating_preview', current_started_at=started,
-                       current_deadline_at=time.time() + max(0, deadline - time.monotonic()))
-            except InterruptedError:
-                raise
-            except OSError as error:
-                raise _ProcessingPersistenceError('errors.libraryProcessing.progressNotSaved',
-                                                  {'error': str(error)}) from error
-        progress()
-        try:
-            made += int(_generate_preview(config, row, database, resolver, progress=progress))
-            if row.get('snapshot_path'):
-                junk_visual.analyse(database, row, image_reader,
-                                    checkpoint=lambda: progress(phase='library.checkJunk'))
-        except InterruptedError:
-            raise
-        except (OSError, ValueError, subprocess.SubprocessError, PreviewUnavailable, OcrUnavailable) as error:
-            from .error_reporting import event, local_event
-            # 沿用本进程已判定的 OCR 不可用时没有启动引擎，只记本机日志，首次判定已经上报过。
-            report = local_event if getattr(error, 'repeated', False) else event
-            report('library-preview', error, asset_id=row['id'])
-            message = (said_of(error) if isinstance(error, (ValueError, PreviewUnavailable, OcrUnavailable)) else
-                       phrase('errors.libraryProcessing.previewTimeout') if isinstance(error, subprocess.SubprocessError)
-                       else phrase('errors.libraryProcessing.previewFailed'))
-            details = {'diagnostics': error.diagnostics} if isinstance(error, _PreviewCaptureError) else {}
-            issue(row, message, action='generating_preview', retryable=True, **details)
-        else:
-            update(previews=made)
-            checkpoint(row)
-        update(checked=base_done + index + 1, previews=made, current_asset_id=None, current_asset_name='',
-               current_action='', current_started_at=None, current_deadline_at=None)
-    return made
 
 
 def _checkpoint_key(row):
@@ -3443,7 +3246,7 @@ def _newly_coded_assets(database, db_path) -> set[str]:
 
 
 class _LibraryCheckpoints:
-    """只有预览登记或候选落盘成功才提交影片检查点。"""
+    """候选落盘成功后提交影片检查点。"""
 
     def __init__(self, state, previous, database, db_path):
         self.db_path = db_path
@@ -3451,11 +3254,10 @@ class _LibraryCheckpoints:
         if previous.get('processing_rule') != upgrade_rules.PROCESSING:
             state['local_metadata'] = {}
             previous = {key: value for key, value in previous.items()
-                        if key not in ('completed_previews', 'completed_metadata', 'local_metadata')}
+                        if key not in ('completed_metadata', 'local_metadata')}
         state['processing_rule'] = upgrade_rules.PROCESSING
         self.state = state
-        self.completed = {phase: set(previous.get(phase) or [])
-                          for phase in ('completed_previews', 'completed_metadata')}
+        self.completed = {'completed_metadata': set(previous.get('completed_metadata') or [])}
         if (previous.get('fc2_metadata_rule') != upgrade_rules.FC2_METADATA
                 and self.completed['completed_metadata']):
             from .repository import LedgerDatabase
@@ -3484,11 +3286,6 @@ class _LibraryCheckpoints:
         for phase, keys in self.completed.items():
             state[phase] = sorted(keys)
 
-    def mark(self, phase, row, flush):
-        self.completed[phase].add(_checkpoint_key(row))
-        self.state[phase] = sorted(self.completed[phase])
-        flush(force=True)
-
     def queue_metadata(self, row, entries, issues_before):
         if entries and self.state['issue_count'] == issues_before:
             self.pending_metadata.add(_checkpoint_key(row))
@@ -3511,19 +3308,14 @@ class _LibraryCheckpoints:
                 if _checkpoint_key(row) not in self.completed['completed_metadata'])
 
 
-def _validate_processing_request(config, db_path, stage, asset_ids, retry_ids, database):
-    """校验处理范围、选择与预览生成所需条件，返回规范的所选影片。"""
+def _validate_processing_request(config, db_path, stage, asset_ids, retry_ids):
+    """校验处理范围与选择，返回规范的所选影片。"""
     _require_writer(config, db_path)
     if stage not in STAGES:
         raise UserValueError('errors.libraryProcessing.invalidStage')
-    if stage == PREVIEWS_STAGE and metadata_only(config.directory('state')):
-        raise UserValueError('errors.libraryProcessing.previewsDisabled')
     if asset_ids is not None and retry_ids is not None:
         raise UserValueError('errors.libraryProcessing.selectionWithRetry')
-    selected_ids = _asset_selection(db_path, asset_ids)
-    if stage == PREVIEWS_STAGE and database is None:
-        raise UserValueError('errors.libraryProcessing.previewsNeedWriter')
-    return selected_ids
+    return _asset_selection(db_path, asset_ids)
 
 
 def _candidate_baseline(database, row, code, verify_existing):
@@ -3619,18 +3411,14 @@ def _finish_summary(budget, issues):
     return budget or issues
 
 
-def _processing_steps(stage, asset_ids, *, metadata_only_enabled):
+def _processing_steps(stage, asset_ids):
     """按本趟真实处理范围构造有序阶段清单。"""
     scanning = asset_ids is None and stage in (ALL_STAGES, SCAN_STAGE)
     steps = [('sources', 'scanFiles' if scanning else 'checkFolders')]
-    steps.append(('inspect', 'checkJunk' if stage in (SCAN_STAGE, PREVIEWS_STAGE, METADATA_STAGE, COVERS_STAGE)
+    steps.append(('inspect', 'checkJunk' if stage in (SCAN_STAGE, METADATA_STAGE, COVERS_STAGE)
                   else 'probeAndCheckJunk'))
-    if stage not in (SCAN_STAGE, PREVIEWS_STAGE):
+    if stage != SCAN_STAGE:
         steps.append(('local', 'checkCompanions'))
-    if stage == PREVIEWS_STAGE or stage in (ALL_STAGES, COLLECT_STAGE):
-        steps.append(('media', 'makePreviews' if stage == PREVIEWS_STAGE or not metadata_only_enabled
-                      else 'checkPreviewSettings'))
-    if stage not in (SCAN_STAGE, PREVIEWS_STAGE):
         steps.append(('collect', 'fetchCovers' if stage == COVERS_STAGE else 'fetchMetadataAndCovers'))
     return [dict(id=key, label=interface_text.text(f'server:{STEP_PREFIX}{name}'), label_code=STEP_PREFIX + name,
                  status='current' if index == 0 else 'pending')
@@ -3639,8 +3427,8 @@ def _processing_steps(stage, asset_ids, *, metadata_only_enabled):
 
 #: 处理步骤名的 code 前缀；`label` 存按 zh-CN 渲染的原文。
 STEP_PREFIX = 'labels.libraryProcessing.step.'
-STEP_NAMES = ('scanFiles', 'checkFolders', 'checkJunk', 'probeAndCheckJunk', 'checkCompanions', 'makePreviews',
-              'checkPreviewSettings', 'fetchMetadataAndCovers', 'fetchCovers')
+STEP_NAMES = ('scanFiles', 'checkFolders', 'checkJunk', 'probeAndCheckJunk', 'checkCompanions',
+              'fetchMetadataAndCovers', 'fetchCovers')
 
 
 def _complete_processing_step(steps, key):
@@ -3655,28 +3443,22 @@ def _complete_processing_step(steps, key):
     return progress
 
 
-def _processing_workload(config, rows, stage, database, completed_previews, allow_metered=False):
+def _processing_workload(config, rows, stage):
     """按处理范围和已完成检查点建立各阶段的待处理数量。"""
     pending = {}
-    if stage not in (SCAN_STAGE, PREVIEWS_STAGE):
+    if stage != SCAN_STAGE:
         pending.update(local=len(rows), metadata=len(rows))
     if stage in (ALL_STAGES, COLLECT_STAGE):
         pending['probe'] = sum(row['duration'] is None for row in rows
                                if not skip_background_read(row['path'])
                                and cost_for(row['location'], row['path'], config) == 'free')
-    if (database is not None and stage in (ALL_STAGES, COLLECT_STAGE, PREVIEWS_STAGE)
-            and not metadata_only(config.directory('state'))):
-        skip_covered = stage != PREVIEWS_STAGE
-        pending['previews'] = sum(preview_readable(row, config, allow_metered=allow_metered)
-                                  and not (skip_covered and _has_installed_cover(config, row))
-                                  and _checkpoint_key(row) not in completed_previews for row in rows)
     return pending
 
 
 def _restore_processing_counts(state, previous, *, retrying=False):
     """沿用已完成工作与证据索引，重试时由本趟重新记录问题。"""
     previous = previous or {}
-    keys = ['started_at', 'identified', 'covers', 'previews', 'probed',
+    keys = ['started_at', 'identified', 'covers', 'probed',
             'junk_isolated', 'junk_review', 'offline_skipped']
     if not retrying:
         keys += ['issue_count', 'paused_count', 'issue_preview', 'issues_truncated', 'notes',
@@ -3949,7 +3731,7 @@ def _prepare_library_scope(config, db_path, stage, asset_ids, retry_ids, databas
     """恢复原媒体库并校验显式选择，返回本轮可用的目录配置。"""
     library_id = (resume_state or {}).get('library_id', library_id)
     config = scoped_config(config, library_id)
-    selected_ids = _validate_processing_request(config, db_path, stage, asset_ids, retry_ids, database)
+    selected_ids = _validate_processing_request(config, db_path, stage, asset_ids, retry_ids)
     if library_id and selected_ids is not None:
         if set(scoped_assets(config, db_path, library_id, selected_ids)) != set(selected_ids):
             raise UserValueError('errors.libraryProcessing.notInLibrary')
@@ -3966,21 +3748,18 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                     retry_ids=None, active=lambda: True, stage=ALL_STAGES,
                     database=None, route_overrides=None, state_file=None, asset_ids=None,
                     resume_state=None, speed_mode=None, protected_ids=(), recheck_existing=False,
-                    incremental=False, network=None, library_id=None, allow_metered=False, directory=None):
+                    incremental=False, network=None, library_id=None, directory=None):
     """登记文件与确定的番号，外部资料保留为可复核候选。
 
     `retry_ids` 为 `None` 时处理整个馆藏；给定时只处理这些项目（上一任务记录的
     可重试失败），不重新扫描来源目录，已有候选与封面照常复用。
 
-    `stage` 指定处理范围：`all` 扫描并补全资料与预览，`scan` 只扫描，
-    `collect` 补全资料与预览，`metadata` 只采集资料，`previews` 只生成预览。预览只抽
-    `preview_readable` 认可的视频；`allow_metered` 是对开了流量保护的目录的显式授权，
-    只对指定了 `asset_ids` 的 `previews` 生效（路由层把关）。
+    `all` 扫描并补全资料，`scan` 只扫描，`collect` 补全资料，`metadata` 只采集资料，`covers` 只补封面。
     `asset_ids` 指定仍在馆藏中的视频，不扫描来源目录；空选择无效。
     `library_id` 将目录扫描、资料处理与候选结算限制到一个媒体库，恢复时沿用原范围。
 
     `database` 是调用方已经在用的 `LedgerDatabase`。给了它才做收尾的自动落库与人物
-    资料补齐与本地预览登记，并且与调用方共用同一把进程内写锁。所有模式都会按范围
+    资料补齐，并且与调用方共用同一把进程内写锁。所有模式都会按范围
     检查垃圾并隔离到回收站；不给 `database` 时外部资料只采集候选。
 
     `route_overrides` 覆盖某几种内容类型的来源链，形状与判据见
@@ -4008,8 +3787,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
     identity = job_id or uuid.uuid4().hex
     from .processing_inventory import recent_rows
     traffic = ProcessingTraffic(config, db_path, stage, initial_ids,
-                                resume_state=resume_state, inventory_rows=recent_rows(config, db_path, stage, scope_ids),
-                                allow_metered=allow_metered)
+                                resume_state=resume_state, inventory_rows=recent_rows(config, db_path, stage, scope_ids))
     def control_report(**values):
         resume_fields(state, values)
         state.update(values)
@@ -4025,8 +3803,9 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                        mode=speed_mode)):
         state = dict(job_id=identity, status='running',
                      **stage_fields('library.checkCompanions' if retrying else 'library.scanFiles'),
-                     checked=0, total=0, scanned=0, scanned_bytes=0, probed=0, identified=0, candidates=0, covers=0, previews=0,
-                     requested_stage=stage, asset_ids=scope_ids, incremental=incremental, allow_metered=allow_metered,
+                     checked=0, total=0, scanned=0, scanned_bytes=0, probed=0, identified=0, candidates=0, covers=0,
+                     registered_count=0,
+                     requested_stage=stage, asset_ids=scope_ids, incremental=incremental,
                      directory=directory,
                      library_id=library_id, library_name=config.library_catalog.get(library_id, {}).get('name', ''),
                      issue_count=0, paused_count=0, issue_preview=[], issues_truncated=False,
@@ -4041,8 +3820,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
         if incremental:
             state['incremental_ids'] = initial_ids
             traffic.unknown_files = True
-        state['steps'] = _processing_steps(stage, scope_ids,
-            metadata_only_enabled=metadata_only(config.directory('state')))
+        state['steps'] = _processing_steps(stage, scope_ids)
         _restore_processing_counts(state, resume_state, retrying=retrying)
         estimate = ProcessingEstimate(config, state, control)
         # 实体表的水位在开工前记一次：比它大的实体就是这一轮建出来的（`_entity_followups`）。
@@ -4103,7 +3881,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                                     stage=stage, guard=guard, update=update, issue=issue,
                                     scan_checkpoints=state['scan_checkpoints'],
                                     save_checkpoint=lambda: flush_state(force=True), initial_probed=state['probed'],
-                                    incremental=incremental, allow_metered=allow_metered)
+                                    incremental=incremental)
             if incremental:
                 from .library_new_assets import _active_videos
                 scope_ids = _active_videos(db_path, sorted(set(initial_ids) | set(sources.new_ids)))
@@ -4122,6 +3900,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 return state
             _prepare_processing_media(config, db_path, judgement_database, locations, sources,
                                       scope_ids, protected_ids, stage, state, update)
+            traffic.finish_work('media')
             finish_step('inspect')
             if stage == SCAN_STAGE:
                 # `checked`／`total` 在探时长时借给进度条用过；只扫描这一段没有采集，读数归零。
@@ -4134,22 +3913,8 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 db_path, locations=locations, online_roots=sources.online_roots, asset_ids=scope_ids)
             remote.configure_tags(judgement_database, genre_decisions)
             traffic.refresh_plan(rows)
-            pending = _processing_workload(config, rows, stage, database, checkpoints.completed['completed_previews'],
-                                           allow_metered=allow_metered)
+            pending = _processing_workload(config, rows, stage)
             update(estimate_pending=dict(pending))
-            if stage == PREVIEWS_STAGE:
-                _generate_previews(config, rows, database, update=update, issue=issue, guard=guard,
-                                   completed=checkpoints.completed['completed_previews'],
-                                   initial_made=state['previews'], allow_metered=allow_metered,
-                                   checkpoint=lambda row: checkpoints.mark('completed_previews', row, flush_state))
-                _check_processing_junk(judgement_database, locations, sources.online_roots,
-                                       scope_ids, protected_ids, state, update)
-                finish_step('media')
-                update(status='failed' if state['issue_count'] else 'complete', **stage_fields('library.finished'),
-                       outcome='partial' if state['issue_count'] else 'complete',
-                       completed_at=time.time(),
-                       **_error_fields(issue_summary(state['issue_count'], state['paused_count'])))
-                return state
             output = candidate_root / 'library-metadata-field-candidates.csv'
             groups = {row['item_key']: row for row in read_rows_shared(output, missing_ok=True)}
             scoped_groups = lambda: _candidate_scope(groups, scope_ids)
@@ -4220,8 +3985,9 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             update(estimate_pending=dict(pending), **stage_fields('library.prepareImages'), checked=0, total=0,
                    current_asset_id=None, current_asset_name='', current_action='',
                    current_started_at=None, current_deadline_at=None)
-            poster_failed = _read_local_posters(poster_jobs, state, update=update, issue=issue,
-                                                generated_root=config.directory('generated') / 'posters')
+            gate = _NetworkGate(network, state['offline_skipped'])
+            poster_failed = gate.check_with_posters(
+                poster_jobs, state, update, issue, config.directory('generated') / 'posters')
             pending.pop('images')
             update(estimate_pending=dict(pending), **stage_fields('library.checkCompanions'), checked=0, total=0,
                    current_asset_id=None, current_asset_name='', current_action='',
@@ -4230,21 +3996,10 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             traffic.prepare_metadata(prepared)
             if stage in (ALL_STAGES, COLLECT_STAGE):
                 pending.pop('probe', None)
-                update(estimate_pending=dict(pending), **stage_fields('library.preparePreviews'), checked=0, total=0)
-                if not metadata_only(config.directory('state')):
-                    _generate_previews(config, rows, database, update=update, issue=issue, guard=guard,
-                        completed=checkpoints.completed['completed_previews'],
-                        initial_made=state['previews'],
-                        skip_covered=True,
-                        checkpoint=lambda row: checkpoints.mark('completed_previews', row, flush_state))
-                pending.pop('previews', None)
                 update(estimate_pending=dict(pending), **stage_fields('library.prepareMetadata'), checked=0, total=0)
-                finish_step('media')
             _check_processing_junk(judgement_database, locations, sources.online_roots,
                                    scope_ids, protected_ids, state, update)
-            prepared = _active_prepared(judgement_database, prepared)
-            gate = _NetworkGate(network, state['offline_skipped'])
-            gate.probe(update)
+            prepared = _collection_order(_active_prepared(judgement_database, prepared), stages_of)
             from .metadata_amane import PreparationError
             try:
                 remote.prepare(prepared, stages_of, update, cover_root=cover_root, groups=groups,

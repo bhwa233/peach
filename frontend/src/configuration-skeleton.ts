@@ -279,15 +279,12 @@ const media = () => {
   ${shape.cloud ? cloudHelp : ''}<span class="text-body-medium text-text-primary">${text('15em')}</span>`),
   button(t('settings:shared.saveSettings')), { status: t('settings:libraryFolders.restartNotice') });
   const patterns = section(t('settings:codePatterns.title'), stack(`${text('90%')}${text('60%')}<span class="skeleton ui-configuration-skeleton-input" style="width:100%;height:88px"></span>`), button(t('settings:shared.saveSettings')));
-  const previews = section(t('settings:videoPreviews.title'), row(t('settings:videoPreviews.generate'), t('settings:videoPreviews.generateHelp'))
-    + row(t('settings:videoPreviews.timeline'), t('settings:videoPreviews.timelineHelp'), 'ui-configuration-skeleton-select')
-    + row(t('settings:videoPreviews.decoder'), t('settings:videoPreviews.decoderHelp'), 'ui-configuration-skeleton-select'));
   const transcode = section(t('settings:transcoding.title'), row(t('settings:transcoding.mode'), '', 'ui-configuration-skeleton-select')
     + row(t('settings:transcoding.quality'), t('settings:transcoding.qualityHelp'), 'ui-configuration-skeleton-select'));
   const groups: [string, string][] = [[t('settings:libraryFolders.title'), folders]];
   if (shape.cloud) groups.push([t('settings:cloudProxy.title'), cloudProxySkeleton()]);
   groups.push([t('settings:fileDiscovery.title'), discoverySkeleton()], [t('settings:codePatterns.title'), patterns],
-    [t('settings:videoPreviews.title'), previews], [t('settings:transcoding.title'), transcode], [t('settings:taskSpeed.title'), '']);
+    [t('settings:transcoding.title'), transcode], [t('settings:taskSpeed.title'), '']);
   return configurationGroupsSkeleton(groups);
 };
 
@@ -437,7 +434,7 @@ const maintenance = () => {
     button(t('settings:shared.saveSettings'))) : '');
   const backgroundTasks = section(t('settings:backgroundWork.title'),
     controlRow(t('settings:backgroundWork.windowLabel'), t('settings:backgroundWork.windowHelp'), block('8em', '36px'))
-    + ['loudness', 'playbackCache', 'previews', 'timeline', 'images', 'idlePages', 'precompute'].map(key =>
+    + ['loudness', 'playbackCache', 'images', 'idlePages', 'precompute'].map(key =>
       row(t(`settings:backgroundWork.${key}`), t(`settings:backgroundWork.${key}Help`))).join(''));
   const runtimeCards = (given(shape?.startup) ? section(t('settings:startup.title'),
       row(t('settings:startup.launchAtStartup'), t('settings:startup.launchAtStartupHelp'))

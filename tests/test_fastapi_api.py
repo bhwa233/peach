@@ -80,7 +80,7 @@ CREATE TABLE asset(
   id INTEGER PRIMARY KEY, location TEXT NOT NULL, path TEXT NOT NULL, name TEXT,
   medium TEXT, size INTEGER, creator TEXT, studio TEXT, series TEXT, code TEXT, release_date TEXT,
   catalog_title TEXT, original_title TEXT,
-  duration REAL, width INTEGER, height INTEGER, ctx_length TEXT, ctx_orient TEXT,
+  duration REAL, width INTEGER, height INTEGER, fps REAL, ctx_length TEXT, ctx_orient TEXT,
   ctx_quality TEXT, play_count INTEGER DEFAULT 0, last_played TEXT, rating INTEGER,
   o_count INTEGER, watch_ratio REAL, stash_scene_id INTEGER, snapshot_path TEXT, first_seen TEXT,
   feedback TEXT, disposal TEXT, disposal_reason TEXT, leave_ratio REAL, play_seconds REAL,
@@ -440,8 +440,8 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(endpoint)).status_code, 401)
         endpoint += "?t=secret"
         initial = await self.client.get(endpoint)
-        default = {"precompute": False, "loudness_idle": False, "playback_cache_idle": False, "previews_idle": False,
-                   "timeline_idle": False, "images_idle": False, "precompute_idle": False, "window": None}
+        default = {"precompute": False, "loudness_idle": False, "playback_cache_idle": False,
+                   "images_idle": False, "precompute_idle": False, "window": None}
         self.assertEqual(initial.json(), default)
         malformed = await self.client.post(endpoint, json={"precompute": "true"})
         self.assertEqual(malformed.status_code, 400)
@@ -469,12 +469,11 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         changed = await self.client.post(endpoint, json={
             "window": window, "playback_cache_idle": True, "previews_idle": True, "timeline_idle": True,
         })
-        selected = {**default, "precompute": True, "window": window, "playback_cache_idle": True,
-                    "previews_idle": True, "timeline_idle": True}
+        selected = {**default, "precompute": True, "window": window, "playback_cache_idle": True}
         self.assertEqual(changed.json(), selected)
         for bad_window in ({"start": "25:00", "end": "06:00"}, {"start": "06:00", "end": "06:00"}, {}, []):
             self.assertEqual((await self.client.post(endpoint, json={
-                "window": bad_window, "previews_idle": False,
+                "window": bad_window, "playback_cache_idle": False,
             })).status_code, 400)
         self.assertEqual((await self.client.get(endpoint)).json(), selected)
         self.assertEqual((await self.client.post(endpoint, json={"window": None})).json(),
@@ -2242,6 +2241,9 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(item.get('creator'))
         self.assertEqual(item['performers'], [])
         self.assertEqual(item['performer_entities'], [])
+
+    async def test_ingest_stream_requires_login(self):
+        self.assertEqual((await self.client.get("/api/ingest-events")).status_code, 401)
 
     async def test_auth_and_items_contract(self):
         denied = await self.client.get("/api/items")
@@ -4988,7 +4990,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
         parent = self.settings.db_path.parent
         parent.mkdir(parents=True)
         database = fresh_ledger(parent)
-        job_recovery.save(database, 'library-processing', 'interrupted', {'stage': 'previews'})
+        job_recovery.save(database, 'library-processing', 'interrupted', {'stage': 'collect'})
         path = parent.parent / 'state/job-recovery/library-processing.json'
         record = json.loads(path.read_text(encoding='utf-8'))
         record['pid'] = -1
@@ -4999,7 +5001,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
                          present=True, locations={'local': (str(media),)})
         invoked = threading.Event()
         def process(*_args, **kwargs):
-            self.assertEqual(kwargs['stage'], 'previews')
+            self.assertEqual(kwargs['stage'], 'collect')
             invoked.set()
             return {'status': 'complete'}
         with patch('peach.settings_file.active', return_value=config), patch(
@@ -5079,7 +5081,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
             calls.append(kwargs['stage'])
             entered.set()
             checkpoint.wait(5)
-            kwargs['report']({'stage': '生成预览图'})
+            kwargs['report']({'stage': '采集影片资料'})
             completed.set()
             return {'status': 'complete'}
         with patch('peach.settings_file.active', return_value=config), patch(
@@ -5087,7 +5089,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
             async with self.ledger_client(database) as (app, _client):
                 from peach.web_library_processing import w_library_processing
                 job = app.state.web_contract.library_processing_job
-                w_library_processing(app.state.web_contract, {'stage': 'previews'})
+                w_library_processing(app.state.web_contract, {'stage': 'collect'})
                 self.assertTrue(await asyncio.to_thread(entered.wait, 5))
                 run_id = job.snapshot()['run_id']
                 token = update_tasks.reserve(database)
@@ -5101,7 +5103,7 @@ class UnconfiguredMachineTests(unittest.IsolatedAsyncioTestCase):
                     checkpoint.set()
                 self.assertTrue(await asyncio.to_thread(completed.wait, 5))
                 await asyncio.to_thread(job.thread.join, 5)
-                self.assertEqual(calls, ['previews', 'previews'])
+                self.assertEqual(calls, ['collect', 'collect'])
                 self.assertEqual(job.snapshot()['run_id'], run_id)
 
     async def test_preparing_the_ledger_requires_a_service_restart_to_resume_background_work(self):

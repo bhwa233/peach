@@ -385,7 +385,8 @@ class SettingsRoundTripTests(unittest.TestCase):
             "catalogView": "list", "theme": "light", "pageSizes": {"library": 30},
         }})
         w_settings(self.contract, {"browsePreferences": {
-            "legacy": {"catalogView": "cards", "pageSizes": {"library": 50, "feeds": 40}},
+            "legacy": {"catalogView": "cards", "pageSizes": {"library": 50, "feeds": 40}, "homePreviewOnly": True},
+            "homePreviewOnly": True,
             "pageSizes": {"jav-releases": 24}, "queueSort": {"junk-files": {"sort": "size", "dir": "desc"}},
         }})
         expected = {

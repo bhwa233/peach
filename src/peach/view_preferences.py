@@ -14,7 +14,7 @@ _CHOICES = {
     "theme": {"system", "light", "dark"},
     "accent": set("red orange amber lime emerald teal sky blue indigo violet fuchsia rose".split()),
 }
-_SWITCHES = {"feedNewRows", "homeTiers", "homePreviewOnly", "autoChineseSubtitles"}
+_SWITCHES = {"feedNewRows", "homeTiers", "autoChineseSubtitles"}
 _BOUNDS = {"batchSize": (1, 200), "feedLimit": (1, 100), "followPageSize": (1, 200), "homeShortsLimit": (6, 60)}
 _QUEUE_KEYS = {"junk-files": {"size", "new"}, "quality-goals": {"size", "dur", "new"}, "duplicates": {"size"}}
 _MAPS = {"queueSort", "pageSizes"}
@@ -57,7 +57,11 @@ def stored(raw):
 def patch(raw):
     if not isinstance(raw, dict) or not raw:
         raise UserValueError("api.settings.browsePreferencesInvalid")
+    # 升级前打开的页面可能仍会提交已退役的首页快照筛选。
+    raw = {k: v for k, v in raw.items() if k != "homePreviewOnly"}
     legacy = raw.get("legacy", {})
+    if isinstance(legacy, dict) and "homePreviewOnly" in legacy:
+        legacy = raw["legacy"] = {k: v for k, v in legacy.items() if k != "homePreviewOnly"}
     if (not isinstance(legacy, dict) or len(stored(legacy)) != len(legacy)
             or any(not _valid(key, value) for key, value in raw.items() if key != "legacy")):
         raise UserValueError("api.settings.browsePreferencesInvalid")

@@ -16,6 +16,24 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.28.1] - 2026-12-28
+
+### Changed / 变更
+
+- **Library**: New files appear as soon as they are registered while metadata and covers continue in the background (#18). / **馆藏**：新文件登记后立即显示，资料与封面在后台继续补全（#18）。
+- **Library**: Xunlei now flags partially imported folders and queues new videos for background metadata collection (#18). / **馆藏**：迅雷标明部分入库的目录，自动登记的新影片会在后台补全资料（#18）。
+- **Library**: Incremental scans skip extra file identity checks for registered paths on Windows network drives (#18). / **馆藏**：Windows 映射盘增量扫描跳过已登记路径的额外文件身份查询（#18）。
+
+### Fixed / 修复
+
+- **Library**: Home now shows videos without snapshots even when an old bookmark or preference requested previews only (#18). / **馆藏**：首页不再因旧书签或偏好隐藏没有快照的视频，缺封面时展示番号或文件名及可用规格（#18）。
+- **Interface**: Home and performer grids now leave room for the selection margin without widening the page (#18). / **界面**：首页和艺人页为框选留出空间，避免页面出现横向滚动条（#18）。
+- **Library**: After an interrupted upgrade, Peach checks whether the old edition reached the recycle bin before offering to restore it (#18). / **馆藏**：洗版中断后重新核对旧版的回收状态，确认已回收时可恢复旧版（#18）。
+
+### Removed / 移除
+
+- **Library**: Removed local video preview generation, timeline thumbnails, and preview settings while keeping official online samples and playback (#18). / **馆藏**：移除本地视频预览生成、时间轴缩略图和预览设置，保留官方在线样片与正片播放（#18）。
+
 ## [2026.12.27.9] - 2026-12-27
 
 ### Added / 新增
@@ -93,6 +111,9 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (#5). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（#5）。
+- **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (#5). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（#5）。
+- **Library**: Your star rating appears before the tags on each rated video card (#5). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（#5）。
 - **Playback**: Open Other versions to see your copies above JavDB results, or scroll to the bottom of Details for JavDB reviews (sources in #9). / **播放**：打开「其他版本」即可对照已有版本和 JavDB 资源，详情底部可查看 JavDB 短评（来源补录见 #9）。
 - **Settings**: Check JavDB sign-in status, session age and the last verification time, and reconnect from a private window (sources in #9). / **配置**：可查看 JavDB 登录状态、已登录时长和最近检查时间，登录失效时可通过独立隐私窗口重新连接（来源补录见 #9）。
 - **Library**: Your star rating appears before the tags on each rated video card (sources in #9). / **馆藏**：已评分的作品卡片在标签行首显示个人星级（来源补录见 #9）。
@@ -100,6 +121,12 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Changed / 变更
 
+- **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags (#5). / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选（#5）。
+
+### Fixed / 修复
+
+- **Sourcing**: Xunlei version comparison now shows both file sizes before the file details (#5). / **采集**：迅雷版本对比补齐已有文件的大小，两版大小均显示在文件信息前（#5）。
+- **Settings**: Sign-in errors link to Sources and credentials, and JavDB queries retry after you reconnect (#5). / **配置**：登录报错可直接前往「来源和凭证」，重新连接 JavDB 后原页面自动重试查询（#5）。
 - **Interface**: The home toolbar keeps the Tags menu and removes the row of suggested tags (sources in #9). / **界面**：首页工具栏移除快捷标签行，保留「标签」下拉筛选（来源补录见 #9）。
 
 ### Fixed / 修复
@@ -1723,7 +1750,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.1...HEAD
+[2026.12.28.1]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...v2026.12.28.1
 [2026.12.27.9]: https://github.com/bhwa233/peach/compare/v2026.12.27.8...v2026.12.27.9
 [2026.12.27.8]: https://github.com/bhwa233/peach/compare/v2026.12.27.7...v2026.12.27.8
 [2026.12.27.7]: https://github.com/bhwa233/peach/compare/v2026.12.27.6...v2026.12.27.7

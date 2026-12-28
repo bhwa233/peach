@@ -24,7 +24,7 @@ import { SourceMark } from '../settings/section';
 import { DataTableFrame } from '../components/data-table-frame';
 import { DataTableFooter, DataTableSort } from '../components/table-controls';
 import { RetryNote } from '../components/grid-reveal';
-import { meteredPreviewIds, missingPreviewIds } from '../library-processing/library-completion';
+import { missingCoverIds } from '../library-processing/library-completion';
 import { LibraryCompletionPrompt } from '../library-processing/library-completion-prompt';
 import { completionRowRemembered, rememberCompletionRow } from '../library-processing/completion-row';
 import { catalogListScope, catalogParams, mergeCatalogColumns } from './catalog-grid';
@@ -92,18 +92,17 @@ export function CatalogListPage(props: CatalogGridProps & {
       const page = await apiGet<MediaPage>(`/api/items?${query}`, signal);
       /* 与卡片网格同一判据（`fetchCatalogPage`）：第一页为空、又不是回收站，再问整个馆藏有没有东西，空态据此分「还没有作品」与「没有符合的」。 */
       if (offset || page.items?.length || filters.table_q || props.filters?.state === 'trash') return page;
-      return { ...page, libraryEmpty: (await apiGet<MediaPage>('/api/items?limit=1&thumb=0', signal)).total === 0 };
+      return { ...page, libraryEmpty: (await apiGet<MediaPage>('/api/items?limit=1', signal)).total === 0 };
     },
   });
   const items = result.data?.items || [];
   const watchArtwork = useCatalogArtworkWindow();
   const artworkWindow = items.length >= 50 && typeof IntersectionObserver !== 'undefined' ? watchArtwork : undefined;
   const total = Number(result.data?.total || 0);
-  const missing = props.filters?.state === 'trash' ? [] : missingPreviewIds(items, props.layout.javImage);
-  const metered = props.filters?.state === 'trash' ? [] : meteredPreviewIds(items, props.layout.javImage);
+  const missing = props.filters?.state === 'trash' ? [] : missingCoverIds(items, props.layout.javImage);
   const [completionReserved] = useState(completionRowRemembered);
-  useEffect(() => { if (result.data && !result.isPlaceholderData) rememberCompletionRow(missing.length > 0 || metered.length > 0) },
-    [result.data, result.isPlaceholderData, missing.length, metered.length]);
+  useEffect(() => { if (result.data && !result.isPlaceholderData) rememberCompletionRow(missing.length > 0) },
+    [result.data, result.isPlaceholderData, missing.length]);
   useLayoutEffect(() => {
     if (result.isFetching) return;
     let live = true;
@@ -209,7 +208,7 @@ export function CatalogListPage(props: CatalogGridProps & {
   return <>
     {result.isPending
       ? completionReserved ? <i data-completion-skeleton="" aria-hidden="true" className="skeleton-sheen" /> : null
-      : <LibraryCompletionPrompt assetIds={missing} meteredIds={metered} />}
+      : <LibraryCompletionPrompt assetIds={missing} />}
     <div data-catalog-view-mode="list" data-table-surface="" data-catalog-table="" aria-busy={result.isFetching || undefined} className="flex min-w-0 flex-col gap-4"
     onKeyDown={event => {
       const row = (event.target as HTMLElement).closest<HTMLElement>('[data-catalog-row]');

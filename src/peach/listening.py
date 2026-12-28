@@ -231,8 +231,14 @@ def serve(app, sock: socket.socket, **options) -> None:
         host=str(sock.getsockname()[0]), port=int(sock.getsockname()[1]),
         workers=1, proxy_headers=False, **options,
     )
+    class PeachServer(uvicorn.Server):
+        async def shutdown(self, sockets=None):
+            from .ingest_notices import NOTICES
+            NOTICES.stop_streams()
+            await super().shutdown(sockets=sockets)
+
     if startup_diagnostics.active():
-        class RecordedServer(uvicorn.Server):
+        class RecordedServer(PeachServer):
             async def startup(self, sockets=None):
                 with startup_diagnostics.stage("web_startup") as outcome:
                     await super().startup(sockets=sockets)
@@ -242,7 +248,7 @@ def serve(app, sock: socket.socket, **options) -> None:
 
         server = RecordedServer(config)
     else:
-        server = uvicorn.Server(config)
+        server = PeachServer(config)
 
     async def run():
         asyncio.get_running_loop().set_exception_handler(

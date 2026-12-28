@@ -10,8 +10,6 @@
  *
  * 封面、头像与悬停预览取自 `@peach/card-art`，它们在这张卡上做三件 React 看不见的事，状态
  * 因此都写成属性而不是类名（类名归 React 管，重画一次就被冲掉）：
- * - 悬停预览（`wireHover`）往封面格里插 `video.hv`／`img.ui-hvframes`，在卡上切
- *   `data-previewing`／`data-longhover`，并在卡上挂 `_stopHover` 让滚动与换页时收掉。
  * - 封面取景（`coverAnchor`）改的是封面格里那张图，所以图以 HTML 片段交给封面格；
  *   大图／小图也在那张图上原地换，见 `./art-slot.tsx`。
  * - 图片微光（`PENDING_IMAGES`）在 `[data-media-art]` 上加 `imgwait`／`ui-imgdone`。
@@ -22,7 +20,7 @@ import { memo, useCallback, useRef, useState, type CSSProperties, type MouseEven
 import { hasSelectionModifier } from '../../selection';
 import { cardRatio as layoutRatio } from '@peach/appearance';
 import {
-  cardArtwork, cardIdentity, entityAvatar, relayoutCovers, releaseHover, wireHover, type IdentityItem,
+  cardArtwork, cardIdentity, entityAvatar, relayoutCovers, type IdentityItem,
 } from '@peach/card-art';
 import { esc, fmtDur, fmtSize } from '@peach/legacy/core';
 import { Button } from '@/components/base/buttons/button';
@@ -115,7 +113,6 @@ export interface MediaCardProps {
   layout: MediaCardLayout;
   selected: boolean;
   selectMode: boolean;
-  seekSeconds: number;
   helpers: MediaCardHelpers;
   actions: MediaCardActions;
   /** 点这张卡打开什么。竖屏带点进沉浸模式，回收站里的资源按类型分流，其余打开详情。 */
@@ -159,16 +156,6 @@ export function identityParts(item: IdentityItem & { id?: number }, openEntity?:
   return { avatar, who, cast };
 }
 
-/** 悬停时右上角那一圈倒计时，走完就放大；点它直接打开。 */
-function PreviewCounter() {
-  return (
-    <button type="button" data-media-preview="" data-open="" title={t('shell:mediaCard.openPreview')} aria-label={t('shell:mediaCard.openPreview')}>
-      <svg viewBox="-18 -18 36 36" aria-hidden="true"><circle r="17" /><circle r="17" /></svg>
-      <svg data-media-ring-play="" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play" /></svg>
-    </button>
-  );
-}
-
 /** 「稍后看」写 ledger，只由点击触发；做完给一颗撤销键，撤销回来时按钮跟着回去。
  *  按下态先认这张卡上刚写成的结果，没写过就认条目本身：同一条被重取之后照新值画。 */
 function LaterButton({ item, actions, on, onChange }: {
@@ -189,14 +176,6 @@ function LaterButton({ item, actions, on, onChange }: {
       </button>
     </div>
   );
-}
-
-/** 快退、快进跳的是悬停预览那段视频本身，不打开详情。 */
-function seekPreview(card: HTMLElement | null, delta: number) {
-  const video = card?.querySelector<HTMLVideoElement & { _hop?: ReturnType<typeof setInterval> | null }>('video.hv');
-  if (!video || !Number.isFinite(video.duration)) return;
-  if (video._hop) { clearInterval(video._hop); video._hop = null }
-  video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
 }
 
 export function MediaCardInfo({ avatar, who, cast, titleHtml, selectMode, trash, why, facts, children }:
@@ -228,7 +207,7 @@ export function MediaPicture({ ratio, children }: { ratio: number; children: Rea
   return <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>{children}</div>;
 }
 
-function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
+function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
@@ -238,16 +217,6 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
   const tints = useLibraryTints();
   const library = item.library_id && tints.get(item.library_id)?.color ? item.library_id : undefined;
   const flaggedBy = [Number(item.liked) > 0 ? t('shell:mediaCard.flagLiked') : '', Number(item.o_count) > 0 ? t('shell:mediaCard.hasOCount') : ''].filter(Boolean);
-  const latest = useRef(item);
-  latest.current = item;
-  /* 资源身份或缩略图能力变化时重绑；wireHover 先清理旧事件，避免虚拟卡片复用旧资源。 */
-  const attach = useCallback((el: HTMLElement | null) => {
-    const current = latest.current;
-    if (card.current && card.current !== el) releaseHover(card.current);
-    card.current = el;
-    if (el && (!current.medium || current.medium === 'video')) wireHover(el, current);
-  }, [item.id, item.location, item.cost, item.has_thumb, item.medium]);
-
   /* 按画幅筛的列表里，接口只算同画幅的卷与版本，组可能只剩一卷或一个版本：那张卡就是这一个
      文件自己，不叠纸边、不标卷数或版本数。 */
   const parts = grouped && Number(item.part_group?.count) > 1 ? item.part_group || null : null;
@@ -277,7 +246,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
       setFailure(current => current?.html === html ? { html, gap } : current));
   }, [drawn.html]);
   const retry = useCallback(() => { setFailure(null); setAttempt(count => count + 1) }, []);
-  const gap = !artwork.html ? missingArtwork(item, false) : failed
+  const gap = !artwork.html ? missingArtwork(item) : failed
     ? failed.gap || { key: 'checking', reason: t('shell:mediaCard.checkingCause'), fix: '' as const }
     : null;
   const rawName = (parts ? codedText(parts, 'title') : '') || item.name || '';
@@ -333,7 +302,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
     const target = event.target as HTMLElement;
     const el = card.current;
     if (!el) return;
-    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-media-later], [data-media-seek] button:not([data-open]), [data-jav-actions], [data-work-actions]')) return;
+    if (target.closest('[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger], [data-media-later], [data-jav-actions], [data-work-actions]')) return;
     if (target.closest('[data-entity-kind], [data-open-unowned], [data-tag]')) return;
     actions.prepare?.(item, el);
   };
@@ -389,7 +358,6 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
             </div>
           )
           : null}
-      <PreviewCounter />
       {later || flaggedBy.length
         ? (
           <div data-media-status="">
@@ -401,19 +369,12 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, seekSec
         )
         : null}
       {!selectMode ? <LaterButton item={item} actions={actions} on={later} onChange={on => setWritten({ id: item.id, on })} /> : null}
-      {!selectMode ? <div data-media-seek="">
-        <button type="button" onClick={(event) => { event.stopPropagation(); seekPreview(card.current, -seekSeconds) }}
-          title={t('shell:mediaCard.seekBack', { count: seekSeconds })} aria-label={t('shell:mediaCard.seekBack', { count: seekSeconds })}><Icon name="rotate-ccw" /></button>
-        <button type="button" onClick={(event) => { event.stopPropagation(); seekPreview(card.current, seekSeconds) }}
-          title={t('shell:mediaCard.seekForward', { count: seekSeconds })} aria-label={t('shell:mediaCard.seekForward', { count: seekSeconds })}><Icon name="rotate-cw" /></button>
-        <button type="button" data-open="" title={t('shell:mediaCard.openDetails')} aria-label={t('shell:mediaCard.openDetails')}><Icon name="info" /></button>
-      </div> : null}
       {!selectMode && extra?.overlay}
     </MediaPicture>
   );
 
   return (
-    <article ref={attach} data-media-card="" data-id={item.id} data-variant={variant}
+    <article ref={card} data-media-card="" data-id={item.id} data-variant={variant}
       data-guide-video={item.location !== 'online' && !String(item.name || '').toLowerCase().endsWith('.iso') ? '' : undefined}
       data-watch-later={later ? '' : undefined} data-library={library}
       data-jav-item={item.is_jav ? '' : undefined}

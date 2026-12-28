@@ -493,7 +493,7 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
               sort={catalogSort}
               firstPage={items.data} fetchPage={fetchPage} revision={itemsRevision}
               performerRef={entity} helpers={props.card.helpers} actions={bodyActions}
-              selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
+                  selectMode={props.selectMode} selected={props.selected}
               receipt={helpers.receipt}
             />
           ) : (
@@ -527,7 +527,7 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
                   restoreNavigation={props.restoreNavigation}
                   photos={photos} photoSize={props.photoSize}
                   photoLayout={props.photoLayout} helpers={props.card.helpers} actions={bodyActions} layout={layout}
-                  selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
+              selectMode={props.selectMode} selected={props.selected} seekSeconds={props.seekSeconds}
                   wireDrag={props.wireDrag} skeletonHtml={props.skeletonHtml} groupCollapse={props.groupCollapse}
                   canLoadMore={props.canLoadMore} />
               )}

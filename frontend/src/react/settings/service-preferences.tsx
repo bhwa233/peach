@@ -1,5 +1,5 @@
 /* Peach 配置中的采集档位与来源更新偏好，读写复用设置接口和查询缓存。 */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { appSettingsStore } from '@peach/appearance';
@@ -12,18 +12,16 @@ import { errorMessage } from '../../api';
 import { momentText } from '../activity/tasks';
 import { Note } from '../components/note';
 import {
-  SCHEDULE_RUNS, SCHEDULES, SETTINGS_KEY, THUMBNAIL_JOBS_KEY, fetchSettings, fetchThumbnailJobs, schedulePollInterval,
-  useRunSchedule, useSaveSchedule, useSaveSettings, useSaveThumbnailMode, type FollowScheduleStatus,
+  SCHEDULE_RUNS, SCHEDULES, SETTINGS_KEY, fetchSettings, schedulePollInterval,
+  useRunSchedule, useSaveSchedule, useSaveSettings, type FollowScheduleStatus,
 } from '../settings-panel/settings-data';
 import { NumberSetting } from '../settings-panel/number-setting';
-import { ErrorText, Rows, Section, Stack, TaskCenterLink } from './section';
+import { ErrorText, Rows, Section, Stack } from './section';
 import { TaskProgress } from '../components/task-progress';
 import { activityKind } from '../../activity-kinds';
 import { busyProps } from './use-action';
 import { ProcessingMode } from '../library-processing/processing-effort';
 import { t } from '../../i18n';
-
-const THUMBNAIL_OPTIONS = [['off', t('settings:timelineThumbnails.off')], ['precise', t('settings:timelineThumbnails.precise')], ['coarse', t('settings:timelineThumbnails.coarse')]] as const;
 
 /* 每趟采集上限三档，与服务端 `library_processing.SOURCE_BUDGET_CHOICES` 一致；没设过时显示默认档。 */
 const SOURCE_BUDGET_ROWS = [
@@ -60,42 +58,6 @@ export function TaskSpeedSettings({ receipt }: { receipt(message: string): void 
     </SettingsRow>)}</Rows>
     {error ? <Stack divided><ErrorText>{errorMessage(error)}</ErrorText></Stack> : null}
   </Section>;
-}
-
-export function VideoThumbnailRow({ epoch = 0 }: { epoch?: number }) {
-  return <Section guide="timeline" title={t('settings:timelineThumbnails.title')}><VideoThumbnailControls epoch={epoch} /></Section>;
-}
-
-export function VideoThumbnailControls({ epoch = 0, disabled = false }: { epoch?: number; disabled?: boolean }) {
-  const status = useQuery({ queryKey: THUMBNAIL_JOBS_KEY, queryFn: ({ signal }) => fetchThumbnailJobs(signal), refetchOnMount: 'always' });
-  const save = useSaveThumbnailMode();
-  const reset = save.reset;
-  useEffect(() => { reset() }, [epoch, reset]);
-  const data = status.data;
-  const error = save.error || status.error;
-  return (
-    <>
-      <Rows>
-        <SettingsRow label={t('settings:videoPreviews.timeline')} description={t('settings:videoPreviews.timelineHelp')}>
-          <div id="videoThumbnailSetting">
-            <Select aria-label={t('settings:timelineThumbnails.interval')} selectedKey={data?.mode || 'off'}
-              isDisabled={disabled || !data || status.isFetching || save.isPending}
-              onSelectionChange={(key) => { if (key !== null) save.mutate(String(key)) }}>
-              {THUMBNAIL_OPTIONS.map(([key, label]) => <SelectItem key={key} id={key}>{label}</SelectItem>)}
-            </Select>
-          </div>
-        </SettingsRow>
-      </Rows>
-      {save.isPending || data?.status === 'running'
-        ? <Stack divided>
-            {save.isPending ? <TaskProgress embedded kind="gather" label={t('settings:shared.saving')} />
-              : <TaskProgress embedded kind={activityKind('timeline-thumbnails')} label={t('settings:timelineThumbnails.generating')} />}
-            {save.isPending ? null : <TaskCenterLink />}
-          </Stack>
-        : null}
-      {error ? <Stack divided><ErrorText>{errorMessage(error)}</ErrorText></Stack> : null}
-    </>
-  );
 }
 
 export function FollowPreferenceRows({ receipt }: { receipt(message: string): void }) {

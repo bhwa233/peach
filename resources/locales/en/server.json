@@ -4333,6 +4333,7 @@
     },
     "processingTraffic": {
       "metadata": "Video metadata",
+      "covers": "Covers",
       "previews": "Previews and covers",
       "temporary": "Temporary files",
       "mountUnobserved": "Mount caching and read-ahead aren't measured",

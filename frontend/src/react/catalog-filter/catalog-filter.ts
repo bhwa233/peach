@@ -80,8 +80,6 @@ export interface CatalogFilterActions {
   /** 换一批：网格与三层成员一起换，换批键转圈到这个 Promise 落定。 */
   reshuffle(): Promise<void>;
   setLayout(value: string): void;
-  /** 读数旁的「显示全部」：撤掉「只显示有预览图」，这一次看全部。 */
-  showAll?(): void;
   /** 某一排手上这份摆完了，要下一页。返回空数组就是到底了。 */
   moreTops(kind: TierKind): Promise<TierPerformer[] | TierStudio[]>;
   /** 回收站浮层上的「清空回收站」：壳弹确认框，写明不能撤销。 */
@@ -118,8 +116,6 @@ export interface CatalogFilterProps {
   sorts: EntitySortKey[];
   tableContext?: { filters: Record<string, string>; revision: number };
   layout: CatalogLayout | null;
-  /** 正只显示有预览图的作品（设置或地址上的 `thumb=1`）：读数旁给「显示全部」。 */
-  previewOnly?: boolean;
   /** 这一页的搜索词（壳的 `state.q`），浮层下排的查找框显示它。 */
   query?: string;
   /** 换一批这一趟：三层与标签铺一层微光，换批键转圈。 */

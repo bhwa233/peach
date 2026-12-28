@@ -141,15 +141,15 @@ In-app help search can have its own connection mode under "Peach proxy → Peach
 
 Local health checks, LAN services, Torznab indexers you configure yourself, and CloudDrive mounts each use their own network settings; the CloudDrive API and data proxy are managed in the library settings. Network access for external tools such as Git, rclone, and cloudflared is configured in each tool.
 
-**Videos on cloud drives**: probing, previews, the timeline, and playback need to read video data, and the network connection for mount paths is handled by mount tools such as CloudDrive2 and OpenList. The "Read policy" on a Peach directory only limits how much is read in the background and when confirmation is needed; it doesn't change the mount tool's proxy. Fetching video text and covers over the internet uses the source settings above, configured separately from the cloud drive the video is on.
+**Videos on cloud drives**: probing and playback need to read video data, and the network connection for mount paths is handled by mount tools such as CloudDrive2 and OpenList. The "Read policy" on a Peach directory only limits how much is read in the background and when confirmation is needed; it doesn't change the mount tool's proxy. Fetching video text and covers over the internet uses the source settings above, configured separately from the cloud drive the video is on.
 
 **When there's no internet connection**, a banner appears at the top of every page with a "Check Peach proxy" button. The check runs on the server: it requests two system connectivity-check addresses (`www.msftconnecttest.com` and `captive.apple.com`) using the Peach proxy settings, and counts as online if either returns the expected content. Peach rechecks every ten minutes while online and every minute while offline, and immediately after you save proxy settings.
 
 Peach also checks right before a scan-and-fetch run starts. When it decides it's offline, it doesn't try sources one by one:
 
-- Scanning files, reading media properties and checking for junk, checking companion files, and generating video previews still complete as usual.
+- Scanning files, reading media properties and checking for junk, and checking companion files still complete as usual.
 - Videos with an NFO get their title, cast, label, and other metadata from the NFO, and local posters are applied as usual. Videos whose file name yields a code wait to be checked against external sources once you're back online.
-- Videos without an NFO get only the file name, code, and preview.
+- Videos without an NFO get only the file name and any recognized code.
 - Videos that need the internet are marked with the retryable "Metadata not found: can't reach the internet", and the task ends as partially complete.
 - When the connection comes back, Peach automatically starts one "Retry unfinished items" for the most recent run to fill in metadata and covers. Each recovery triggers this only once; if that run hasn't finished yet, Peach waits for the next time it detects it's back online. Read-only devices don't start it automatically. If the retry still fails, retry by hand on the processing card.
 

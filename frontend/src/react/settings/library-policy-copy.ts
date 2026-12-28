@@ -8,7 +8,7 @@ export const POLICY_SUMMARY = t('settings:libraryPolicy.summary');
 export const POLICY_COLUMNS = [t('settings:libraryPolicy.auto'), t('settings:libraryPolicy.localOnly'), t('settings:shared.custom')] as const;
 export const POLICY_MATRIX: readonly (readonly [step: string, auto: string, local: string, custom: string])[] = [
   [t('settings:libraryPolicy.stepReadLocal'), '✓', '✓', '✓'],
-  [t('settings:libraryPolicy.stepProbeAndSheet'), '✓', '✓', t('settings:shared.optional')],
+  [t('settings:libraryPolicy.stepProbe'), '✓', '✓', t('settings:shared.optional')],
   [t('settings:libraryPolicy.stepMetadata'), '✓', '—', t('settings:shared.optional')],
   [t('settings:libraryPolicy.stepCovers'), '✓', '—', t('settings:shared.optional')],
   [t('settings:libraryPolicy.stepAvatars'), '✓', '—', t('settings:shared.optional')],
