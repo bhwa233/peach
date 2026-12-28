@@ -232,12 +232,12 @@ function StageDialog({ view: current }: { view: View }) {
       onKeyDown={(event) => {
         if (content.kind === 'item' && event.key !== 'Escape') {
           if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||
-              event.ctrlKey || event.altKey || event.metaKey || (event.shiftKey && event.key !== '?')) return;
+              event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
           const target = event.target;
           const dialog = event.currentTarget;
           if (!(target instanceof Element) || !dialog.contains(target) || topOverlay(dialog) ||
               target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="menu"]')) return;
-          const keys: Record<string, string> = { Delete: 'Delete', l: 'L', w: 'W', s: 'S', r: 'R', p: 'P', n: 'N', b: 'B', '?': '?' };
+          const keys: Record<string, string> = { Delete: 'Delete', l: 'L', w: 'W', s: 'S', r: 'R', p: 'P', n: 'N', b: 'B' };
           const key = keys[event.key];
           const selector = /^[1-5]$/.test(event.key) ? `[data-item-rating] button[data-rate="${event.key}"]`
             : key ? `[aria-keyshortcuts="${key}"]` : null;
@@ -245,10 +245,6 @@ function StageDialog({ view: current }: { view: View }) {
           const control = dialog.querySelector<HTMLElement>('[data-item-detail] ' + selector);
           if (!control || control.matches(':disabled, [aria-disabled="true"]')) return;
           event.preventDefault();
-          if (key === '?') {
-            if (dialog.hasAttribute('data-theater')) applyTheaterMode(false);
-            dialog.querySelector<HTMLButtonElement>('[data-rail-tabs] button:last-child')?.click();
-          }
           control.click();
           return;
         }

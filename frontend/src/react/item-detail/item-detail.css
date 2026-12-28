@@ -188,15 +188,32 @@
   cursor: not-allowed;
 }
 .peach-react [data-item-detail] [data-stage-side-content] {
-  padding: 20px;
+  padding: 16px;
+  gap: 0;
+  container-type: inline-size;
 }
+.peach-react [data-item-detail] [data-stage-side-content] > * { flex-shrink: 0; }
+[data-detail-summary] { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+[data-detail-cover] { width: min(34%, 148px); flex: none; }
+[data-detail-cover] button { display: block; width: 100%; aspect-ratio: 3 / 2; }
 .peach-react [data-item-detail] [data-item-header] {
-  margin-bottom: 12px;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
 }
 .peach-react [data-item-detail] [data-item-header] [data-title-line] {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 4px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.peach-react [data-item-detail] [data-header-controls] [data-item-delete] svg {
+  fill: none; stroke: currentColor; stroke-width: 2;
+}
+@container (max-width: 310px) {
+  [data-detail-summary] { flex-direction: column; }
+  [data-detail-cover] { width: 45%; }
 }
 .peach-react [data-item-detail] [data-item-header] [data-detail-title] {
   flex: 1;
@@ -276,7 +293,23 @@
 .peach-react [data-item-detail] [data-rating-value] { color: var(--color-text-secondary); font-size: var(--text-caption-1-regular); font-variant-numeric: tabular-nums; }
 
 /* ── 规格行 ── */
-.peach-react [data-item-detail] [data-stage-meta] { margin: 0 0 12px; }
+.peach-react [data-item-detail] [data-stage-meta] {
+  margin: 0 0 12px; padding: 10px 0; justify-content: space-between;
+  border-block: 1px solid var(--color-separator-border);
+  font-size: 13px; color: var(--color-text-secondary);
+}
+[data-item-rating] [data-rating-value] { margin-inline-start: auto; }
+[data-detail-marks] {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--color-separator-border); padding: 4px 0; margin-bottom: 12px;
+}
+[data-detail-marks] button { min-height: 34px; gap: 6px; }
+[data-detail-marks] button[aria-pressed="true"], [data-detail-default][aria-pressed="true"] {
+  color: var(--color-text-primary); background: color-mix(in srgb, var(--color-border-focus-ring) 22%, transparent);
+}
+[data-detail-navigation] { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-detail-navigation] button, [data-detail-default] { min-height: 36px; }
+[data-detail-default] { margin-top: 8px; width: 100%; }
 .peach-react :is([data-item-detail], [data-follow-detail]) [data-spec-item] { display: inline-flex; align-items: center; gap: 5px; }
 .peach-react :is([data-item-detail], [data-follow-detail]) [data-spec-item] svg {
   width: var(--icon-inline);
@@ -291,19 +324,19 @@
 .peach-react [data-item-detail] [data-open-region] { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .peach-react [data-item-detail] [data-open-region]:hover { color: var(--color-text-primary); }
 
-/* ── 高频操作区（卡片：外部播放器 + JavDB 单行直达） ── */
+/* 外部播放与文件夹共享一行，站点链接独占下一行。 */
 .peach-react [data-item-detail] [data-item-primary-actions] {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: none;
-  margin: 0 0 18px;
-  padding: 12px;
-  border: 1px solid var(--color-separator-border);
-  border-radius: var(--radius-2xl);
-  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
+  margin: 14px 0 18px;
+  padding: 14px 0;
+  border-block: 1px solid var(--color-separator-border);
 }
-.peach-react [data-item-detail] [data-item-primary-actions] [data-local-playback] { margin: 0; }
+.peach-react [data-item-detail] [data-item-primary-actions] [data-local-playback] { margin: 0; flex: 1; min-width: 0; }
+[data-item-primary-actions] > button { min-height: 36px; }
+[data-item-primary-actions] > :not(button, [data-local-playback]) { flex-basis: 100%; }
 
 /* ── JavDB 单行入口 ──
    左对齐并与外部播放器栏同宽体系；作品与女优（单人直出、多人下拉）始终收在单行内。 */

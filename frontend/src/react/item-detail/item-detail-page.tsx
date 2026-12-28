@@ -29,7 +29,7 @@ import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { CLEANUP_TOOL_PATHS } from '../../cleanup-routes';
 import { MENU_ITEM, MENU_ITEM_INTERACTIVE, MENU_POPOVER_SURFACE } from '@/components/base/dropdown/menu-styles';
 import { Note } from '../components/note';
-import { RiArrowDownSLine, RiExternalLinkLine, RiMoreFill, RiSubtractLine } from '@remixicon/react';
+import { RiArrowDownSLine, RiEyeLine, RiHeartLine, RiTimeLine, RiFolderOpenLine, RiExternalLinkLine, RiMoreFill, RiSubtractLine } from '@remixicon/react';
 import { Glyph as BrandGlyph } from '../entity-hero/glyph';
 import { OpenDetailsIcon } from '../components/action-icons';
 import { CastPopover } from '../components/cast-popover';
@@ -600,8 +600,10 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
   return (
     <div data-stage-side="" data-item-side="">
       <div data-stage-side-content="">
-        <ItemHeader item={item} queue={queue} write={write} helpers={helpers} actions={actions} />
-        <SideCover item={item} />
+        <div data-detail-summary="">
+          <SideCover item={item} />
+          <ItemHeader item={item} queue={queue} write={write} helpers={helpers} actions={actions} />
+        </div>
         {online ? null : <span data-title-state="" aria-live="polite">{write.sourceState}</span>}
         <PendingWork work={item.pending_work} />
         <div className="mono" data-stage-meta="" data-reveal-line="">
@@ -619,45 +621,32 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
           ) : null}
         </div>
         <Rating item={item} write={write} />
-        <div className="inline-grid w-full grid-cols-3 gap-2">
+        <div data-detail-marks="">
           {(['like', 'later', 'seen'] as const).map((kind, index) => {
             const active = Boolean(kind === 'like' ? item.liked : kind === 'later' ? item.watch_later : item.feedback === 'seen');
             const shortcut = ['L', 'W', 'S'][index];
-            return <Button key={kind} size="small" variant={active ? 'primary' : 'secondary'}
+            const Icon = { like: RiHeartLine, later: RiTimeLine, seen: RiEyeLine }[kind];
+            return <Button key={kind} size="small" variant="ghost"
               aria-pressed={active} aria-keyshortcuts={shortcut} title={shortcut} disabled={readOnly || write.busy.has(kind)}
-              onClick={() => write.mark(kind)}>{t('catalog:organizer.' + kind)}</Button>;
+              onClick={() => write.mark(kind)}><Icon aria-hidden="true" className="size-4" />{t('catalog:organizer.' + kind)}</Button>;
           })}
         </div>
         {write.permissionError ? <Note tone="warning">{t('catalog:organizer.failedPermission')} · {write.permissionError.message}</Note>
           : readOnly && write.permissionReady ? <Note tone="neutral">{t('catalog:organizer.readonly')}</Note> : null}
-        <div className="flex flex-wrap gap-2">
+        <div data-detail-navigation="">
+          {item.code ? <Button className="flex-1" size="small" aria-keyshortcuts="R" onClick={() => setSearch(true)}>
+            {t('catalog:organizer.find')}</Button> : null}
           {([-1, 1] as const).map(step => {
             const id = write.neighbor(step);
             return id ? <Button key={step} size="small" variant="secondary" aria-keyshortcuts={step < 0 ? 'P' : 'N'}
               onClick={() => write.switchTo(id, true)}>{t(step < 0 ? 'catalog:organizer.prev' : 'catalog:organizer.next')}</Button> : null;
           })}
-          {item.code ? <Button className="flex-1" size="small" aria-keyshortcuts="R" onClick={() => setSearch(true)}>
-            {t('catalog:organizer.find')}</Button> : null}
         </div>
-        {queue?.kind === 'editions' && <Button size="small" variant="secondary" aria-pressed={preferred === item.id}
+        {queue?.kind === 'editions' && <Button data-detail-default="" size="small" variant="secondary" aria-pressed={preferred === item.id}
           onClick={() => {
             localStorage.setItem('peach.edition.default.' + queue.seedId, String(item.id));
             setPreferred(item.id);
           }}>{preferred === item.id ? '✓ ' : ''}{t('catalog:organizer.default')}</Button>}
-        <details className="rounded-xl border border-separator-border p-3 text-xs text-text-secondary">
-          <summary aria-keyshortcuts="?" className="cursor-pointer">{t('catalog:organizer.keys')} · ?</summary>
-          <p className="mt-3 leading-relaxed">{t('catalog:organizer.help')}</p>
-          <p className="my-2 break-all">{String(item.path || item.name || '')}</p>
-          <p>{[item.vcodec, item.acodec, item.fps && String(item.fps) + ' fps',
-            item.size && item.duration ? t('catalog:organizer.estimated') + ' ' + (item.size * 8 / item.duration / 1e6).toFixed(2) + ' Mbps' : null,
-          ].filter(Boolean).join(' · ')}</p>
-          <label className="mt-3 flex flex-wrap items-center justify-between gap-2">{t('catalog:organizer.after')}
-            <select className="rounded-lg bg-background-secondary-default p-2" value={write.after}
-              onChange={e => { localStorage.setItem('peach.trash.after', e.target.value); write.setAfter(e.target.value) }}>
-              {['back', 'play', 'pause'].map(key => <option key={key} value={key}>{t('catalog:organizer.' + key)}</option>)}
-            </select>
-          </label>
-        </details>
         {search && <CloudDownloadDialog provider="xunlei" close={() => setSearch(false)} receipt={message => actions.toast(message)}
           prefill={{ code: String(item.code), title: item.title, local: [item.width && item.height ? item.width + '×' + item.height : '', sizeText(item.size), item.name].filter(Boolean).join(' · ') }} />}
         {!online || hasJavdb ? (
@@ -665,12 +654,14 @@ function Side({ item, queue, write, helpers, actions, search, setSearch, showRev
             {showExternal
               ? <ExternalPlayback key={item.id} id={item.id} networkOnly={item.network_playback_only} onOpened={() => actions.toast(t('catalog:detailGate.externalPlayerRequested'))} />
               : null}
-            {!online && <Button variant="secondary" size="small" disabled={locating} onClick={async () => {
+            {!online && <Button variant="secondary" size="small" disabled={locating}
+              aria-label={t(locating ? 'catalog:detailSource.locating' : 'catalog:detailSource.folder')}
+              title={t('catalog:detailSource.folder')} onClick={async () => {
               setLocating(true);
               try { write.setSourceState(await actions.reveal(item.id)) }
               finally { setLocating(false) }
             }}>
-              <Glyph name="folder-open" />{t(locating ? 'catalog:detailSource.locating' : 'catalog:detailSource.folder')}
+              <RiFolderOpenLine aria-hidden="true" className="size-4" />
             </Button>}
             <JavdbLinks item={item} />
           </div>
@@ -702,10 +693,10 @@ function SideCover({ item }: { item: DetailItem }) {
   const fullSrc = coverUrl(item, true);
   const alt = t('catalog:catalogPicture.coverAlt', { code: item.code || item.title || '' });
   return (
-    <div className="my-1 flex items-start">
+    <div data-detail-cover="">
       <button type="button" onClick={() => setOpen(true)} title={t('catalog:shared.cover')} aria-label={alt}
         className="group relative overflow-hidden rounded-lg border border-white/10 bg-black/30 transition hover:border-white/30 focus-visible:outline-2 focus-visible:outline-white/60 cursor-zoom-in">
-        <img src={thumbSrc} alt={alt} className="block h-36 w-auto max-w-64 object-cover transition duration-200 group-hover:scale-105" />
+        <img src={thumbSrc} alt={alt} className="block size-full object-cover transition duration-200 group-hover:scale-105" />
       </button>
       {open ? createPortal(
         <dialog ref={dialogRef} aria-label={alt} onClose={() => setOpen(false)}
@@ -846,6 +837,12 @@ function ItemHeader({ item, queue, write, helpers, actions }: {
               ) : null}
             </>
           ) : null}
+          <label className="mt-1 flex flex-col gap-1 border-t border-separator-border p-2 text-xs text-text-secondary">{t('catalog:organizer.after')}
+            <select className="rounded-lg bg-background-secondary-default p-2" value={write.after}
+              onChange={e => { localStorage.setItem('peach.trash.after', e.target.value); write.setAfter(e.target.value) }}>
+              {['back', 'play', 'pause'].map(key => <option key={key} value={key}>{t('catalog:organizer.' + key)}</option>)}
+            </select>
+          </label>
         </MenuDialog>
       </Popover>
       {editOpen ? (
