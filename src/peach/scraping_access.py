@@ -598,6 +598,21 @@ def _rate_limit_until(retry_after: str, now: float) -> float:
             return now + 900
 
 
+# 只在交互式资源查询的独立工作上下文中设置。阻止已取消的来源发起下一次请求。
+RESOURCE_LIMIT = ContextVar("resource_limit", default=None)
+
+
+def resource_timeout(timeout):
+    limit = RESOURCE_LIMIT.get()
+    if limit is None:
+        return timeout
+    stop, deadline = limit
+    left = deadline - time.monotonic()
+    if stop.is_set() or left <= 0:
+        raise TimeoutError("resource query stopped")
+    return min(timeout, left)
+
+
 class SourceTransport:
     """公开采集按来源复用连接池；登录会话由特定来源消费者显式建立。"""
 
@@ -620,6 +635,7 @@ class SourceTransport:
     def __call__(self, request: HttpRequest, timeout: float, max_bytes: int):
         from .task_control import operation
         with operation():
+            timeout = resource_timeout(timeout)
             response = self._controlled_request(request, timeout, max_bytes)
             if (not self._javdb_fallback_request(request) or sends_cookie("javdb")
                     or not _javdb_login_required(response, request.url)):

@@ -1,4 +1,4 @@
-"""想要作品的只读资源查询：串行请求、有限缓存、来源限速与失败冷却。"""
+"""交互查询分来源返回，定时任务沿用串行调度，二者共享资源缓存。"""
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -33,12 +33,13 @@ def reusable_result(result) -> bool:
 
 
 def fetch(root: Path, code: str, *, quick: bool = False, edition_preferences: tuple[str, ...] = (),
-          retry_source: str = "") -> dict:
+          retry_source: str = "", deadline=None, reviews=True) -> dict:
     """查一部的磁链与资源链接。无版次偏好时，定时查找可以跳过已有高清候选的 JavDB 查询。"""
     from .magnet_chain import edition_rank, search
     from .sources.javdb import merge_resources
     result = search(root, code, stop_on_preferred=False, skip_javdb_after_preferred=quick,
-                    edition_preferences=edition_preferences, retry_source=retry_source)
+                    edition_preferences=edition_preferences, retry_source=retry_source,
+                    **({"deadline": deadline, "reviews": reviews} if deadline else {}))
     linked = result.pop('linked_resources', [])
     ranked = [{**row, 'id': 'magnet:' + row['info_hash'], 'size': row['size_text']} for row in result['items']]
     items = merge_resources([*ranked, *linked])
@@ -89,7 +90,7 @@ def _merge_retry(previous: dict, refreshed: dict, source: str) -> dict:
 
 
 class MagnetSearch:
-    """一台服务同时只查一部；缓存最多 128 部，失败一分钟后可重试。"""
+    """同步调用串行，交互调用由 jobs 调度，缓存最多 128 部。"""
 
     def __init__(self, root: Path, *, fetcher=fetch, clock=time.monotonic, sleeper=time.sleep, wallclock=time.time):
         self.root, self.fetcher, self.clock, self.sleeper = root, fetcher, clock, sleeper
@@ -102,6 +103,8 @@ class MagnetSearch:
         self.saved_wall: dict[str, float] = {}
         self.next_request = 0.0
         self._load()
+        from .resource_jobs import ResourceJobs
+        self.jobs = ResourceJobs(self)
 
     def _load(self):
         try:

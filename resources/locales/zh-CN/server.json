@@ -1461,6 +1461,7 @@
       "missingId": "缺少想要条目编号"
     },
     "resourceSearch": {
+      "invalidOptions": "请选择至少一个来源，并检查并发数与超时范围。",
       "downloadsDisabled": "云下载服务没有启用",
       "invalidSizeRange": "体积区间必须是字节数"
     },

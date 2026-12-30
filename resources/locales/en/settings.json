@@ -1,4 +1,20 @@
 {
+  "resourceSearch": {
+    "title": "Resource search",
+    "description": "Applies to title details and wishlist links. Duplicate links are merged. Each source keeps its rate limits and cooldowns.",
+    "parallel": "Parallel sources per title (1–4)",
+    "works": "Concurrent titles (1–4)",
+    "timeout": "Seconds per source (2–30)",
+    "total": "Seconds per search (3–60)",
+    "reviews": "Include links from JavDB comments",
+    "prefer_hd": "Prefer HD versions",
+    "progressive": "Show results as they arrive",
+    "stale": "Show stale results while refreshing",
+    "check": "Test connection",
+    "online": "Connected",
+    "failed": "Connection failed",
+    "invalid": "Enable a source and check the number ranges."
+  },
   "aiLibrary": {
     "oauthSharingOff": "Connected · LAN sharing is off",
     "oauthLanSharing": "Allow devices on my LAN to use my ChatGPT plan without signing in to Peach",

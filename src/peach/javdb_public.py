@@ -398,10 +398,12 @@ class PublicAPI:
                 headers.update(APP_HEADERS)
         if self.transport is None:
             self.transport = HttpxTransport()
+        from .scraping_access import resource_timeout
+        timeout = resource_timeout(15)
         try:
             if budget:
                 budget.requests += 1
-            response = self.transport(HttpRequest("GET", url, headers), 15, limit)
+            response = self.transport(HttpRequest("GET", url, headers), timeout, limit)
         except Exception as error:
             self._pause(60, image=image, host=host)
             raise failed(_UNAVAILABLE) from error
@@ -838,7 +840,8 @@ class PublicAPI:
                 if len(reviews) < PAGE_SIZE:
                     break
             else:
-                warnings.append(Said("labels.javdbPublic.reviewPagesQueried", pages=review_pages))
+                if review_pages:
+                    warnings.append(Said("labels.javdbPublic.reviewPagesQueried", pages=review_pages))
         except PublicSourceUnavailable as error:
             comments_failed = True
             warnings.append(Said("labels.javdbPublic.commentsUnfetched", error=nested_message(error)))

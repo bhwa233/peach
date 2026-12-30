@@ -2,18 +2,22 @@
  * 键带版本号：来源与属性改成英文 id 之后换了键，旧版存的中文取值不再读。 */
 import type { MagnetResult } from './want-magnets';
 import type { Want } from './wants';
-import { publicationFresh, publicationLifetime } from '../publication-cache';
+
 
 const KEY = 'peach.want-resources.v3';
 type Entry = { code: string; saved: number; result: MagnetResult };
 
-export const resourceLifetime = publicationLifetime;
+const HOUR = 3600_000;
+export function resourceLifetime(released?: string | null, now = Date.now()) {
+  const age = released ? Math.floor((now - Date.parse(released.slice(0, 10))) / (24 * HOUR)) : NaN;
+  return HOUR * (age < 0 ? 2 : age <= 7 ? 4 : age <= 30 ? 12 : age >= 180 ? 168 : 24);
+}
 function complete(result: MagnetResult) {
-  return !result.cache_stale && (result.complete === true || !result.warnings?.length);
+  return !result.cache_stale && (result.complete ?? !result.warnings?.length);
 }
 export function resourcesFresh(result: MagnetResult | undefined, saved: number, released?: string | null) {
-  return !!result && !result.cache_stale && (result.state === 'error' || !complete(result)
-    ? Date.now() - saved < 60_000 : publicationFresh(saved, released));
+  return !!result && result.state === 'ready' && complete(result) &&
+    Date.now() - saved < (result.items.length ? resourceLifetime(released) : HOUR);
 }
 
 function entries(): Entry[] {
@@ -30,7 +34,9 @@ function entries(): Entry[] {
 
 export function cachedResources(code: string, released: string | null | undefined) {
   const found = entries().find((row) => row.code === code);
-  return found && publicationFresh(found.saved, released) ? found : undefined;
+  if (!found) return undefined;
+  if (resourcesFresh(found.result, found.saved, released)) return found;
+  return found.result.items.length ? { ...found, result: { ...found.result, cache_stale: true } } : undefined;
 }
 
 export function cachedMagnetStates(wants: readonly Pick<Want, 'code' | 'release_date'>[]) {
@@ -39,7 +45,7 @@ export function cachedMagnetStates(wants: readonly Pick<Want, 'code' | 'release_
   for (const want of wants) {
     if (!want.code) continue;
     const row = records.get(`all-sources:${want.code}`);
-    if (row && publicationFresh(row.saved, want.release_date))
+    if (row && resourcesFresh(row.result, row.saved, want.release_date))
       states.set(want.code, row.result.items.some(item => item.protocol === 'magnet'));
   }
   return states;

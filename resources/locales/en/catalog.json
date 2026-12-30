@@ -1,4 +1,15 @@
 {
+  "resourceProgress": {
+    "queued": "Queued behind other searches",
+    "pending": "Pending",
+    "searching": "Searching",
+    "ready": "{{count}} results",
+    "timeout": "Timeout",
+    "error": "Incomplete",
+    "cooldown": "Paused until {{time}}",
+    "cancelled": "Stopped",
+    "cache": "Cached at {{time}}"
+  },
   "replacement": {
     "replace": "Replace",
     "download": "Download",

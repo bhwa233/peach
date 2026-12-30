@@ -1,4 +1,15 @@
 {
+  "resourceProgress": {
+    "queued": "正在排队，等待其他作品查询完成",
+    "pending": "等待",
+    "searching": "查询中",
+    "ready": "{{count}} 条",
+    "timeout": "超时",
+    "error": "未完整取得",
+    "cooldown": "冷却至 {{time}}",
+    "cancelled": "已停止",
+    "cache": "缓存更新于 {{time}}"
+  },
   "replacement": {
     "replace": "一键替换",
     "download": "提交下载",

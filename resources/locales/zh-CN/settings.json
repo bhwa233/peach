@@ -1,4 +1,20 @@
 {
+  "resourceSearch": {
+    "title": "资源搜索",
+    "description": "用于作品详情和想要清单的资源链接。结果按链接去重，来源仍遵循各自的限速和冷却时间。",
+    "parallel": "每部作品并行来源数（1–4）",
+    "works": "同时查询作品数（1–4）",
+    "timeout": "单个来源等待秒数（2–30）",
+    "total": "整次查询等待秒数（3–60）",
+    "reviews": "读取 JavDB 评论区链接",
+    "prefer_hd": "优先显示高清版本",
+    "progressive": "按来源逐步展示结果",
+    "stale": "更新时先显示过期缓存",
+    "check": "测试连接",
+    "online": "已连接",
+    "failed": "连接失败",
+    "invalid": "请至少启用一个来源，并检查数值范围。"
+  },
   "aiLibrary": {
     "oauthSharingOff": "已连接，局域网共享已关闭",
     "oauthLanSharing": "允许同一局域网内免登录访问 Peach 的设备使用我的 ChatGPT 额度",
