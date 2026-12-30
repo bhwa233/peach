@@ -29,7 +29,12 @@ export function loadRouter(actions: ShellActions): Promise<void> {
     await prefetchManagedRoute(path, props, signal);
     if (!warmed && path.startsWith('/') && !signal.aborted) {
       warmed = true;
-      warmRouteChunks({ normalDelayMs: 3_000 });
+      // Let the first grid paint and issue its visible cover requests before warming the player.
+      if (location.pathname === '/') {
+        window.setTimeout(() => {
+          if (publishedActions === actions) warmRouteChunks({ normalDelayMs: 8_000 });
+        }, 1800);
+      } else warmRouteChunks({ normalDelayMs: 3_000 });
     }
   }));
   return Promise.resolve();

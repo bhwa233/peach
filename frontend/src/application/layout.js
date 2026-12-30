@@ -214,6 +214,9 @@ export function paintManageHeader(section=manageSection()){
   /* 换了页才揭示一遍。同一页里的每一次重画（筛选、判完一批、翻页）走的也是这里，
      不比一下标题的话，页面标题会跟着每一次取数再飘一次。骨架阶段与路由树接手之后是同一处。 */
   const label=manageHeaderView(props)?.title||'';
+  if(!header&&label)loadManageHeader({root:layoutState.manageHeaderRoot(),store:preferencesState.settingsStore,
+    openManage,manageHref,openPath:path=>navigationState.navigatePath(path)})
+    .then(()=>paintManageHeader()).catch(()=>{});
   if(label===layoutState.lastManagePageLabel)return;
   layoutState.lastManagePageLabel=label;
   if(label)revealTexts(layoutState.manageHeaderRoot(),'[data-manage-title],[data-manage-lede]');
@@ -233,8 +236,6 @@ export function mountManageHeader(){
       event.preventDefault();navigationState.navigatePath('/data-cleanup');return;
     }
   });
-  loadManageHeader({root,store:preferencesState.settingsStore,openManage,manageHref,openPath:path=>navigationState.navigatePath(path)})
-    .then(()=>paintManageHeader()).catch(()=>{});
 }
 
 export function paintListTitle(){

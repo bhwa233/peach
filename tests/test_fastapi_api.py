@@ -2937,6 +2937,21 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('<script>', payload)
                 self.assertEqual(response.headers['cache-control'], 'no-store')
 
+    async def test_home_bootstraps_only_catalog_query_preferences(self):
+        self.page.write_text('<html><head></head><body></body></html>', encoding='utf-8')
+        await self.client.post('/login', content='token=secret&next=%2F',
+                               headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        prefs = dict(defaultSort='new', defaultSortDirection='desc', batchSize=36, recentTags=['private-tag'])
+        response = await self.client.post('/api/settings', json={'browsePreferences': prefs})
+        self.assertEqual(response.status_code, 200, response.text)
+        page = await self.client.get('/')
+        self.assertEqual(page.status_code, 200)
+        import json
+        initial = json.loads(page.text.split('id="peach-catalog-preferences">')[1].split('</script>')[0])
+        self.assertEqual(initial, dict(defaultSort='new', defaultSortDirection='desc', batchSize=36))
+        self.assertNotIn('private-tag', page.text)
+        self.assertNotIn('peach-catalog-preferences', (await self.client.get('/follow')).text)
+
     async def test_tutorial_entry_first_frame_uses_shared_ledger_completion(self):
         from html.parser import HTMLParser
         from peach.web_tutorial import CAMPAIGN

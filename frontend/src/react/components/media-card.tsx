@@ -122,6 +122,7 @@ export interface MediaCardProps {
    *  名字、时长与大小，不标整组卷数；打开时照旧按条目上的分组进分卷或版本队列。默认开。 */
   grouped?: boolean;
   /** 首屏封面提权：`high` 为第一排立刻高优加载，`eager` 为第二排立刻加载，其余保持懒加载。 */
+  immediateArt?: boolean;
   artPriority?: 'high' | 'eager' | undefined;
 }
 
@@ -210,7 +211,7 @@ export function MediaPicture({ ratio, children }: { ratio: number; children: Rea
   return <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>{children}</div>;
 }
 
-function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
+function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers, actions, onOpen, grouped = true, artPriority, immediateArt = false }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
@@ -337,7 +338,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers
     <MediaPicture ratio={ratio}>
       {gap
         ? <ArtworkGapView gap={gap} item={item} onRetry={retry} />
-        : <ArtSlot artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}
+        : <ArtSlot immediate={immediateArt} artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}
           onFailed={onFailed} />}
       <div data-media-badge="" dangerouslySetInnerHTML={{ __html: helpers.badgeHtml(item.location || '', item.cost || '') }} />
       <span data-media-check=""><Icon name="check" /></span>

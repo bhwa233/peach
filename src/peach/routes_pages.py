@@ -391,6 +391,15 @@ def index(request: Request, args: dict[str, str] = Depends(require_page_auth)):
         # 账本不可读时仍可进入配置；教程客户端保留“未取得状态”的提示与重试入口。
         pass
     entries = {'peach-client-runtime': runtime_identity()}
+    if request.url.path == "/" and not _ledger_migrating(request):
+        from .web_settings import initial_catalog_preferences
+        try:
+            initial = initial_catalog_preferences(request.app.state.web_contract)
+            if initial:
+                entries['peach-catalog-preferences'] = initial
+        except sqlite3.Error:
+            # Keep the shell usable when the database is unavailable.
+            pass
     if shape is not None:
         entries['peach-entity-shape'] = shape
     for name, entry in entries.items():

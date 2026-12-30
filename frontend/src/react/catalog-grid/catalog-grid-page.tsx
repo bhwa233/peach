@@ -245,6 +245,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     const artPriority = index < gridCols ? 'high' : index < gridCols * 2 ? 'eager' : undefined;
     return (
         <MediaCard key={item.id} item={item} grouped={props.groupCollapse !== false} artPriority={artPriority}
+          immediateArt={!entity && index < gridCols * 2 && !props.restoreNavigation}
           variant={trash && item.medium && item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
                   selected={props.selected.has(item.id)} selectMode={props.selectMode}
           helpers={helpers} actions={actions} onOpen={trash ? openResource : open} />

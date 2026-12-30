@@ -31,10 +31,15 @@ export function installErrorReporting(): void {
     };
     if (document.readyState === 'complete') navigation();
     else window.addEventListener('load', navigation, { once: true });
-    void detailedBrowserDiagnostics().then(browser => fetch('/api/diagnostics/client-error', {
+    // GPU initialization and codec probing can block the first paint. Error listeners stay synchronous.
+    const snapshot = () => void detailedBrowserDiagnostics().then(browser => fetch('/api/diagnostics/client-error', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
       body: JSON.stringify({ kind: 'context', message: t('shell:errorReport.browserSnapshot'), browser }),
     })).catch(() => {});
+    window.setTimeout(() => {
+      if (window.requestIdleCallback) window.requestIdleCallback(snapshot, { timeout: 5000 });
+      else snapshot();
+    }, 5000);
   }
   let start = Date.now();
   let count = 0;

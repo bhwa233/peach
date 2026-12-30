@@ -260,6 +260,16 @@ function instanceView(target: SettingsStore<AppSettings>) {
 export function appSettingsStore(): SettingsStore<AppSettings> {
   if (store) return store;
   const { settings, migrated } = readAppSettings(localStorage);
+  // Start the first request with the saved sort. Explicit URL filters still take precedence.
+  const embedded = typeof document !== 'undefined' && document.getElementById('peach-catalog-preferences');
+  if (embedded && embedded.textContent) {
+    try {
+      const initial = JSON.parse(embedded.textContent);
+      for (const key of ['defaultSort', 'defaultSortDirection', 'batchSize', 'catalogView'] as const) {
+        if (Object.hasOwn(initial, key)) Object.assign(settings, { [key]: initial[key] });
+      }
+    } catch { /* Retain the local settings until the regular sync. */ }
+  }
   store = createSettingsStore(SETTINGS_KEY, settings);
   instanceView(store);
   if (migrated) store.save();

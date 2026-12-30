@@ -8,6 +8,9 @@
  * - 竖屏带每接一页出现一条，落点在这一页新增的那几行之间的行边界上随机取一个。 */
 import type { InfiniteData, QueryKey } from '@tanstack/react-query';
 
+import { preload } from 'react-dom';
+import { cardCoverSources } from '../../card-art/markup';
+import { javImageKind } from '../../jav-artwork';
 import { apiGet } from '../../api';
 import { readColumnFilters } from '../../column-filters';
 import type { CatalogGridProps, MediaItem, MediaPage } from './types';
@@ -130,6 +133,8 @@ export function visibleCatalogBatch(columns: number, room: number, cardHeight: n
 }
 
 function firstCatalogBatch(maximum: number): number {
+  // The minimum batch already covers ordinary desktop and mobile viewports.
+  if (window.innerWidth <= 1600 && window.innerHeight <= 1080) return Math.min(maximum, 24);
   const grid = document.querySelector<HTMLElement>('#grid .skeletonpanel[data-fill]>div, #grid [data-media-grid]');
   const first = grid?.firstElementChild;
   if (!grid || !first) return Math.min(maximum, 18);
@@ -192,12 +197,28 @@ export async function prefetchCatalogGrid(props: CatalogGridProps, view: string,
     }).catch(() => {});
     return;
   }
-  await queryClient.fetchInfiniteQuery({
+  const data = await queryClient.fetchInfiniteQuery({
     queryKey: query.queryKey,
     queryFn: ({ pageParam }) => query.queryFn({ pageParam: pageParam as number, signal }),
     initialPageParam: 0,
     getNextPageParam: query.getNextPageParam,
   });
+  if (!signal.aborted && location.pathname === '/' && !props.restoreNavigation && !props.wall && !document.querySelector('#grid [data-media-card]')) {
+    const first = arrangeTiles(data.pages, props.groupCollapse !== false);
+    const count = window.innerWidth < 640 ? 1 : window.innerWidth < 1024 ? 2 : 3;
+    let remaining = count;
+    for (const item of first.slice(0, count * 2)) {
+      const cover = item.is_jav ? javImageKind(item, props.layout.javImage) === 'cover'
+        : item.has_cover && item.cover_key && !item.follow_thumb_url;
+      if (cover) {
+        const { src } = cardCoverSources(item, props.layout.active && item.is_jav ? props.layout.size : 'small');
+        preload(src, { as: 'image', fetchPriority: 'high' });
+      } else if (!item.follow_thumb_url && (item.has_thumb || item.has_local_poster)) {
+        preload('/poster?id=' + item.id + '&c=4', { as: 'image', fetchPriority: 'high' });
+      } else continue;
+      if (!--remaining) break;
+    }
+  }
 }
 
 export function entityQuery(props: CatalogGridProps) {

@@ -4,8 +4,8 @@ import { useEffect, useState, type RefObject } from 'react';
 const observers = new Map<number, IntersectionObserver>();
 const listeners = new WeakMap<Element, (entry: IntersectionObserverEntry) => void>();
 
-export function useNearArt(ref: RefObject<HTMLElement | null>, margin = 240) {
-  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
+export function useNearArt(ref: RefObject<HTMLElement | null>, margin = 240, immediate = false) {
+  const [near, setNear] = useState(immediate || typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     const node = ref.current;
     if (near || !node) return;

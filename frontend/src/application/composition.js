@@ -13,7 +13,7 @@ import { reopenPostSetupTutorial } from './tutorial.js';
 import { runtimeConfigurable, selectMode, state, writeShell, detailReturnBarsContext } from './../shell/index';
 import { indexPath, indexState, onlineAuthorRingHtml, openFollowAuthorFromIndex, openFollowTagFromIndex, routeFollowManage, showIndexContainer, showIndexTags } from './index.js';
 import { censorOn, loadSourceStatus, preferencesState, wireAllDrag } from './preferences.js';
-import { mountBatchDock, runCatalogBatchFor, selectCardRectangle, setSelectMode } from './selection.js';
+import { runCatalogBatchFor, selectCardRectangle, setSelectMode } from './selection.js';
 import { releaseHoverPreviews } from './../card-art/hover';
 import { bootEntry, peachHistory } from './../history/index';
 import { $ } from '../core';
@@ -255,7 +255,6 @@ if(initialOverlay?.kind==='item'){
 }
 loadRouter(compositionState.shellActions).catch(error=>console.error('客户端导航装载失败',error));
 mountManageHeader();
-mountBatchDock();
 buildManageBar();
 wireAllDrag();
 // 先用本地缓存立刻开始路由与首屏取数；远端设置和来源状态并行回来再同步。

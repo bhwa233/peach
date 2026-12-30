@@ -337,6 +337,22 @@ function releaseBarsPending(requestSeq,error){
   paintCatalogFilter({tiersPending:false,tiersError:error?errorMessage(error):''});
 }
 
+// Fetch in parallel, but let the first cards paint before mounting both filter rows.
+function afterFirstGrid(){
+  const grid=document.getElementById('grid');
+  if(!grid||grid.querySelector('[data-media-card]'))return;
+  return new Promise(resolve=>{
+    const done=()=>{observer.disconnect();clearTimeout(timer);resolve()};
+    const observer=new MutationObserver(()=>{
+      if(!grid.querySelector('[data-media-card]'))return;
+      observer.disconnect();
+      requestAnimationFrame(()=>requestAnimationFrame(done));
+    });
+    const timer=setTimeout(done,900);
+    observer.observe(grid,{subtree:true,childList:true});
+  });
+}
+
 export async function buildBars(){
   const requestSeq=++catalogState.barsRequestSeq;
   paintSidebar();
@@ -353,6 +369,9 @@ export async function buildBars(){
   // 并行取回后再一次性绘制顶部与抽屉。
   let bars;
   try{bars=await getBarsData(context)}catch(error){releaseBarsPending(requestSeq,error);throw error}
+  if(location.pathname==='/'&&!catalogState.barsRendered&&requestSeq===catalogState.barsRequestSeq){
+    await afterFirstGrid();
+  }
   const [facetData,tops]=bars;
   if(requestSeq!==catalogState.barsRequestSeq){releaseBarsPending(requestSeq);return}
   /* 口径和数据都和上一次一样时，画出来的是同一串 HTML。照样赋一次 innerHTML 只换来
