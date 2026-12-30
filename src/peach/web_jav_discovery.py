@@ -293,7 +293,7 @@ def _ranked(contract, scope, sort, descending, limit):
 
     return contract.cached_until_changed(
         repr(("jav-discoveries", scope, sort, descending, limit)), compute, *_ranking_inputs(contract, scope),
-        tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=False)
+        tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=scope == "external")
 
 
 def q_jav_discoveries(contract, args):
@@ -301,8 +301,12 @@ def q_jav_discoveries(contract, args):
     scope = args.get("scope") if args.get("scope") in ("library", "popular") else "external"
     limit, sort, descending = _ranking_args(args)
     if scope == "popular":
-        with contract.read_connection() as connection:
-            ranked = _popular(connection, limit)
+        def popular():
+            with contract.read_connection() as connection:
+                return _popular(connection, limit)
+        ranked = contract.cached_until_changed(
+            repr(("jav-popular", limit)), popular,
+            tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=False)
     else:
         ranked = _ranked(contract, scope, sort, descending, limit)
     bounded, total = ranked["bounded"], ranked["total"]

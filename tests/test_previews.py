@@ -407,6 +407,18 @@ class EntityThumbnailTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_public_cover_derivatives_are_cached_by_content(self):
+        service = previews.DerivedImageService(self.service.root, edge=540)
+        data = self.source.read_bytes()
+        path = service.thumbnail_bytes(data)
+        with Image.open(path) as image:
+            self.assertEqual((image.format, image.height), ("WEBP", 540))
+        stamp = path.stat().st_mtime_ns
+        self.assertEqual(service.thumbnail_bytes(data).stat().st_mtime_ns, stamp)
+        self.assertIsNone(service.thumbnail_bytes(b"invalid"))
+        self.write_source(320, 240)
+        self.assertNotEqual(service.thumbnail_bytes(self.source.read_bytes()), path)
+
     def write_source(self, width, height, colour=(200, 120, 90)):
         image = Image.new("RGB", (width, height), colour)
         # 纯色图压出来只有几百字节，比不出「缩了没有」。噪声让体积跟着像素量走。

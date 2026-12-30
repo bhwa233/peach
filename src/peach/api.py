@@ -336,7 +336,8 @@ def _restore_task_center(contract) -> None:
 
 #: 首页与导航共用的聚合在休息时先准备，常用页面首次打开即可使用。
 WARM_AGGREGATES = (("/api/entity/shapes", {}), ("/api/items", {"limit": "60"}), ("/api/stats", {}),
-                   ("/api/search/recommendations", {}))
+                   ("/api/search/recommendations", {}),
+                   ("/api/jav/discoveries", {"scope": "external", "limit": "100"}))
 #: 独立页面的聚合平时按需加载。资源充足时可在本机启用它们的后台预计算。
 OPTIONAL_AGGREGATES = (("/api/taste", {"window": "all"}), ("/api/review", {}),
                        ("/api/ads", {}), ("/api/follow", {}))
@@ -828,6 +829,9 @@ def create_app(
     photo_service = PhotoThumbnailService(settings.photo_root)
     sample_cache = SampleCache(sample_cache_root(settings.photo_root))
     entity_thumb_service = DerivedImageService(entity_thumb_root(settings.avatar_root))
+    avatar_small_service = DerivedImageService(entity_thumb_root(settings.avatar_root), edge=96, quality=78)
+    cover_sizes = {tier: DerivedImageService(cover_thumb_root(settings.cover_root), edge=edge, quality=80)
+                   for tier, edge in ((3, 540), (4, 240), (5, 360))}
     cover_thumb_service = DerivedImageService(cover_thumb_root(settings.cover_root),
                                               edge=COVER_THUMB_EDGE, quality=COVER_THUMB_QUALITY)
     cover_small_thumb_service = DerivedImageService(cover_thumb_root(settings.cover_root),
@@ -934,7 +938,8 @@ def create_app(
     upgrade_repairs = _configure_upgrade_repairs(settings, contract, sync)
     follow_backfill = _configure_follow_backfill(contract, upgrade_repairs)
     _configure_capacity_guard(settings, contract,
-        (transcode_service, hls_service, entity_thumb_service, cover_thumb_service, cover_small_thumb_service))
+        (transcode_service, hls_service, entity_thumb_service, cover_thumb_service, cover_small_thumb_service,
+         avatar_small_service, *cover_sizes.values()))
 
     async def warm_startup_entries():
         """配置页首屏要的开机启动项状态，先在后台问一遍。
@@ -1061,6 +1066,8 @@ def create_app(
     from .subtitles import SidecarListings
     app.state.sidecar_listings = SidecarListings()
     app.state.sample_cache = sample_cache
+    app.state.cover_sizes = {1: cover_thumb_service, 2: cover_small_thumb_service, **cover_sizes}
+    app.state.avatar_small_service = avatar_small_service
     app.state.entity_thumb_service = entity_thumb_service
     app.state.cover_thumb_service = cover_thumb_service
     app.state.cover_small_thumb_service = cover_small_thumb_service

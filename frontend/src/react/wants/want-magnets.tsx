@@ -49,8 +49,9 @@ export interface MagnetResult extends ResourceWarnings {
 
 export interface ResourceSourcePage { source: string; label: string; url: string }
 
-/** 只在查询进行中轮询，排队时降低频率，搜完就停；读失败按连续失败次数退避。 */
-export const magnetsInterval = withBackoff<MagnetResult>((data) => (data?.state === 'busy' ? (data.queued ? 1500 : 600) : false));
+/** 同一查询的多个组件共用一个订阅。查询中依靠事件推送，四秒轮询兜底，排队时定期续租。 */
+const queryWatchers = new WeakMap<object, string>();
+export const magnetsInterval = withBackoff<MagnetResult>((data) => (data?.state === 'busy' ? (data.queued ? 1500 : 4000) : false));
 
 /** 服务端资源的取值（`catalog_vocabulary`）：评论区链接的来源，与列表里不单列的高清属性。 */
 const COMMENT_SOURCE = 'javdb-comments';
@@ -95,7 +96,10 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
       const url = queryUrl || `/api/wants/magnets?id=${want.id}`;
       const source = retrySource.current;
       const previous = client.getQueryData<MagnetResult>(queryKey);
-      const params = new URLSearchParams({ progressive: '1' });
+      const owner = client.getQueryCache().find({ queryKey, exact: true })!;
+      const watcher = queryWatchers.get(owner) ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      queryWatchers.set(owner, watcher);
+      const params = new URLSearchParams({ progressive: '1', watcher });
       if (want.release_date) params.set('released', want.release_date);
       if (previous?.job && !forced && !source) params.set('job', previous.job);
       else if (source) params.set('retry_source', source);
@@ -116,7 +120,7 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
     staleTime: (state) => resourcesFresh(state.state.data,
       Date.parse(state.state.data?.checked_at || '') || state.state.dataUpdatedAt, want.release_date) ? Infinity : 0,
     gcTime: 86_400_000,
-    refetchOnMount: 'always',
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
     refetchInterval: state => state.state.error ? false : magnetsInterval(state),
   });
@@ -198,12 +202,14 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
     setRetrying('');
     refresh.current = false;
     retrySource.current = '';
+    const owner = client.getQueryCache().find({ queryKey, exact: true });
+    if (!owner || owner.getObserversCount() > 1) return;
     await client.cancelQueries({ queryKey, exact: true });
     client.setQueryData<MagnetResult>(queryKey, current => current && ({
       ...current, job: undefined, state: 'unavailable', complete: false, queued: false,
     }));
     if (job) {
-      try { await apiSend('/api/resources/cancel', { job }) }
+      try { await apiSend('/api/resources/cancel', { job, watcher: queryWatchers.get(owner) }) }
       catch (error) { toast(errorMessage(error)) }
     }
   };

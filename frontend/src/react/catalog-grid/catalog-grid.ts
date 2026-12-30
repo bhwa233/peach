@@ -136,8 +136,9 @@ function firstCatalogBatch(maximum: number): number {
   const style = getComputedStyle(grid);
   const height = first.getBoundingClientRect().height;
   if (!height || style.display !== 'grid') return Math.min(maximum, 18);
-  return visibleCatalogBatch(style.gridTemplateColumns.split(' ').filter(Boolean).length,
-    window.innerHeight - grid.getBoundingClientRect().top, height, parseFloat(style.rowGap) || 0, maximum);
+  // Leave room below the fold so mounting the sentinel does not immediately request a full second batch.
+  return Math.min(maximum, Math.max(24, visibleCatalogBatch(style.gridTemplateColumns.split(' ').filter(Boolean).length,
+    window.innerHeight - grid.getBoundingClientRect().top, height, parseFloat(style.rowGap) || 0, maximum)));
 }
 
 export function catalogSummary(params: string, signal: AbortSignal): Promise<MediaPage> {

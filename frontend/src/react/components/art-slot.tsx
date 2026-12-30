@@ -1,3 +1,4 @@
+import { useNearArt } from '../components/use-near-art';
 /* 卡片封面格里那张图（`[data-media-art]`）。
  *
  * 图是遗留层拼的 HTML 片段，加载后壳在同一个 `<img>` 上改取景、把派生档换成原件（见
@@ -19,12 +20,13 @@ export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed }
   if (kept.identity !== identity) keep({ identity, artwork });
   const shown = kept.identity === identity ? kept.artwork : artwork;
   const slot = useRef<HTMLSpanElement>(null);
+  const near = useNearArt(slot);
   const latest = useRef(relayout);
   latest.current = relayout;
   // 片段一变就交给壳比对：它按图上记着的版式判断，同一版式什么都不做。
   useLayoutEffect(() => {
-    if (slot.current) latest.current?.(slot.current);
-  }, [artwork.html]);
+    if (near && slot.current) latest.current?.(slot.current);
+  }, [artwork.html, near]);
   const failed = useRef(onFailed);
   failed.current = onFailed;
   useLayoutEffect(() => {
@@ -36,5 +38,5 @@ export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed }
     node.addEventListener('error', listen, true);
     return () => node.removeEventListener('error', listen, true);
   }, []);
-  return <span ref={slot} data-media-art={shown.kind} dangerouslySetInnerHTML={{ __html: shown.html }} />;
+  return <span ref={slot} data-media-art={shown.kind} dangerouslySetInnerHTML={{ __html: near ? shown.html : '' }} />;
 }

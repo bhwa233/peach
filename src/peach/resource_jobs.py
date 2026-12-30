@@ -10,6 +10,7 @@ import time
 import uuid
 
 from .catalog_rules import normalise_code_key
+from .ingest_notices import NOTICES
 from .fsutil import atomic_write_text
 from .magnet_chain import CHAIN, edition_rank
 from .scraping_access import RESOURCE_LIMIT, paused_until
@@ -75,6 +76,7 @@ class ResourceJobs:
         self.running = {}
         self.recent = {}
         self.waiting = {}
+        self.watchers = {}
         self.path = store.root / "resource-search.json"
         try:
             self.options = settings(json.loads(self.path.read_text("utf8")))
@@ -89,8 +91,21 @@ class ResourceJobs:
             self.options = options
         return options
 
-    def cancel(self, token):
+    def _watch(self, token, watcher):
+        now = time.monotonic()
+        leases = self.watchers.setdefault(token, {})
+        if len(leases) < 128 or watcher in leases:
+            leases[watcher] = now
+
+    def cancel(self, token, watcher=""):
         with self.lock:
+            leases = self.watchers.get(token, {})
+            if watcher not in leases:
+                return False
+            del leases[watcher]
+            if any(time.monotonic() - seen < 8 for seen in leases.values()):
+                return True
+            self.watchers.pop(token, None)
             for code, (queued_token, _, _) in list(self.waiting.items()):
                 if queued_token == token:
                     del self.waiting[code]
@@ -104,6 +119,7 @@ class ResourceJobs:
     def query(self, code, args, released=None, preferences=()):
         code = normalise_code_key(code)
         token = str(args.get("job") or "")
+        watcher = str(args.get("watcher") or "")[:80]
         retry = str(args.get("retry_source") or "")
         with self.lock:
             opts = self.options
@@ -113,13 +129,17 @@ class ResourceJobs:
                 return self.recent[token].snapshot
             if code in self.running:
                 current = self.running[code]
+                self._watch(current.token, watcher)
                 current.last_seen = time.monotonic()
                 if current.stop.is_set() and not token:
                     return {"state": "busy", "queued": True, "items": [], "error": ""}
                 return current.snapshot
             now = time.monotonic()
             # 排队由可见卡片的轮询续租，用户离开后不再启动后台查询。
-            self.waiting = {k: row for k, row in self.waiting.items() if now - row[2] < 5}
+            for key, (waiting_token, _, seen) in list(self.waiting.items()):
+                if now - seen >= 8:
+                    self.waiting.pop(key)
+                    self.watchers.pop(waiting_token, None)
             if not retry and args.get("refresh") != "1":
                 last = next((j for j in reversed(self.recent.values()) if j.code == code), None)
                 if last and not last.snapshot["complete"] and not last.stop.is_set() and last.options == opts and now - last.started < 60:
@@ -136,14 +156,16 @@ class ResourceJobs:
             queued_token, start, _ = self.waiting.get(code, (uuid.uuid4().hex, now, now))
             if now - start >= opts["total"]:
                 self.waiting.pop(code, None)
+                self.watchers.pop(queued_token, None)
                 return {**baseline, "state": "error", "error": "", "items": baseline.get("items", []),
                         "sources": {key: {"state": "timeout"} for key in opts["sources"]}}
             if len(self.running) >= opts["works"]:
                 # 快速切换作品时，让已无人轮询的查询让出位置，仍在查看的其他卡片不受影响。
                 oldest = min(self.running.values(), key=lambda item: item.last_seen)
-                if now - oldest.last_seen > 3:
+                if now - oldest.last_seen > (8 if any(self.watchers.get(oldest.token, {})) else 3):
                     oldest.stop.set()
                 if len(self.waiting) < 128 or code in self.waiting:
+                    self._watch(queued_token, watcher)
                     self.waiting[code] = (queued_token, start, now)
                 return {**baseline, "state": "busy", "queued": True, "job": queued_token,
                         "items": baseline.get("items", []), "error": "", "cache_stale": bool(baseline)}
@@ -151,6 +173,7 @@ class ResourceJobs:
             job = Job(code, opts, preferences, baseline, retry, token=queued_token, started=start)
             job.statuses = {key: {"state": "pending"} for key in ([retry] if retry else opts["sources"])}
             job.snapshot = self._snapshot(job)
+            self._watch(job.token, watcher)
             self.running[code] = job
             Thread(target=copy_context().run, args=(self._run, job), daemon=True, name="PeachResourceJob").start()
             return job.snapshot
@@ -200,7 +223,9 @@ class ResourceJobs:
                     job.statuses[key] = dict(state="searching")
                     future = POOL.submit(copy_context().run, self._fetch, job, key, deadline)
                     active[future] = (key, deadline)
-                job.snapshot = self._snapshot(job)
+                if job.statuses != {k: job.snapshot["sources"].get(k) for k in job.statuses}:
+                    job.snapshot = self._snapshot(job)
+                    NOTICES.resource_changed(job.token)
                 if not active:
                     break
                 delay = max(0, min(deadline for _, deadline in active.values()) - time.monotonic())
@@ -238,11 +263,13 @@ class ResourceJobs:
                     job.statuses[key] = dict(state="cancelled" if job.stop.is_set() else "timeout")
             with self.lock:
                 self.running.pop(job.code, None)
+                self.watchers.pop(job.token, None)
                 job.snapshot = self._snapshot(job, done=True)
                 save = not job.stop.is_set() and (bool(job.results) or not job.baseline)
                 job.results.clear()
                 job.baseline = {}
                 self.recent[job.token] = job
+                NOTICES.resource_changed(job.token)
                 if len(self.recent) > 32:
                     del self.recent[next(iter(self.recent))]
                 if save:

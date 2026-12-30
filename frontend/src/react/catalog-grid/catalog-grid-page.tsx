@@ -166,10 +166,16 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   usePlaybackProgress();
   const progressive = !entity && !trash && !props.wall;
   const summaryParams = catalogParams(props.filters || {}, !!props.excludeVertical);
+  const [summaryReady, setSummaryReady] = useState(false);
+  useEffect(() => {
+    if (!progressive || !result.data || summaryReady) return;
+    const timer = window.setTimeout(() => setSummaryReady(true), 600);
+    return () => window.clearTimeout(timer);
+  }, [progressive, !!result.data, summaryReady]);
   const summary = useQuery({
     queryKey: ['catalog-summary', summaryParams, props.revision || 0],
     queryFn: ({ signal }) => catalogSummary(summaryParams, signal),
-    enabled: progressive && !!result.data,
+    enabled: progressive && !!result.data && summaryReady,
     staleTime: Infinity,
   });
 

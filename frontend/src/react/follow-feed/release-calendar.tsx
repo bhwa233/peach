@@ -14,7 +14,7 @@ import { LoadMore } from '../catalog-grid/catalog-grid-page';
 import type { MediaItem } from '../catalog-grid/types';
 import { WorkGrid, useTaskItems } from '../entity-page/actress-catalog-workspace';
 import { useXunleiTasks, type ActressCatalogItem } from '../xunlei/xunlei-api';
-import { FOLLOW_PAGE, RELEASE_URL, useReleaseSummary, type ReleaseSummary, type FollowFeedProps } from './follow-feed';
+import { RELEASE_URL, useReleaseSummary, type ReleaseSummary, type FollowFeedProps } from './follow-feed';
 import { pageNavigationReady } from '../../history/page-navigation';
 
 import { ActorPicker, SyncDetails } from './release-manage';
@@ -22,6 +22,7 @@ import { WatchDialog, WatchList } from './release-watches';
 import { Overview, ReleaseDates, includesDay, type Focus, type Range } from './release-dates';
 import { asDate, centerLabel, dateKey, offsetDay, useReleaseCenter, type Center, type ReleaseTab } from './release-center';
 
+const FOLLOW_PAGE = 30;
 const itemsKey = ['release-feed', 'items'];
 const label = (key: string) => t('catalog:releases.' + key);
 const field = 'rounded-lg border border-separator-border bg-transparent px-2 py-1 text-sm';
@@ -44,6 +45,7 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
   const client = useQueryClient();
   const feed = useQuery({
     queryKey: itemsKey,
+    staleTime: 15_000,
     queryFn: async ({ signal }) => {
       const current = client.getQueryData<Feed>(itemsKey);
       const next = await apiGet<Feed>(RELEASE_URL + (current?.revision ? '?since=' + current.revision : ''), signal);
@@ -182,7 +184,12 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
   useEffect(() => {
     setLimit(Math.max(FOLLOW_PAGE, Number(history.state?.usr?.releaseLimit) || 0));
   }, [flags, person, month, kind, sort, search, focus, calendarMonth, from, until]);
-  const tasks = useXunleiTasks();
+  const [tasksReady, setTasksReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTasksReady(true), 2200);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const tasks = useXunleiTasks(tasksReady);
   const items = useTaskItems(data.items, tasks.data?.tasks);
   const people = useMemo(() => new Map(data.people.map(p => [p.id, p])), [data.people]);
   const cast = (row: Work) => row.cast_refs?.map(p => people.get(p.id) ?? { ...p, has_image: false }) ?? row.people.map(id => people.get(id)!);
@@ -237,6 +244,7 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
   }
   const pages = useQueries({ queries: batches.map(ids => ({
     queryKey: ['release-media', ids],
+    staleTime: 15_000,
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       apiGet<{ media: MediaItem[] }>(RELEASE_URL + '?media=' + ids.join(','), signal),
   })) });

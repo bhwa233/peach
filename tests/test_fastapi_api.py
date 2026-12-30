@@ -4625,6 +4625,13 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(len(card.content), source.stat().st_size)
         with Image.open(io.BytesIO(card.content)) as derived:
             self.assertEqual(derived.size, (1600, 1080))
+        for tier, edge in ((3, 540), (4, 240), (5, 360)):
+            url = f"/cover?code=ABC-123&thumb={tier}"
+            small = await self.client.get(url, headers=headers)
+            with Image.open(io.BytesIO(small.content)) as derived:
+                self.assertEqual(derived.width, edge)
+                self.assertEqual(derived.format, "WEBP")
+            self.assertEqual((await self.client.get(url, headers=headers)).content, small.content)
         self.assertEqual(sorted(path.name for path in self.cover_root.iterdir()), ["ABC-123.jpg"])
         self.assertTrue(any((self.cover_root.parent / "cover-thumbs").iterdir()))
         full = await self.client.get("/cover?code=ABC-123", headers=headers)

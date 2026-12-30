@@ -41,8 +41,18 @@ class IngestNotices:
 
     def changed(self) -> None:
         """只发出目录已变更信号。逐片详情仍由已鉴权的结果接口提供。"""
+        self._publish("catalog")
+
+    def resource_changed(self, token: str) -> None:
+        # Never broadcast the cancellation capability.
+        self._publish("resources:" + token[:12])
+
+    def _publish(self, topic):
         with self._lock:
-            for event, loop in self._listeners.items():
+            for event, (loop, pending) in self._listeners.items():
+                if topic in pending:
+                    continue
+                pending.add(topic)
                 loop.call_soon_threadsafe(event.set)
 
     def stop_streams(self):
@@ -54,7 +64,8 @@ class IngestNotices:
     async def events(self):
         event = asyncio.Event()
         with self._lock:
-            self._listeners[event] = asyncio.get_running_loop()
+            pending = set()
+            self._listeners[event] = (asyncio.get_running_loop(), pending)
         try:
             yield ": connected\n\n"
             while not self._closing:
@@ -62,7 +73,14 @@ class IngestNotices:
                 if self._closing:
                     break
                 event.clear()
-                yield "data: catalog\n\n"
+                with self._lock:
+                    topics = sorted(pending)
+                    pending.clear()
+                for topic in topics:
+                    if topic == "catalog":
+                        yield "data: catalog\n\n"
+                    else:
+                        yield f"event: resources\ndata: {topic.split(':')[1]}\n\n"
         finally:
             with self._lock:
                 del self._listeners[event]

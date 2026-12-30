@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 from stat import S_ISREG
+from threading import Lock
 from time import monotonic
 from typing import Sequence
 
@@ -147,6 +148,8 @@ class FilesystemBackend:
         self._declared_roots = tuple(absolute_path(root) for root in allowed_roots)
         self._declared_snapshot = absolute_path(snapshot_root)
         self._resolved_roots: dict[object, Path] = {}
+        self._mount_hints = {}
+        self._hint_lock = Lock()
 
     @property
     def allowed_roots(self) -> tuple[Path, ...]:
@@ -155,6 +158,8 @@ class FilesystemBackend:
     @allowed_roots.setter
     def allowed_roots(self, roots: Sequence[Path]) -> None:
         self._declared_roots = tuple(absolute_path(root) for root in roots)
+        with self._hint_lock:
+            self._mount_hints.clear()
 
     @property
     def snapshot_root(self) -> Path:
@@ -250,7 +255,13 @@ class FilesystemBackend:
             for root in self.allowed_roots:
                 if within_root(candidate, root):
                     try:
-                        online = media_io.bounded(media_io.mount_key(root), root_online, root)
+                        # Only classify a failed file lookup. Never grant access based on a cached mount.
+                        with self._hint_lock:
+                            expires, online = self._mount_hints.get(root, (0, False))
+                        if expires <= monotonic():
+                            online = media_io.bounded(media_io.mount_key(root), root_online, root)
+                            with self._hint_lock:
+                                self._mount_hints[root] = (monotonic() + (30 if online else 5), online)
                     except TimeoutError:
                         online = False
                     if not online:

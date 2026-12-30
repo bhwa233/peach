@@ -1,3 +1,4 @@
+import { useNearArt } from '../components/use-near-art';
 /* 馆藏里的一张作品卡：目录网格、资料页作品区、竖屏带与详情页的接着看都是它。
  *
  * 形状：封面格在上，下面一行头像、两行标题、一行署名与大小，再一行
@@ -181,9 +182,11 @@ function LaterButton({ item, actions, on, onChange }: {
 export function MediaCardInfo({ avatar, who, cast, titleHtml, selectMode, trash, why, facts, children }:
   ReturnType<typeof identityParts> & { titleHtml: string; selectMode?: boolean; trash?: boolean;
     why?: string; facts: ReactNode; children?: ReactNode }) {
+  const meta = useRef<HTMLDivElement>(null);
+  const near = useNearArt(meta, 0);
   return (
-      <div data-media-meta="">
-        {avatar}
+      <div ref={meta} data-media-meta="">
+        {near ? avatar : <span data-media-avatar="" />}
         <div data-media-text="">
           {/* 回收站卡的标题按钮从顶上排，两行截断落在里面这一层（见 `media-card.css`）。 */}
           <button type="button" data-media-title="" data-open="" tabIndex={selectMode ? -1 : undefined}

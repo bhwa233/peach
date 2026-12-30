@@ -37,7 +37,8 @@ export function useReleaseSummary() {
     queryKey: ['release-feed', 'summary'],
     queryFn: ({ signal }) => apiGet<ReleaseSummary>(RELEASE_URL + '?summary=1', signal),
     // 和迅雷任务一样，运行中显示实时进度，空闲时仅刷新其他设备的已读变化。
-    refetchInterval: query => query.state.data?.worker ? 4_000 : 15_000,
+    staleTime: 10_000,
+    refetchInterval: query => query.state.data?.worker ? 4_000 : 60_000,
   });
 }
 
@@ -255,7 +256,15 @@ export const fetchFollowCredentials = (signal?: AbortSignal) =>
  *  看着的那一份，原样拿来接着看，连同已经加载的几页；要重读由壳推一个新代次换键。凭据每次都重取：
  *  它在管理页上改，回到这里就该是新的。 */
 export async function prefetchFollowFeed(props: { view: FollowView; revision: number }, signal: AbortSignal) {
-  if (followTab(props.view) !== 'posts') return;
+  const tab = followTab(props.view);
+  if (tab === 'releases' && !queryClient.getQueryData(['release-feed', 'items'])) {
+    void queryClient.prefetchQuery({
+      queryKey: ['release-feed', 'items'],
+      queryFn: ({ signal }) => apiGet(RELEASE_URL, signal),
+      staleTime: 15_000,
+    });
+  }
+  if (tab !== 'posts') return;
   const query = followFeedQuery(props.view, props.revision);
   queryClient.removeQueries({ queryKey: FOLLOW_CREDENTIALS_KEY, exact: true });
   const kept = queryClient.getQueryData(query.queryKey) !== undefined;

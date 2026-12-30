@@ -33,7 +33,7 @@ type FacetAction = { count: number; pressed: boolean; onClick(): void };
 export function PerformerFacet({ person, count, pressed, onClick }: FacetAction & { person: DiscoveryPerson }) {
   useEntityNames();
   const name = castPersonName(person);
-  return <CatalogPerformerTile name={name} pressed={pressed} onClick={onClick} ringHtml={avatarInner(person.name, person, null)}
+  return <CatalogPerformerTile name={name} pressed={pressed} onClick={onClick} ringHtml={avatarInner(person.name, person, null, 'performer', null, '', 'icon', undefined, 2)}
     title={t('catalog:javReleases.facetCount', { name, count })} />;
 }
 

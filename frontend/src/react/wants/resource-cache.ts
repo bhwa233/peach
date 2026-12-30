@@ -5,6 +5,9 @@ import type { Want } from './wants';
 
 
 const KEY = 'peach.want-resources.v3';
+export function clearResourceCache() {
+  try { localStorage.removeItem(KEY) } catch { /* storage disabled */ }
+}
 type Entry = { code: string; saved: number; result: MagnetResult };
 
 const HOUR = 3600_000;

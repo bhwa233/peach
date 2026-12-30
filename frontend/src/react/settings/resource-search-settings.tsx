@@ -1,3 +1,4 @@
+import { clearResourceCache } from '../wants/resource-cache';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/base/buttons/button';
@@ -29,6 +30,7 @@ export function ResourceSearchSettings({ receipt }: { receipt(text: string): voi
     apiSend<{ results: Check[] }>(SCRAPING_CHECK_URL, { source, lookup: true }, 'POST', signal),
     response => report(previous => ({ ...previous, [source]: label(response.results.some(row => row.ok && row.kind !== 'unchecked') ? 'online' : 'failed') })));
   const save = () => void action.run('save', signal => apiSend<Options>(endpoint, options, 'POST', signal), next => {
+    clearResourceCache();
     client.setQueryData([endpoint], next);
     edit(undefined);
     for (const key of ['work-resources', 'want-magnets']) void client.invalidateQueries({ queryKey: [key] });

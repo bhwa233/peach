@@ -98,7 +98,7 @@ def save_resource_search(request: Request, body: dict = Body(...), _args=Depends
 
 @router.post("/api/resources/cancel")
 def cancel_resource_search(request: Request, body: dict = Body(...), _args=Depends(require_auth)):
-    return {"cancelled": _resource_jobs(request).cancel(str(body.get("job") or ""))}
+    return {"cancelled": _resource_jobs(request).cancel(str(body.get("job") or ""), str(body.get("watcher") or "")[:80])}
 
 
 @router.get("/api/diagnostics")

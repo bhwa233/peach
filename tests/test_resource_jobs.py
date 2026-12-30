@@ -58,6 +58,16 @@ class ResourceJobTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 4)
         self.assertTrue(MagnetSearch(self.root).jobs.query('EXM-001', {})['cached'])
 
+    def test_cancel_only_releases_the_current_view(self):
+        token = self.jobs.query('EXM-001', {'watcher': 'tab1'})['job']
+        self.assertEqual(self.jobs.query('EXM-001', {'watcher': 'tab2'})['job'], token)
+        self.assertFalse(self.jobs.cancel(token, 'unknown'))
+        self.assertTrue(self.jobs.cancel(token, 'tab1'))
+        self.assertFalse(self.jobs.running['EXM-001'].stop.is_set())
+        self.release.set()
+        self.assertTrue(self.finish(token)['complete'])
+        self.assertNotIn(token, self.jobs.watchers)
+
     def test_queue_cancel_and_late_worker(self):
         self.jobs.configure(dict(works=1, sources=['javbus']))
         job = self.jobs.query('EXM-001', {})['job']
@@ -162,3 +172,19 @@ class ResourceJobTests(unittest.TestCase):
                 break
             time.sleep(.02)
         self.assertTrue(self.jobs.query('EXM-002', {})['cached'])
+
+
+class ResourceNotifications(unittest.IsolatedAsyncioTestCase):
+    async def test_progress_does_not_trigger_catalog_updates(self):
+        import asyncio
+        from peach.ingest_notices import IngestNotices
+        bus = IngestNotices()
+        events = bus.events()
+        await anext(events)
+        bus.resource_changed('abcdefghijkl-private')
+        bus.resource_changed('abcdefghijkl-private')
+        self.assertEqual(await asyncio.wait_for(anext(events), 1), 'event: resources\ndata: abcdefghijkl\n\n')
+        bus.changed()
+        self.assertEqual(await asyncio.wait_for(anext(events), 1), 'data: catalog\n\n')
+        await events.aclose()
+        self.assertFalse(bus._listeners)

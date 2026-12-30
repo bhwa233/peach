@@ -1,3 +1,4 @@
+import { useNearArt } from '../components/use-near-art';
 import { peachHistory } from '../../history';
 import { useUrlFilter } from '../use-url-filter';
 import { playbackSources } from '../item-detail/playback-source';
@@ -601,9 +602,9 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
           }}>
           <AriaButton type="button" data-media-open="" data-open="" aria-label={(release ? t('shell:mediaCard.openDetails') : trailerLabel) + ' · ' + code} />
           <MediaPicture ratio={layoutRatio(layout)}>
-            <span data-media-art="cover">{item.cover_url ? <img src={item.cover_url} alt="" decoding="async"
+            <CatalogArt>{item.cover_url ? <img src={gridImage(item.cover_url)} alt="" decoding="async"
               className={catalogCoverClass(layout.size)} data-cover-code={code}
-              loading={priority ? 'eager' : 'lazy'} fetchPriority={priority === 'high' ? 'high' : undefined} /> : null}</span>
+              loading={priority ? 'eager' : 'lazy'} fetchPriority={priority === 'high' ? 'high' : undefined} /> : null}</CatalogArt>
             {item.duration > 0 ? <span data-media-duration="">{fmtDur(item.duration)}</span> : null}
             {overlay}
             {active ? <div data-media-progress="" role="progressbar" aria-label={status} aria-valuenow={task.progress}>
@@ -624,4 +625,16 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
     {download ? <CloudDownloadDialog prefill={download} close={() => setDownload(null)} provider="xunlei"
       receipt={message => { receipt(message); void refreshTasks() }} /> : null}
   </div>;
+}
+
+function CatalogArt({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const near = useNearArt(ref);
+  return <span ref={ref} data-media-art="cover">{near && children}</span>;
+}
+
+function gridImage(url: string) {
+  const tier = window.devicePixelRatio > 1 ? 2 : 3;
+  if (url.startsWith('/cover-image?')) return url + '&thumb=' + tier;
+  return url.startsWith('/cover?') ? url.replace('&thumb=2', '&thumb=' + tier) : url;
 }

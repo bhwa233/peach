@@ -314,7 +314,7 @@ export function catalogTags(filters){
 }
 
 export function tierPerformer(x){
-  return {...x,name:x.k,ringHtml:avatarInner(x.k,x,null)};
+  return {...x,name:x.k,ringHtml:avatarInner(x.k,x,null,'performer',null,'','icon',undefined,2)};
 }
 
 export function tierStudio(x){

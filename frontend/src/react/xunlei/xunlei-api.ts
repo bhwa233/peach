@@ -170,7 +170,7 @@ export const XUNLEI_TASKS_KEY = ['xunlei', 'tasks'] as const;
 export function xunleiInterval(query: { state: { data?: XunleiTasksResponse } }) {
   const data = query.state.data;
   if (!data?.configured || !data.connected) return false;
-  return data.summary.running > 0 ? 4_000 : 15_000;
+  return data.summary.running > 0 ? 4_000 : 60_000;
 }
 
 export const fetchXunleiTasks = (signal?: AbortSignal): Promise<XunleiTasksResponse> =>
@@ -185,6 +185,7 @@ export function useXunleiTasks(enabled = true) {
     queryKey: XUNLEI_TASKS_KEY,
     queryFn: ({ signal }) => fetchXunleiTasks(signal),
     enabled: enabled && !covered,
+    staleTime: query => query.state.data?.summary.running ? 3000 : 60_000,
     refetchInterval: xunleiInterval,
     refetchIntervalInBackground: false,
   });

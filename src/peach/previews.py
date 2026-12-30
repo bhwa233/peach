@@ -593,6 +593,29 @@ class DerivedImageService:
         from .upgrade_rules import PREVIEWS
         return self.root / f"{key}.{self.edge}.{self.quality}.{PREVIEWS}.webp"
 
+    def thumbnail_bytes(self, data: bytes) -> Path | None:
+        """Decoded public covers are already cached as data URLs. Key the derivative by content."""
+        import hashlib
+        import io
+        from .jobs import DiskSpaceDenied
+        destination = self.path_for("public-" + hashlib.sha256(data).hexdigest())
+        try:
+            if destination.is_file():
+                return destination
+            with _generate_lock(destination):
+                if destination.is_file():
+                    return destination
+                if self.capacity_guard is not None:
+                    self.capacity_guard.check()
+                self.root.mkdir(parents=True, exist_ok=True)
+                with Image.open(io.BytesIO(data)) as image, atomic_path(destination) as temporary:
+                    image.draft("RGB", (self.edge, self.edge))
+                    image.thumbnail((self.edge, self.edge), Image.LANCZOS)
+                    image.save(temporary, ENTITY_THUMB_FORMAT, quality=self.quality, method=4)
+            return destination
+        except (DiskSpaceDenied, OSError, ValueError, Image.DecompressionBombError):
+            return None
+
     def thumbnail(self, key: str, source: Path) -> Path | None:
         """这个实体图的索引页派生件；缩不出来就是 None。
 
@@ -616,6 +639,8 @@ class DerivedImageService:
                 stamp = artifact_rules.fingerprint(source)
                 with atomic_path(destination) as temporary:
                     with (source.open() if isinstance(source, SmbResource) else nullcontext(source)) as readable, Image.open(readable) as opened:
+                        if opened.format == "JPEG" and self.edge <= 540:
+                            opened.draft("RGB", (self.edge, self.edge))
                         image = ImageOps.exif_transpose(opened)
                         if image.mode not in {"RGB", "L"}:
                             image = image.convert("RGB")
