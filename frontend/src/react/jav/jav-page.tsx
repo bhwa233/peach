@@ -64,7 +64,7 @@ export function JavPage({ tab, readOnly, navigate, receipt }: {
   const shown = useJavAddress();
   const params = new URLSearchParams(shown.search);
   const own = useRef('');
-  if (shown.pathname === '/jav' && javTab(params.get('tab')) === tab) own.current = params.get('q') || '';
+  if (shown.pathname === '/discover' && javTab(params.get('tab')) === tab) own.current = params.get('q') || '';
   const text = own.current;
   const setText = (value: string) => writeJavQuery({ q: value });
   return <JavSelectionProvider key={tab} readOnly={readOnly} receipt={receipt} dock={tab !== 'wants'}><div className={JAV_PAGE_BODY}>
@@ -289,7 +289,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
       actions={<><ButtonLink size="small" href="/taste" variant="secondary">{t('catalog:javDiscover.viewTaste')}</ButtonLink>
         {filtered ? <Button variant="primary" size="small" onClick={clearFilters}>{t('catalog:shared.clearFilters')}</Button>
         : scope === 'library' ? <ButtonLink variant="primary" size="small" href="/">{t('catalog:entityPage.browseCollection')}</ButtonLink>
-        : <ButtonLink variant="primary" size="small" href="/jav?tab=online">{t('catalog:javTabs.online')}</ButtonLink>}</>}>
+        : <ButtonLink variant="primary" size="small" href="/discover?tab=online">{t('catalog:javTabs.online')}</ButtonLink>}</>}>
       {filtered ? t('catalog:javDiscover.clearFiltersHint') : scope === 'library' ? t('catalog:javDiscover.libraryEmptyHint') : t('catalog:javDiscover.externalEmptyHint')}
     </EmptyState> : null;
   return <section ref={section} aria-label={t('catalog:shared.recommendedForYou')} aria-busy={waiting} className="flex min-w-0 flex-col gap-4">

@@ -69,7 +69,7 @@ function trackElementScroll(target: Element | null): void {
 const page = (path: string) => !isOverlayPath(path) && !isPreferencePath(path) && path !== '/immerse' && path !== '/wall';
 const identity = (location: typeof active.location) => {
   const query = new URLSearchParams(location.search);
-  return `${location.pathname}:${query.get('jav') === '1'}`;
+  return `${location.pathname}:${query.get('type') === 'jav'}`;
 };
 const address = (location: typeof active.location) => {
   const query = new URLSearchParams(location.search);
@@ -82,7 +82,7 @@ function columnKeys(location: typeof active.location): string[] {
   if (!page(location.pathname)) return [];
   if (location.pathname === '/') {
     const query = new URLSearchParams(location.search);
-    return query.get('jav') === '1' ? [] : [''];
+    return query.get('type') === 'jav' ? [] : [''];
   }
   const meta = routeMetaOf(location.pathname);
   return [...(meta?.nav ? [meta.nav] : []), ...(meta?.section ? ['manage', meta.section] : [])];

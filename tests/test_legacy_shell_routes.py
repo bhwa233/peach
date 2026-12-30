@@ -26,7 +26,7 @@ FROZEN_ROUTES = frozenset({
     "/performers", "/creators", "/studios", "/agencies", "/series", "/tags", "/stats", "/taste",
     "/review", "/data-cleanup", "/duplicates", "/resource-sync", "/quality-goals",
     "/sources", "/follow", "/subscriptions", "/tasks", "/immerse", "/wall",
-    "/settings/diagnostics", "/jav", "/works/:code", "/settings", "/settings/appearance",
+    "/settings/diagnostics", "/discover", "/works/:code", "/settings", "/settings/appearance",
     "/settings/playback", "/settings/jav", "/settings/search", "/settings/content",
     "/settings/library", "/settings/subscriptions", "/settings/ai", "/settings/downloads",
     "/settings/network", "/settings/maintenance", "/settings/maintenance/repairs",

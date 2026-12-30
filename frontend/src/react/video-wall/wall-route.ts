@@ -17,7 +17,7 @@ export function pagePlaybackParams(from = `${location.pathname}${location.search
   const source = new URL(from, location.origin);
   const [section, ...parts] = source.pathname.split('/').filter(Boolean);
   const kind = PAGE_KINDS[section || ''];
-  const scoped = (isCatalogPath(source.pathname) && source.pathname !== '/junk-files') || source.pathname === '/jav' || !!(kind && parts.length);
+  const scoped = (isCatalogPath(source.pathname) && source.pathname !== '/junk-files') || source.pathname === '/discover' || !!(kind && parts.length);
   const params = new URLSearchParams(scoped ? source.search : '');
   for (const [key, value] of Object.entries(filters)) if (value && (scoped || ['jav','loc'].includes(key))) params.set(key, value);
   if (scoped && ROUTE_STATES[source.pathname]) params.set('state', ROUTE_STATES[source.pathname]!);

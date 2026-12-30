@@ -3021,7 +3021,9 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.client.request(method, '/tags/999999')).status_code, 404)
 
     async def test_jav_section_deep_links_serve_the_authenticated_application_shell(self):
-        paths = ("/jav", "/jav?tab=discover", "/jav?tab=wants")
+        paths = ("/discover", "/discover?tab=popular&play=8313", "/discover?tab=wants",
+                 "/follow?performer=294&filters=owned&play=8313&panel=related",
+                 "/follow?tab=calendar&month=2026-12&detail=EXM-001", "/follow?tab=posts&post=123")
         for path in paths:
             response = await self.client.get(path, follow_redirects=False)
             self.assertEqual(response.status_code, 303, path)

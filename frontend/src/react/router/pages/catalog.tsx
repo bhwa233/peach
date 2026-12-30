@@ -112,7 +112,7 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
     state: nextState,
     ...sortFromAddress(params.get('sort'), params.get('dir'), defaultSort, defaultSortDirection),
     seed: params.get('seed') || (entering ? newSeed() : previous.seed || newSeed()),
-    q: params.get('q') || '', jav: params.get('jav') || '',
+    q: params.get('q') || '', jav: params.get('type') === 'jav' ? '1' : '',
     performer: params.get('performer') || '', series: params.get('series') || '',
     year: params.get('year') || '', translation_missing: params.get('translation_missing') || '',
     browse: params.get('browse') === 'folders' || params.get('folder') ? 'folders' : '',
@@ -235,7 +235,7 @@ export function CatalogChrome() {
   const actions = useContext(ShellActionsContext);
   const { pathname } = useLocation();
   const host = document.getElementById('javLibraryHeader');
-  const active = pathname === '/jav';
+  const active = pathname === '/discover';
   return host && actions ? createPortal(<DeferredComponent chunk={javHeaderChunk} pick={pickJavPageHeader}
     props={{ navigate: actions.navigate, receipt: (message: string) => actions.receipt(message) }} when={active} />, host) : null;
 }

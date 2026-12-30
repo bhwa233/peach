@@ -2,7 +2,7 @@ import { useWorkContextMenu } from '../components/work-context-menu';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { RiHeartLine, RiHeartFill, RiTimeLine, RiStarLine, RiDeleteBinLine, RiSearchLine, RiMoreLine,
+import { RiArrowLeftLine, RiHeartLine, RiHeartFill, RiTimeLine, RiStarLine, RiDeleteBinLine, RiSearchLine, RiMoreLine,
   RiPlayListAddLine, RiPlayListLine, RiSkipForwardLine } from '@remixicon/react';
 import { queueThumbHtml } from '@peach/card-art';
 import { fmtDur, fmtSize } from '@peach/legacy/core';
@@ -143,6 +143,8 @@ export function PlaybackRail(props: Props) {
     props.setWidth(next);
     localStorage.setItem('peach.rail.width', next);
   };
+  const backLabel = location.pathname === '/follow' ? t('shell:routeTitle.following')
+    : location.pathname === '/discover' ? t('navigation:sidebar.jav') : '';
   const remote = active === 'performer' && performerCatalog;
   const pending = remote ? catalog.isPending : list.isPending;
   const error = remote ? catalog.error?.message || catalog.data?.pages.at(-1)?.online_error : list.error?.message;
@@ -205,6 +207,8 @@ export function PlaybackRail(props: Props) {
     </Suspense>}
     {download && <CloudDownloadDialog provider="xunlei" prefill={download} close={() => setDownload(null)} receipt={value => actions.toast(value)} />}
     {tools && createPortal(<div data-rail-toolbar="">
+      <IconButton data-rail-back="" size="small" icon={RiArrowLeftLine} aria-label={t('shell:shared.back')}
+        title={[t('shell:shared.back'), backLabel].filter(Boolean).join(' · ')} onClick={() => actions.close()} />
       <strong>{[item.code, item.title || item.name].filter(Boolean).join(' · ')}</strong>
       <IconButton size="small" icon={item.liked ? RiHeartFill : RiHeartLine} disabled={props.readOnly} aria-label={t('catalog:organizer.like')} title={t('catalog:organizer.like')} aria-pressed={!!item.liked} onClick={() => controls('[aria-keyshortcuts="L"]')} />
       <IconButton size="small" icon={RiTimeLine} disabled={props.readOnly} aria-label={t('catalog:organizer.later')} title={t('catalog:organizer.later')} aria-pressed={!!item.watch_later} onClick={() => controls('[aria-keyshortcuts="W"]')} />

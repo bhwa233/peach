@@ -215,7 +215,10 @@ export function commitContextFilter(mutate){
     mutate(state);writeShell({barsContext:{type:'home',filters:state}});navigationState.route(homePath());showHomeSurfaces();
     buildBars();return
   }
-  mutate(state);notifyShell();navigationState.route(homePath());
+  const before = [state.performer,state.studio,state.creator,state.tag];
+  mutate(state);notifyShell();
+  const sameSubject = before.every((value,i)=>value===[state.performer,state.studio,state.creator,state.tag][i]);
+  navigationState.route(homePath(),sameSubject);
   applyFilterStateInPlace(state);refreshFacetCounts(barsContext);
 }
 
@@ -267,7 +270,7 @@ export function catalogFilterActions(){
     search:query=>{
       catalogState.rememberSearchValue();disposeStage(false);
       state.q=query;state.q_any='';notifyShell();paintCatalogFilter({query});
-      navigationState.route(state.jav==='1'?homePath():state.q?'/?q='+encodeURIComponent(state.q):'/',true);
+      navigationState.route(homePath(),true);
     },
     chooseFacet:(kind,name)=>commitContextFilter(filters=>{
       filters[kind]=filters[kind]===name?'':name;

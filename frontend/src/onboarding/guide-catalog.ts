@@ -298,7 +298,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
 export function contextualChapter(path: string): GuideChapter {
   const [pathname, query = ''] = path.split('?');
   const params = new URLSearchParams(query);
-  if (pathname === '/jav' || (pathname === '/' && params.get('jav') === '1')) {
+  if (pathname === '/discover' || (pathname === '/' && params.get('type') === 'jav')) {
     return INTERFACE_CHAPTERS.find(chapter => chapter.id === 'jav')!;
   }
   const route = pathname === '/' && (params.get('browse') === 'folders' || params.has('folder')) ? '/?browse=folders' : pathname;

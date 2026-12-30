@@ -39,8 +39,15 @@ export interface EntityControllerPorts {
 export function createEntityController(ports: EntityControllerPorts, helpers: EntityPageHelpers,
   delegated: Pick<EntityPageActions, 'toggleTag' | 'openFollowAuthor' | 'javContext'>) {
   const route = (kind: string, name: string, filters: EntityFilters,
-    media: EntityMedia = { media: 'videos', set: 0 }, { push = true }: { push?: boolean } = {}) => {
-    if (push) ports.route(entityViewPath(kind, name, filters, media));
+    media: EntityMedia = { media: 'videos', set: 0 }, { push = true, seedOverride }: { push?: boolean; seedOverride?: string } = {}) => {
+    if (push) {
+      const url = new URL(entityViewPath(kind, name, filters, media), location.origin);
+      if (filters.sort === 'seed') url.searchParams.set('seed', seedOverride ?? ports.state().seed);
+      if (kind === 'performer' && media.media === 'videos') url.searchParams.set('view', 'library');
+      const sameView = url.pathname === location.pathname &&
+        (new URLSearchParams(location.search).get('media') || 'videos') === media.media;
+      ports.route(url.pathname + url.search, sameView);
+    }
     ports.restoreHomeContext();
     if (!ports.live(kind, name)) return false;
     ports.releaseBodyPreviews();
@@ -73,7 +80,7 @@ export function createEntityController(ports: EntityControllerPorts, helpers: En
       reshuffleVideos: () => {
         const seed = ports.rollSeed();
         ports.writeSeed(seed);
-        route(kind, name, { ...live(), sort: 'seed' });
+        route(kind, name, { ...live(), sort: 'seed' }, undefined, { seedOverride: seed });
         return ports.state().seed;
       },
       setJavLayout: value => { ports.setJavLayout(value); ports.push({ javLayout: ports.javLayout() }) },

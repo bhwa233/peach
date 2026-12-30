@@ -1,6 +1,9 @@
-import { useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
+import { useMemo, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import type { PaginationState, SortingState } from '@tanstack/react-table';
 import { useRememberedPageSize } from '../components/page-size-preferences';
+
+import { filterSearch, patchFilters } from '../use-url-filter';
+import { peachHistory } from '../../history';
 
 export interface CatalogListPosition {
   sorting: SortingState;
@@ -8,28 +11,42 @@ export interface CatalogListPosition {
   filters: Record<string, string>;
 }
 
-const defaultPosition: CatalogListPosition = { sorting: [], pagination: { pageIndex: 0, pageSize: 20 }, filters: {} };
-const positions = new Map<string, CatalogListPosition>();
-const listeners = new Set<() => void>();
-
-export const getCatalogListPosition = (scope: string) => positions.get(scope) ?? defaultPosition;
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener) };
+function readPosition(search: string, defaultSize: number): CatalogListPosition {
+  const params = new URLSearchParams(search);
+  const page = Number(params.get('page'));
+  const size = Number(params.get('pageSize'));
+  const order = params.get('tableSort')?.match(/^(name|dur|size|new|release|rating|o|plays|played)-(asc|desc)$/);
+  const filters: Record<string, string> = {};
+  if (params.get('tableQuery')) filters.table_q = params.get('tableQuery')!;
+  if (params.get('tableFilters')) filters.column_filters = params.get('tableFilters')!;
+  return { filters, sorting: order ? [{ id: order[1]!, desc: order[2] === 'desc' }] : [],
+    pagination: { pageIndex: Number.isSafeInteger(page) && page > 0 ? page - 1 : 0,
+      pageSize: [10,20,50,100,200].includes(size) ? size : defaultSize } };
 }
 
-export function useCatalogListPosition(scope: string) {
-  const saved = useSyncExternalStore(subscribe, () => getCatalogListPosition(scope), () => defaultPosition);
+export const getCatalogListPosition = () => readPosition(filterSearch(), 20);
+
+export function useCatalogListPosition() {
+  const search = useSyncExternalStore(peachHistory.listen, filterSearch);
   const [pageSize, rememberSize] = useRememberedPageSize('catalog');
-  const position = saved.pagination.pageSize === pageSize ? saved : { ...saved, pagination: { pageIndex: 0, pageSize } };
+  const position = useMemo(() => readPosition(search, pageSize), [search, pageSize]);
   const setPosition: Dispatch<SetStateAction<CatalogListPosition>> = update => {
-    const current = getCatalogListPosition(scope);
-    const value = current.pagination.pageSize === pageSize ? current : { ...current, pagination: { pageIndex: 0, pageSize } };
-    const next = typeof update === 'function' ? update(value) : update;
-    positions.set(scope, next);
-    rememberSize(next.pagination.pageSize);
-    listeners.forEach(listener => listener());
+    const next = typeof update === 'function' ? update(position) : update;
+    const order = next.sorting[0];
+    const push = next.pagination.pageIndex !== position.pagination.pageIndex &&
+      next.filters === position.filters && next.sorting === position.sorting;
+    const url = location.href;
+    queueMicrotask(() => {
+      if (location.href !== url) return;
+      patchFilters({
+        page: next.pagination.pageIndex ? String(next.pagination.pageIndex + 1) : '',
+        pageSize: String(next.pagination.pageSize),
+        tableSort: order ? order.id + (order.desc ? '-desc' : '-asc') : '',
+        tableQuery: next.filters.table_q || '',
+        tableFilters: next.filters.column_filters || '',
+      }, push);
+      rememberSize(next.pagination.pageSize);
+    });
   };
   return [position, setPosition] as const;
 }

@@ -18,7 +18,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 import {
-  adoptOverlayState, bootEntry, clearOverlayBackground, isOverlayPath, overlayTarget, peachHistory, type OverlayPath,
+  restoreContent, adoptOverlayState, bootEntry, clearOverlayBackground, isOverlayPath, overlayTarget, peachHistory, type OverlayPath,
   settingsBackgroundOf, isPreferencePath,
 } from '@peach/history';
 import { pageOpens, queueOpens, subscribeShell } from '@peach/shell';
@@ -31,8 +31,11 @@ const readQueueOpens = () => queueOpens;
 /** 队列尚未定下条目时的打开意图：路由树接手，等待首屏确定实际地址；不在历史里放临时条目。 */
 export function QueueRequests(): ReactNode {
   const actions = useContext(ShellActionsContext);
-  const requests = useSyncExternalStore(subscribeShell, readQueueOpens);
   const opens = useSyncExternalStore(subscribeShell, readOpens);
+  useEffect(() => {
+    if (opens) queueMicrotask(restoreContent);
+  }, [opens]);
+  const requests = useSyncExternalStore(subscribeShell, readQueueOpens);
   useEffect(() => {
     if (!requests || !opens) return;
     let live = true;
@@ -67,7 +70,7 @@ export function useRouteOpen(run: (boot: boolean) => void, claimedOpens = false)
   }, [opens]);
 }
 
-/* 一条覆盖地址的元素：挂上按地址打开那一条，卸下去处不再是覆盖地址就收起舞台（正在放的视频照旧进小窗）。 */
+/* 一条覆盖地址的元素：挂上按地址打开那一条，卸下去处不再是覆盖地址就收起舞台，返回列表时停止播放。 */
 function OverlayOpen() {
   const actions = useContext(ShellActionsContext);
   const latestActions = useRef(actions);

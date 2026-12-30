@@ -1,3 +1,4 @@
+import { useUrlFilter } from '../use-url-filter';
 import { RosterRules } from '../follow-feed/performer-follow';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,7 +40,7 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
   const manage = mode === 'manage';
   const watches = mode === 'subscriptions' || mode === 'upgrades';
   const [notice, setNotice] = useState('');
-  const [readyOnly, setReadyOnly] = useState(false);
+  const [readyOnly, setReadyOnly] = useUrlFilter<boolean>('matched', false);
   const client = useQueryClient();
   const feed = useQuery({
     queryKey: itemsKey,
@@ -74,15 +75,15 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
   useEffect(() => {
     if (data && sync && !feed.error && sync.revision > data.revision) void feed.refetch({ cancelRefetch: false });
   }, [data, sync, feed.refetch, feed.error]);
-  const [search, setSearch] = useState('');
-  useEffect(() => { setSearch(''); setNotice(''); if (mode !== 'subscriptions') setReadyOnly(false) }, [mode]);
+  const [search, setSearch] = useUrlFilter<string>('q', '');
+  useEffect(() => { setNotice('') }, [mode]);
   if (feed.error && !data) return <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={feed} />;
   if (!data || !sync) return <div role="status">{t('catalog:actressCatalog.loadingOnline')}</div>;
   const running = sync.state === 'running';
   const resume = ['auth', 'paused', 'unavailable', 'failed', 'waiting'].includes(sync.state);
   const locked = running || sync.worker || isPending;
   const blocked = !!sync.reason;
-  const openMatches = () => { setReadyOnly(true); change('subscriptions') };
+  const openMatches = () => { change('subscriptions'); setReadyOnly(true) };
   return <section data-releases="" data-follow-feed="" className="peach-react flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
       <span>{label('window')} · {t('catalog:organizer.calendarPeople', { count: data.people.length })} · {label('unread')} {sync.unread}</span>
@@ -118,7 +119,7 @@ export function ReleaseCalendar({ cards, mode, change, summary }: {
       <People data={data} search={search} locked={locked} blocked={blocked || resume} send={send} />
     </details> :
       watches ? (center.data?.subscriptions && <WatchList key={mode} center={center.data} blocked={blocked || locked}
-        upgrades={mode === 'upgrades'} matched={readyOnly} search={search} receipt={setNotice} />) :
+        upgrades={mode === 'upgrades'} matched={readyOnly} setReady={setReadyOnly} search={search} receipt={setNotice} />) :
       <Releases key={mode} data={data} cards={cards} search={search} send={send} center={center.data}
         openMatches={openMatches} clearSearch={() => setSearch('')} calendar={mode === 'calendar'} />}
   </section>;
@@ -156,24 +157,31 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
   data: Feed; cards: Cards; search: string; send: Send; center?: Center; openMatches(): void; calendar: boolean; clearSearch(): void;
 }) {
   const today = data.today || dateKey(new Date());
-  const [focus, setFocus] = useState<Focus | null>(null);
+  const [focus, writeFocus] = useUrlFilter<Focus | ''>('focus', '', ['unread', 'magnets', 'subtitles', 'week', 'matches']);
+  const setFocus = (key: Focus | null) => writeFocus(key ?? '');
   const [editing, setEditing] = useState<Work>();
-  const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
-  const [range, setRange] = useState<Range>(() => {
-    const first = today.slice(0, 7) + '-01';
-    const end = asDate(first);
-    end.setUTCMonth(end.getUTCMonth() + 1, 0);
-    return { from: first, until: dateKey(end) };
-  });
+  const [calendarMonth, setCalendarMonth] = useUrlFilter<string>(calendar ? 'month' : 'calendarMonth', today.slice(0, 7));
+  const first = (/^\d{4}-(0[1-9]|1[0-2])$/.test(calendarMonth) ? calendarMonth : today.slice(0, 7)) + '-01';
+  const end = asDate(first);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const [from, setFrom] = useUrlFilter<string>('from', '');
+  const [until, setUntil] = useUrlFilter<string>('until', '');
+  const range: Range = { from: from || first, until: until || dateKey(end) };
+  const setRange = (next: Range) => { setFrom(next.from); setUntil(next.until) };
   const watched = new Map(center?.subscriptions?.map(r => [r.code, r]));
   const upgrades = new Set(center?.upgrades?.map(r => r.key));
-  const [person, setPerson] = useState('');
-  const [month, setMonth] = useState('');
-  const [sort, setSort] = useState(calendar ? 'asc' : 'recent');
-  const [kind, setKind] = useState('all');
-  const [filters, setFilters] = useState<string[]>([]);
-  const [limit, setLimit] = useState(FOLLOW_PAGE);
+  const [person, setPerson] = useUrlFilter<string>('performer', '', undefined, true);
+  const [month, setMonth] = useUrlFilter<string>(calendar ? 'releaseMonth' : 'month', '');
+  const [sort, setSort] = useUrlFilter<string>('sort', calendar ? 'asc' : 'recent', ['recent','asc','desc','soon','artist']);
+  const [kind, setKind] = useUrlFilter<string>('event', 'all');
+  const [flags, setFlags] = useUrlFilter<string>('filters', '');
+  const filters = flags.split(',').filter(Boolean);
+  const setFilters = (next: string[]) => setFlags(next.join(','));
+  const [limit, setLimit] = useState(() => Math.max(FOLLOW_PAGE, Number(history.state?.usr?.releaseLimit) || 0));
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    setLimit(Math.max(FOLLOW_PAGE, Number(history.state?.usr?.releaseLimit) || 0));
+  }, [flags, person, month, kind, sort, search, focus, calendarMonth, from, until]);
   const tasks = useXunleiTasks();
   const items = useTaskItems(data.items, tasks.data?.tasks);
   const people = useMemo(() => new Map(data.people.map(p => [p.id, p])), [data.people]);
@@ -245,7 +253,7 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
     unowned: label('unowned'), owned: t('catalog:organizer.ingested'), s: t('catalog:organizer.solo'), d: t('catalog:organizer.magnets'),
     l: 'LTX', c: t('catalog:organizer.subs'), downloading: label('downloading') };
   return <>
-    {!calendar && <Overview focus={focus} totals={{
+    {!calendar && <Overview focus={focus || null} totals={{
       unread: items.filter(selected.unread).length, magnets: items.filter(selected.magnets).length,
       subtitles: items.filter(selected.subtitles).length, week: items.filter(selected.week).length,
       matches: center?.subscriptions?.filter(r => r.state === 'matched').length ?? 0,
@@ -279,7 +287,7 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
       <Button variant="ghost" size="small" disabled={!visible.some(item => item.unread)} onClick={() => mark(visible.filter(item => item.unread), false)}>{label('clear')}</Button>
       <Button variant="secondary" size="small" disabled={!data.unread} onClick={() => mark(items.filter(item => item.unread), false)}>{label('clearAll')}</Button>
     </div>
-    {calendar && <ReleaseDates today={today} cutoff={data.cutoff || today} counts={counts} range={range} month={calendarMonth}
+    {calendar && <ReleaseDates today={today} cutoff={data.cutoff || today} counts={counts} range={range} month={first.slice(0, 7)}
       choose={(m, r) => { setCalendarMonth(m); setRange(r); setLimit(FOLLOW_PAGE) }} />}
     {editing && <WatchDialog code={editing.code} owned={!!editing.asset_id} sub={watched.get(editing.code)} close={() => setEditing(undefined)} />}
     {pageError && <QueryErrorNote titleKey="catalog:actressCatalog.loadFailed" query={pageError} />}
@@ -293,7 +301,7 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
       if (!ready.length) return null;
       return <section key={date} className="flex flex-col gap-3">
         <h3 className="mt-2 text-sm font-medium text-text-secondary">{date || '—'} · {rows.length}</h3>
-        <WorkGrid {...cards} library={library} visible={ready} scope="all" selectMode={false} selected={new Set()} receipt={setNotice}
+        <WorkGrid {...cards} library={library} visible={ready} playbackItems={shown} scope="all" selectMode={false} selected={new Set()} receipt={setNotice}
           release={item => {
             const row = byKey.get(item.key)!;
             return { names: names(row), refs: cast(row),
@@ -305,6 +313,10 @@ function Releases({ data, cards, search, send, center, openMatches, calendar, cl
           }} />
       </section>;
     })}
-    {visible.length > limit && <LoadMore entity enabled={() => true} load={async () => setLimit(n => n + FOLLOW_PAGE)}>{t('follow:shared.loadMore')}</LoadMore>}
+    {visible.length > limit && <LoadMore entity enabled={() => true} load={async () => {
+      const releaseLimit = limit + FOLLOW_PAGE;
+      history.replaceState({ ...history.state, usr: { ...history.state?.usr, releaseLimit } }, '');
+      setLimit(releaseLimit);
+    }}>{t('follow:shared.loadMore')}</LoadMore>}
   </>;
 }

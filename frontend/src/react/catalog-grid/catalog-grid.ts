@@ -174,8 +174,7 @@ export async function prefetchCatalogGrid(props: CatalogGridProps, view: string,
   if (props.mode === 'items' || props.mode === 'entity') return;
   if (view === 'list' && !props.wall) { await catalogListChunk.preload(); return; }
   if (props.wall) await videoWallChunk.preload();
-  const scope = catalogListScope(props);
-  const cardProps = catalogCardProps(props, getCatalogListPosition(scope).filters.column_filters);
+  const cardProps = catalogCardProps(props, getCatalogListPosition().filters.column_filters);
   const query = catalogQuery(cardProps);
   if (queryClient.getQueryData(query.queryKey) !== undefined) return;
   if ((props.restoreNavigation || props.wall) && latestCatalogPages(query.queryKey)) return;

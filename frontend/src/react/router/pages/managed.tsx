@@ -79,10 +79,10 @@ function writerProps(runtime: Runtime | null, path: string) {
 
 /** 这一次打开交给页面的值，从地址、偏好与壳的状态算。等 `/healthz` 期间走开了回 null。 */
 async function openProps(path: ManagedPath, run: Run): Promise<object | null> {
-  if (path === '/jav') {
+  if (path === '/discover') {
     const runtime = await readRuntime(run);
     if (!run.live) return null;
-    return { tab: javTab(search().get('tab')), readOnly: !!runtime?.ledger_read_only } satisfies ManagedOpenProps['/jav'];
+    return { tab: javTab(search().get('tab')), readOnly: !!runtime?.ledger_read_only } satisfies ManagedOpenProps['/discover'];
   }
   if (path === '/stats') return { search: window.location.search } satisfies ManagedOpenProps['/stats'];
   if (path === '/taste') {
@@ -121,11 +121,11 @@ async function openProps(path: ManagedPath, run: Run): Promise<object | null> {
 async function openPage(path: ManagedPath, actions: ShellActions, run: Run, fail: (error: unknown) => void): Promise<void> {
   const seq = peachHistory.navigation.seq;
   const isCurrent = () => run.live && peachHistory.navigation.seq === seq;
-  if (path === '/jav' && javTab(search().get('tab')) === 'library') {
+  if (path === '/discover' && javTab(search().get('tab')) === 'library') {
     peachHistory.replace(javLibraryPath(window.location.search)); return;
   }
   if (path === '/subscriptions' && search().get('tab') === 'wants') {
-    peachHistory.replace('/jav?tab=wants'); return;
+    peachHistory.replace('/discover?tab=wants'); return;
   }
   if (path === '/subscriptions' && search().get('tab') === 'tags') {
     peachHistory.replace(canonicalPath(window.location.href)); return;

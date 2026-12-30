@@ -50,7 +50,7 @@ export function showManagementBody({manage=true,placeholder=''}={}){
 
 export function enterManagementSurface(){
   // JAV 的想要、新作、发现、在线目录画在管理区，页头与馆藏共用常驻的那一棵，留着不藏。
-  $('#javLibraryHeader').hidden=location.pathname!=='/jav';
+  $('#javLibraryHeader').hidden=location.pathname!=='/discover';
   catalogState.hideCatalogCombo();
   hideDiscoveryBars();
   document.body.classList.remove('entity-open','index-open');
@@ -375,7 +375,7 @@ export function navOn(k){
     const current=manageSection();
     return !!current&&!preferencesState.appSettings.sidebarOrder.some(key=>layoutState.DIRECT_MANAGE_NAV[key]===current);
   }
-  if(k==='jav')return path==='/jav';
+  if(k==='jav')return path==='/discover';
   // 首页只在真的停在首页列表上时亮：管理区、索引页、实体页都不算，
   // 否则它会和当前所在的入口同时高亮。
   if(k==='')return path==='/'&&!manageSection()&&!state.state;
@@ -390,7 +390,7 @@ function navHref(k){
   if(remembered)return remembered;
   if(layoutState.DIRECT_MANAGE_NAV[k])return manageHref(layoutState.DIRECT_MANAGE_NAV[k]);
   if(k==='manage')return manageHref();
-  if(k==='jav')return '/jav';
+  if(k==='jav')return '/discover';
   if(k==='')return '/';
   return STATE_ROUTES[k]||navigationState.routePathOf('nav',k)||'';
 }
@@ -406,7 +406,7 @@ export function navTo(k){
   }
   if(layoutState.DIRECT_MANAGE_NAV[k]){openManage(layoutState.DIRECT_MANAGE_NAV[k]);return}
   if(k==='manage'){openManage();return}
-  if(k==='jav'){navigationState.navigatePath('/jav');return}
+  if(k==='jav'){navigationState.navigatePath('/discover');return}
   if(k===''){goHome();return}
   // 有自己路径的入口（追更、播放列表、沉浸模式、索引页）按路由元数据的 `nav` 找路径进。
   const path=STATE_ROUTES[k]?null:navigationState.routePathOf('nav',k);
@@ -432,7 +432,7 @@ export function syncHeaderActions(){
   const catalog=isCatalogPath(path)||path==='/trash';
   const javCards=javCardPage(path,location.search);
   syncJavSelection(path,location.search);
-  if((path==='/jav'||pageSelectPath(path))&&selectMode)setSelectMode(false,true);
+  if((path==='/discover'||pageSelectPath(path))&&selectMode)setSelectMode(false,true);
   /* 标签页两种范围都能多选：本地拼目录筛选，在线做隐藏与屏蔽。本地名册做批量动作，艺人页的在线那档不在内。 */
   const tagsSelectable=path==='/tags';
   const rosterSelectable=ROSTER_PATHS.has(path)&&!(path==='/performers'&&query.get('scope')==='online');

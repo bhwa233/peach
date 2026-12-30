@@ -1,3 +1,4 @@
+import { useUrlFilter } from '../use-url-filter';
 import { useQuery } from '@tanstack/react-query';
 import { RiHeartLine } from '@remixicon/react';
 import { useState } from 'react';
@@ -96,9 +97,9 @@ export function RosterRules({ manage = false }: { manage?: boolean }) {
 }
 
 function RosterList({ people }: { people: Person[] }) {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('any');
-  const [sort, setSort] = useState('total');
+  const [search, setSearch] = useUrlFilter<string>('rosterQuery', '');
+  const [filter, setFilter] = useUrlFilter<string>('rosterFilter', 'any');
+  const [sort, setSort] = useUrlFilter<string>('rosterSort', 'total');
   const [limit, setLimit] = useState(50);
   const [selected, setSelected] = useState<number[]>([]);
   const { save, busy } = useChoices();

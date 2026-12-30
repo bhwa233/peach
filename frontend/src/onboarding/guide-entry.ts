@@ -27,9 +27,9 @@ export function guideEntry(step: GuideStep): GuideEntry | undefined {
     if (configuration) return { path: [t('onboarding:guideEntry.sidebarPreferences'), t('onboarding:guideEntry.settings'), configuration], hint: sidebarHint };
   }
   const params = new URLSearchParams(query);
-  if (pathname === '/jav' || params.get('jav') === '1') {
+  if (pathname === '/discover' || params.get('type') === 'jav') {
     const tab = JAV_TABS.find(([id]) => id === (params.get('tab') || 'discover'));
-    return sidebar(t('navigation:sidebar.jav'), params.get('jav') === '1' ? t('catalog:javTabs.collection') : tab?.[1] || JAV_TABS[0][1]);
+    return sidebar(t('navigation:sidebar.jav'), params.get('type') === 'jav' ? t('catalog:javTabs.collection') : tab?.[1] || JAV_TABS[0][1]);
   }
   if (pathname === '/ai') {
     return sidebar(ROUTE_META['/ai']!.title!, step.id === 'tools'

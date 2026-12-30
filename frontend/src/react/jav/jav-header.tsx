@@ -71,9 +71,9 @@ export function JavPageHeader({ navigate, receipt }: { navigate(path: string): v
   const shown = useJavAddress();
   const params = new URLSearchParams(shown.search);
   const last = useRef('discover');
-  if (shown.pathname === '/jav') last.current = javTab(params.get('tab'));
+  if (shown.pathname === '/discover') last.current = javTab(params.get('tab'));
   const tab = last.current;
-  const label = shown.pathname === '/jav' && HEADER_SEARCH.has(tab) ? JAV_SEARCH_LABELS[tab] : undefined;
+  const label = shown.pathname === '/discover' && HEADER_SEARCH.has(tab) ? JAV_SEARCH_LABELS[tab] : undefined;
   return <>
     <JavHeader tab={tab} navigate={navigate} find={() => setDownload({})}
       search={label ? <IndexSearch key={tab} label={label} value={params.get('q') || ''} onQuery={q => writeJavQuery({ q })}

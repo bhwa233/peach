@@ -18,7 +18,7 @@ const GROUPS = [
   { kind: 'performer', label: t('catalog:searchSuggest.performersReleases'), href: '/subscriptions?tab=add', action: t('catalog:entityHero.subscribeNewReleases'), size: 3 },
   { kind: 'author', label: t('catalog:searchSuggest.followedCreators'), href: '/subscriptions?tab=add', action: t('catalog:entityOnlineEmpty.addFollow'), size: 3 },
   { kind: 'asset', label: t('catalog:searchSuggest.recommendedVideos'), href: '/', action: t('catalog:searchSuggest.allVideos'), size: 5 },
-  { kind: 'jav', label: t('catalog:searchSuggest.recommendedJav'), href: '/jav?tab=discover', action: t('catalog:searchSuggest.discoverJav'), size: 5 },
+  { kind: 'jav', label: t('catalog:searchSuggest.recommendedJav'), href: '/discover?tab=discover', action: t('catalog:searchSuggest.discoverJav'), size: 5 },
   { kind: 'post', label: t('catalog:searchSuggest.followedPosts'), href: '/follow', action: t('catalog:searchSuggest.allFollowedPosts'), size: 5 },
   { kind: 'photo', label: t('catalog:searchSuggest.followedImages'), href: '/follow?media=images', action: t('catalog:searchSuggest.allFollowedImages'), size: 5 },
   { kind: 'release', label: t('catalog:entityHero.subscribeNewReleases'), href: '/subscriptions', action: t('catalog:searchSuggest.manageSubscriptions'), size: 5 },

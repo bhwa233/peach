@@ -69,7 +69,7 @@ export function EntityHeroPage({ kind, name, entity, jav, actions, helpers }: En
   const findFeed = !entity.feed && entity.identity_categories?.includes('japanese_av');
   const onlineWorksHref = kind === 'performer' && entity.canonical_name && (
     jav || entity.identity_categories?.includes('japanese_av') || Boolean(entity.feed) || marks.length > 0
-  ) ? `/jav?tab=online&performer=${encodeURIComponent(entity.canonical_name)}` : '';
+  ) ? `/discover?tab=online&performer=${encodeURIComponent(entity.canonical_name)}` : '';
   const costars = kind === 'agency' ? [] : (entity.related_performers || []);
   const linkRow = useRef<HTMLDivElement>(null);
   const costarRow = useRef<HTMLDivElement>(null);

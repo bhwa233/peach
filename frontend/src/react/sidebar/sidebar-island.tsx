@@ -183,7 +183,7 @@ function Groups({ host: at, content, filters, latest, columns }: {
   host: SidebarHost; content: SidebarContent; filters: SidebarProps['filters']; latest: SidebarFacets | null;
   columns?: SidebarColumnContext;
 }) {
-  const [position, setPosition] = useCatalogListPosition(columns?.listScope ?? '');
+  const [position, setPosition] = useCatalogListPosition();
   const columnRef = useRef<HTMLDivElement>(null);
   const save = useCommitSidebarFilterOrder(at.store, content.kind);
   const key = content.kind === 'catalog' ? content.key

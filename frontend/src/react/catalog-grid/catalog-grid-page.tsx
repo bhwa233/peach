@@ -22,7 +22,7 @@ import { SkeletonContent } from '../components/skeleton-content';
 import { CatalogColumnFilterChips } from '../components/column-filter-chips';
 import { MediaCard, type MediaCardVariant } from '../components/media-card';
 import {
-  arrangeTiles, catalogCardProps, catalogListChunk, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages,
+  arrangeTiles, catalogCardProps, catalogListChunk, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages,
   replaceCatalogItem, videoWallChunk, type GridPage,
 } from './catalog-grid';
 import type { CatalogGridProps, MediaItem } from './types';
@@ -45,7 +45,7 @@ const pickLibraryCompletion = (module: typeof import('../library-processing/libr
 
 export function CatalogGridPage(props: CatalogGridProps) {
   const view = useCatalogView();
-  const [position, setPosition] = useCatalogListPosition(catalogListScope(props));
+  const [position, setPosition] = useCatalogListPosition();
   if (props.mode === 'items') return <ItemsGrid {...props} />;
   const key = props.mode === 'entity'
     ? `entity:${props.entityKey || ''}:${props.revision}`

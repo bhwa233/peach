@@ -1,3 +1,4 @@
+import { closeContent } from '../history';
 /* media 域控制器：本域状态与动作，启动由 Application 的生命周期统一安装。 */
 import { loadSourceStatus, preferencesState, wireDrag } from './preferences.js';
 import { receiptsState } from './receipts.js';
@@ -28,7 +29,7 @@ import { t } from '../i18n';
 export const mediaState = { total: undefined, facets: undefined, stageHost: undefined, stageOpen: undefined, itemDetailHelpers: undefined, itemDetailActions: undefined, immerseHost: undefined, immerseOpen: undefined, requestedImmerseId: undefined, immerseScope: null, immerseReturn: null };
 
 export function urlResume(){
-  const seconds=Number(new URLSearchParams(location.search).get('t'));
+  const seconds=Number(new URLSearchParams(peachHistory.navigation.location.search).get('t'));
   return Number.isFinite(seconds)&&seconds>0?{time:seconds,autoplay:false}:null;
 }
 
@@ -168,6 +169,7 @@ export async function openItem(id,push=true,queue=null,anchor=null,queuePush=fal
 }
 
 export async function closeItemDetail(){
+  if(closeContent())return;
   const restore=entityState.cloneBarsContext(detailReturnBarsContext);
   const returnPath=detailReturnPath||'/',restoreSurface=detailReturnNeedsRestore;
   await stageExit();
@@ -191,7 +193,7 @@ export async function openJavMovie(code,push=true){
   const seq=peachHistory.navigation.seq;
   const restore=entityState.cloneBarsContext(currentBarsContext());
   const needsRestore=!hasReturnSurface();
-  const returnPath=takeOverlayReturn()||(needsRestore?'/jav?tab=discover':detailReturnPath)||'/jav?tab=discover';
+  const returnPath=takeOverlayReturn()||(needsRestore?'/discover?tab=discover':detailReturnPath)||'/discover?tab=discover';
   if(stageApi()?.showing()!=='jav')disposeStage(false,true,{miniplayer:false});
   writeShell({detailReturnPath:returnPath,detailReturnBarsContext:restore,detailReturnNeedsRestore:needsRestore});
   releaseHoverPreviews();

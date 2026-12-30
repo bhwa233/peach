@@ -1,3 +1,4 @@
+import { closeContent } from '../history';
 import { gridLayout } from '../appearance/layout';
 import { createFollowController } from '../react/follow-feed/follow-controller';
 import { followViewPath as pathForFollow } from '../react/follow-feed/follow-view';
@@ -98,6 +99,7 @@ export async function openFollowDetail(id,push=true,mediaIndex=null,preserveRetu
 }
 
 export async function closeFollowDetail(){
+  if(closeContent())return;
   await stageExit();
   disposeStage(false,false,{miniplayer:false});clearOverlayBackground();
   navigationState.route(followDetailReturnPath||'/follow');
@@ -163,8 +165,8 @@ export function connectFollowController(){
       preferences:()=>({selectMode,selected:followSelected,photoSize:photoSize(),photoLayout:photoLayout(),imagesOnly:!!preferencesState.appSettings.followImagesOnly,
         releaseCards:{layout:gridLayout({active:true,home:true}),helpers:catalogState.gridHelpers,
           actions:catalogState.gridActions,seekSeconds:preferencesState.appSettings.seekSeconds}}),
-      live:followFeedLive,push:pushFollowFeed,route:path=>{
-        navigationState.route(path);
+      live:followFeedLive,push:pushFollowFeed,route:(path,replace)=>{
+        navigationState.route(path,replace);
         rememberPageState('follow',{view:followView(),seed:followDiscoverySeed,revision:followRevision});
       },openPage:openRoutedPage,
       rollSeed:()=>Number(receiptsState.rollSeed()),enterSeed:()=>Math.floor(Math.random()*0xffffffff),

@@ -10,7 +10,7 @@ import { navigationState, requestOverlay, syncNavigation, syncRouteChrome } from
 import { enterFollow, followState, openFollowDetail } from './follow.js';
 import { receiptsState } from './receipts.js';
 import { reopenPostSetupTutorial } from './tutorial.js';
-import { runtimeConfigurable, selectMode, state, writeShell } from './../shell/index';
+import { runtimeConfigurable, selectMode, state, writeShell, detailReturnBarsContext } from './../shell/index';
 import { indexPath, indexState, onlineAuthorRingHtml, openFollowAuthorFromIndex, openFollowTagFromIndex, routeFollowManage, showIndexContainer, showIndexTags } from './index.js';
 import { censorOn, loadSourceStatus, preferencesState, wireAllDrag } from './preferences.js';
 import { mountBatchDock, runCatalogBatchFor, selectCardRectangle, setSelectMode } from './selection.js';
@@ -43,7 +43,7 @@ renderInitialSurfaceLoading();
 /* 搜索结果标题随首屏骨架一起出现：等路由打开目录后再显示，会把骨架整页往下推一跳。其余状态页的标题仍由 `paintListTitle` 定。 */
 if(location.pathname==='/'){
   const query=new URLSearchParams(location.search);
-  if(query.get('q')?.trim()&&!query.has('state')&&query.get('jav')!=='1'){
+  if(query.get('q')?.trim()&&!query.has('state')&&query.get('type')!=='jav'){
     $('#catalogPageHeading').hidden=false;paintCatalogPageTitle($('#catalogPageHeading'),query.get('q'));
   }
 }
@@ -135,13 +135,22 @@ compositionState.shellActions = {
     const requested=navigationState.requestedOverlay;
     navigationState.requestedOverlay=null;
     if(peachHistory.navigation.claimed&&(!bootEntry()||navigationState.initialOverlayOpened)){
-      if(requested?.path===location.pathname+location.search+location.hash)void requested.open();
+      if(requested)void requested.open();
       return;
     }
     if(bootEntry())navigationState.initialOverlayOpened=true;
     openOverlayTarget(target);
   },
-  closeStage:()=>{if(mediaState.stageOpen())disposeStage(false)},
+  closeStage:()=>{
+    if(!mediaState.stageOpen())return;
+    const returning=peachHistory.navigation.returning;
+    const restore=returning&&entityState.cloneBarsContext(detailReturnBarsContext);
+    disposeStage(false,false,{miniplayer:!returning});
+    if(returning){
+      writeShell({detailReturnBarsContext:null,barsContext:restore||{type:'home',filters:state}});
+      buildBars();
+    }
+  },
   grid:{helpers:catalogState.gridHelpers,actions:catalogState.gridActions},
 
   // 索引页与资料页的元素用。

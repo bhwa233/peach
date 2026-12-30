@@ -1157,7 +1157,7 @@ def entity_route(request: Request, name: str,
 @router.api_route("/agencies", methods=["GET", "HEAD"])
 @router.api_route("/series", methods=["GET", "HEAD"])
 @router.api_route("/tags", methods=["GET", "HEAD"])
-@router.api_route("/jav", methods=["GET", "HEAD"])
+@router.api_route("/discover", methods=["GET", "HEAD"])
 @router.api_route("/ai", methods=["GET", "HEAD"])
 @router.api_route("/xunlei", methods=["GET", "HEAD"])
 @router.api_route("/unseen", methods=["GET", "HEAD"])

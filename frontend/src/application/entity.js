@@ -228,7 +228,7 @@ export function connectPhotoController(){
       route:(path,replace=false)=>navigationState.route(path,replace),suffix:()=>location.search+location.hash,
       restoreHomeContext:()=>writeShell({barsContext:{type:'home',filters:state}}),
       releaseBodyPreviews:()=>releaseHoverPreviews($('#index [data-entity-body]')),push:pushEntityPage,
-      state:()=>({seed:String(state.seed||''),jav:state.jav==='1'}),
+      state:()=>({seed:new URLSearchParams(location.search).get('seed')||String(state.seed||''),jav:state.jav==='1'}),
       preferences:()=>({revision:entityState.entityPageRevision,
         photoSize:photoSize(),photoLayout:photoLayout(),photoLayouts:PHOTO_LAYOUTS,
         followImagesOnly:!!preferencesState.appSettings.followImagesOnly,

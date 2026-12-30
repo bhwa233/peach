@@ -6,7 +6,7 @@ export function homeRouteLabel(pathname: string, search: string): string {
   const query = new URLSearchParams(search);
   const term = (query.get('q') || '').trim();
   if (term) return t('navigation:pageTitle.search', { term });
-  return query.get('jav') === '1' ? t('catalog:javTabs.collection') : '';
+  return query.get('type') === 'jav' ? t('catalog:javTabs.collection') : '';
 }
 
 let presentedPost: { id: number; label: string } | null = null;

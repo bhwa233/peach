@@ -1,3 +1,5 @@
+import { peachHistory } from '../../history';
+import { useUrlFilter } from '../use-url-filter';
 import { playbackSources } from '../item-detail/playback-source';
 import { catalogCoverClass } from '../../card-art/markup';
 import { Button as AriaButton, Tab, TabList, Tabs } from 'react-aria-components';
@@ -254,9 +256,15 @@ export interface ActressCatalogGridProps {
 const initialFilters = { solo: false, magnet: 'any' as 'any' | 'yes' | 'no', ltx: false, subtitles: false };
 
 export function useActressCatalogQuery(performer: string, enabled: boolean, includeOnline: boolean) {
-  const [saved] = useState(() => JSON.parse(sessionStorage.getItem('peach.works.' + performer) ?? '{}'));
-  const [source, setSource] = useState<'javdb' | 'dmm'>(saved.source ?? 'javdb');
-  const [filters, setFilters] = useState<typeof initialFilters>(saved.filters ?? initialFilters);
+  const [source, setSource] = useUrlFilter<'javdb' | 'dmm'>('source', 'javdb', ['javdb','dmm']);
+  const [solo, setSolo] = useUrlFilter<boolean>('solo', false);
+  const [ltx, setLtx] = useUrlFilter<boolean>('ltx', false);
+  const [subtitles, setSubtitles] = useUrlFilter<boolean>('subtitles', false);
+  const [magnet, setMagnet] = useUrlFilter<typeof initialFilters.magnet>('magnet', 'any', ['yes','no','any']);
+  const filters = { solo, ltx, subtitles, magnet };
+  const setFilters = (next: typeof initialFilters) => {
+    setSolo(next.solo); setLtx(next.ltx); setSubtitles(next.subtitles); setMagnet(next.magnet);
+  };
   const javdb = source === 'javdb';
   const tags = javdb ? [filters.solo && 's', filters.magnet === 'yes' && 'd',
     filters.ltx && 'l', filters.subtitles && 'c'].filter(Boolean).join(',') : '';
@@ -460,6 +468,7 @@ type GridWork = ReturnType<typeof useActressCatalogQuery>['items'][number];
 export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'actions' | 'helpers' | 'selectMode' | 'selected' | 'receipt' | 'scope'> & {
   performer?: string; performerRef?: FaceRef;
   visible: GridWork[];
+  playbackItems?: GridWork[];
   library: { byId: Map<number, MediaItem>; byCode: Map<string, MediaItem> };
   release?: (item: GridWork) => { names: string[]; refs: FaceRef[]; label: string; read(after?: () => void): void; toggle(): void; toggleLabel: string; watch(): void; watched: boolean; watchLabel: string };
 }) {
@@ -508,9 +517,9 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
           : item.release_state === 'released' ? t('catalog:actressCatalog.scopeUnownedIdle') : t('catalog:actressCatalog.unknown');
         const detailUrl = '/works/' + encodeURIComponent(code);
         const openDetails = () => {
-          const navigate = () => window.location.assign(detailUrl);
-          if (release) release.read(navigate);
-          else navigate();
+          const navigate = () => peachHistory.push(detailUrl);
+          release?.read();
+          navigate();
         };
         const taskUrl = '/xunlei?code=' + encodeURIComponent(code);
         const trailerLabel = t('catalog:actressCatalog.trailer');
@@ -523,7 +532,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
         if (!owned && code) operations.push({ id: 'details', label: t('shell:mediaCard.openDetails'), icon: RiExternalLinkLine,
           run: openDetails });
         if (task) operations.push({ id: 'tasks', label: t('catalog:organizer.tasks'), icon: RiExternalLinkLine,
-          run: () => { window.location.assign(taskUrl) } });
+          run: () => { peachHistory.push(taskUrl) } });
         if (release) operations.push({ id: 'subscribe', label: release.watchLabel, icon: RiNotification3Line, run: release.watch });
         if (release) operations.push({ id: 'read', label: release.toggleLabel, icon: RiCheckLine, run: release.toggle });
         const pending = task && task.peach_status !== 'ingested';
@@ -561,7 +570,7 @@ export function WorkGrid(props: Pick<ActressCatalogGridProps, 'layout' | 'action
           return <MediaCard key={item.key} item={media} variant="grid" layout={layout} artPriority={priority}
             actions={actions} helpers={helpers} onOpen={(row, anchor) => {
               release?.read();
-              playbackSources.set(anchor, { title: performer, items: visible.flatMap(work => work.asset_id == null ? [] :
+              playbackSources.set(anchor, { title: performer, items: (props.playbackItems ?? visible).flatMap(work => work.asset_id == null ? [] :
                 [library.byId.get(work.asset_id) ?? { id: work.asset_id, code: work.code, name: work.title, duration: work.duration,
                   is_jav: true, performers: names, has_cover: work.cover_url.startsWith('/cover?') }]) });
               actions.open(row, anchor);
