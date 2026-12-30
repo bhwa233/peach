@@ -42,7 +42,9 @@ import { resetSidebarOrder } from '../../sidebar';
 import { NavigationDropLine, NavigationOrderMenu } from '../components/navigation-order';
 import { t } from '../../i18n';
 import { SidebarWidth } from './sidebar-width';
-import { Duration } from './duration-filter';
+import { DeferredComponent } from '../router/deferred-component';
+import { routeChunk } from '../router/route-chunk';
+import type { ComponentProps } from 'react';
 import { openMediaDirectory } from '../catalog-folders/media-directory-navigation';
 import { SIDEBAR_COLUMN_FILTERS, SIDEBAR_FILTER_DEFAULTS, SIDEBAR_FILTER_LABELS, SIDEBAR_FILTER_ORDER_LABELS,
   type SidebarFilterKey } from '../../sidebar-filters';
@@ -53,6 +55,12 @@ import { useReleaseSummary } from '../follow-feed/follow-feed';
 import { CountBadge } from '../components/status-label';
 import { LibraryMenu, SidebarFoot } from './sidebar-chrome';
 import { sidebarHost, sidebarSnapshot, subscribeSidebar } from './sidebar-state';
+
+const durationChunk = routeChunk(() => import('./duration-filter'));
+const pickDuration = (module: typeof import('./duration-filter')) => module.Duration;
+function Duration(props: ComponentProps<typeof import('./duration-filter').Duration>) {
+  return <DeferredComponent chunk={durationChunk} pick={pickDuration} props={props} />;
+}
 export { configureSidebar } from './sidebar-state';
 
 /* 首页那一项的键是空串；空串写进 dataTransfer 等于没写，给它一个占位。 */
@@ -183,7 +191,7 @@ function Groups({ host: at, content, filters, latest, columns }: {
   host: SidebarHost; content: SidebarContent; filters: SidebarProps['filters']; latest: SidebarFacets | null;
   columns?: SidebarColumnContext;
 }) {
-  const [position, setPosition] = useCatalogListPosition(columns?.listScope ?? '');
+  const [position, setPosition] = useCatalogListPosition();
   const columnRef = useRef<HTMLDivElement>(null);
   const save = useCommitSidebarFilterOrder(at.store, content.kind);
   const key = content.kind === 'catalog' ? content.key
@@ -296,7 +304,7 @@ function catalogGroups(
         title={t('shell:mediaDirectory.title')} onClick={() => openMediaDirectory()}><RemixIcon name="ri-folder-3-line" /></button>,
       body: chips(facets.locations, 'loc', true) },
     duration: facets.duration
-      ? { kind: 'meta', active: false, body: <Duration host={at} filters={filters} /> }
+      ? { kind: 'meta', active: false, deferBody: true, body: <Duration host={at} filters={filters} /> }
       : null,
     /* 产地紧挨着来源：两者回答的都是「这批片打哪来」，一个说存储，一个说发行体系。可多选。 */
     region: spec(t(SIDEBAR_FILTER_LABELS.region), 'general', facets.regions, 'region', true),
@@ -331,7 +339,7 @@ function followGroups(
         onToggle={(_key, value) => at.selectFollowProvider(value)} />,
     } : null,
     duration: content.duration
-      ? { kind: 'meta', active: false, body: <Duration host={at} filters={filters} commit={at.setFollowDuration} /> }
+      ? { kind: 'meta', active: false, deferBody: true, body: <Duration host={at} filters={filters} commit={at.setFollowDuration} /> }
       : null,
     contentTags: content.tags.length ? {
       kind: 'online', active: content.tags.some((row) => selected.has(row.value)),

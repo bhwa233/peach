@@ -135,8 +135,6 @@ export function SearchPage(props: SearchProps) {
     input.addEventListener('click', onClick);
     const api: SearchApi = { close: op.close };
     latest.current.expose(api);
-    // 页面闲下来就先把推荐与推荐词取好：点开搜索框时直接画，没点开时占位字也照样轮换。
-    op.warm();
     const rotation = window.setInterval(op.rotatePlaceholder, PLACEHOLDER_ROTATE);
     return () => {
       input.removeEventListener('input', onInput);
@@ -385,7 +383,6 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
   };
   /** 挂上之后：空闲时取好推荐，占位推荐词随它一起带回。按当前筛选核过命中的词池要十几个请求，
    *  留到聚焦时再取，不在每开一页时都打一遍。 */
-  const warm = prefetch;
   /** 一组「换一批」：在这一组取到的池里翻下一页，当场换，不发请求；再下一页的图顺手先拉进缓存。 */
   const reshuffle = (kind: string) => {
     s.recommendations = s.recommendations.map(group => group.kind === kind ? nextPage(group) : group);
@@ -425,7 +422,7 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
     const el = menu();
     if (el) props().helpers.dismiss(el);
     s.active = -1;
-    prefetch();
+    if (s.recommendations.length) prefetch();
     bump();
   };
   /** 按此刻的输入与手上的数据画一遍：有东西就掀开，没有就收起。推荐每画一次洗一次。 */
@@ -598,7 +595,7 @@ function createOps(props: () => SearchProps, s: Store, menu: () => HTMLElement |
     if (isOpen()) paint();
     else bump();
   };
-  return { input: onInput, key, focus, close, pick, peek, openCredit, remove, pickKind, openPath, prefetch, warm, reshuffle, rotatePlaceholder, setRecommend };
+  return { input: onInput, key, focus, close, pick, peek, openCredit, remove, pickKind, openPath, prefetch, reshuffle, rotatePlaceholder, setRecommend };
 }
 
 /** 搜索范围。页签条随 `BoardTabs` 走方向键与窄屏横滚（右缘渐隐）；按下页签不抢输入框的焦点，

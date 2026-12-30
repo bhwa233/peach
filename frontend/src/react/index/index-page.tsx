@@ -23,7 +23,8 @@ import { librarySuggest, SUGGEST_KIND_OF } from '../search/library-suggest';
 import { DataTableFooter } from '../components/table-controls';
 import { tagSkeletonHtml, TAG_PAGE_SIZE, TAG_PAGE_SIZES } from '../../tag-skeleton';
 import { INDEX_NOUNS, INDEX_PROFILE_KINDS, peopleLayouts } from '../../index-skeleton';
-import { useTagPagination, useTagPageBounds } from './tag-pagination';
+import { patchFilters, useUrlFilter } from '../use-url-filter';
+import { useTagPageBounds } from './tag-pagination';
 
 import { IDENTITY_ROW_CLASS } from '../../identity-filter';
 
@@ -115,11 +116,10 @@ export function IndexPage(props: IndexProps) {
   const [match, setMatch] = useState<'any' | 'all'>('any');
   const root = useRef<HTMLDivElement>(null);
   const { kind, q, scope, view, category } = route;
-  const [listSorts, setListSorts] = useState<Record<string, SortingState>>({});
-  const listScope = `${kind}:${scope}`;
+  const [order, setOrder] = useUrlFilter<string>('order', '', ['name-asc','name-desc','count-asc','count-desc']);
   const listSorting = {
-    value: listSorts[listScope] ?? [],
-    onChange: (value: SortingState) => setListSorts(current => ({ ...current, [listScope]: value })),
+    value: order ? [{ id: order.split('-')[0]!, desc: order.endsWith('-desc') }] : [],
+    onChange: (value: SortingState) => setOrder(indexOrder(value) || ''),
   };
   const listView = kind === 'tags' ? view === 'list' : layout === 'list';
   const sort = listView ? indexOrder(listSorting.value) : undefined;
@@ -152,7 +152,16 @@ export function IndexPage(props: IndexProps) {
     props.route(next, { replace });
   };
 
-  const { pagination, onChange: changePage } = useTagPagination(JSON.stringify([kind, scope, q, category, sort]));
+  const [pageNumber] = useUrlFilter<number>('page', 1);
+  const [pageSize] = useUrlFilter<number>('pageSize', TAG_PAGE_SIZE, TAG_PAGE_SIZES.map(String));
+  const pagination = { pageIndex: pageNumber - 1, pageSize };
+  const changePage = (next: typeof pagination) => {
+    const url = location.href;
+    queueMicrotask(() => {
+      if (location.href === url) patchFilters({ page: next.pageIndex ? String(next.pageIndex + 1) : '',
+        pageSize: next.pageSize === TAG_PAGE_SIZE ? '' : String(next.pageSize) }, next.pageIndex !== pagination.pageIndex);
+    });
+  };
   const query = indexQuery(indexSource(route), pagination.pageSize, sort);
   const pagedKey = kind === 'tags' && (pagination.pageIndex || pagination.pageSize !== TAG_PAGE_SIZE)
     ? [...query.queryKey, 'page', pagination.pageIndex, pagination.pageSize] : query.queryKey;

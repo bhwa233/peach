@@ -77,6 +77,30 @@ def _diagnostics_report(request: Request):
     return {**report, 'runtime_diagnostics': state.runtime_diagnostics.snapshot()}
 
 
+def _resource_jobs(request):
+    from .wants_magnets import search_for
+    return search_for(request.app.state.web_contract.follow_secrets_root).jobs
+
+
+@router.get("/api/configuration/resource-search")
+def resource_search_settings(request: Request, _args=Depends(require_auth)):
+    return JSONResponse(_resource_jobs(request).options, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/configuration/resource-search")
+def save_resource_search(request: Request, body: dict = Body(...), _args=Depends(require_auth)):
+    local_only(request)
+    try:
+        return _resource_jobs(request).configure(body)
+    except ValueError as error:
+        raise HTTPException(400, message_fields("api.resourceSearch.invalidOptions")) from error
+
+
+@router.post("/api/resources/cancel")
+def cancel_resource_search(request: Request, body: dict = Body(...), _args=Depends(require_auth)):
+    return {"cancelled": _resource_jobs(request).cancel(str(body.get("job") or ""), str(body.get("watcher") or "")[:80])}
+
+
 @router.get("/api/diagnostics")
 def system_diagnostics(request: Request, args: dict[str, str] = Depends(require_auth)):
     """本机诊断与 doctor JSON 共用报告；媒体来源只读后台快照。"""

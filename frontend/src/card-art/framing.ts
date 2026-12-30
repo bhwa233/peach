@@ -173,17 +173,22 @@ function wideSleeve(img: HTMLImageElement): boolean {
    清楚，往上换一档——800 那档换 1600 那档，1600 那档换原件。换上的那张加载完会再量一次。
    单列、大图这些真用得上像素的地方最后落到原件，多列时屏幕本来就放不下那么多像素。
    `thumbSrc` 只记第一张派生档：模糊补底复用已经到手的那张小图。 */
+function largerCover(src: string, tier: string, scale: number) {
+  if (tier === '1') return src.replace(/[?&]thumb=1(?=&|$)/, '');
+  const edge = tier === '5' ? 360 : tier === '3' ? 540 : 800;
+  const next = tier === '2' || edge * scale > 800 ? '1' : '2';
+  return src.replace(/([?&])thumb=[235](?=&|$)/, '$1thumb=' + next);
+}
+
 export function upgradeCover(img: HTMLImageElement): void {
-  const tier = /[?&]thumb=([12])(?=&|$)/.exec(img.src)?.[1];
+  const tier = /[?&]thumb=([1235])(?=&|$)/.exec(img.src)?.[1];
   if (!tier || !img.naturalWidth) return;
   const { width, height } = img.getBoundingClientRect();
   const pick = getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max;
   const scale = pick(width / img.naturalWidth, height / img.naturalHeight) * devicePixels();
   if (!(scale > 1.01)) return;
   img.dataset.thumbSrc ||= img.src;
-  img.src = tier === '2'
-    ? img.src.replace(/([?&])thumb=2(?=&|$)/, '$1thumb=1')
-    : img.src.replace(/[?&]thumb=1(?=&|$)/, '');
+  img.src = largerCover(img.src, tier, scale);
 }
 
 const pendingUpgrades = new Set<HTMLImageElement>();
@@ -197,15 +202,13 @@ function flushUpgradeCovers(): void {
   const writes: Array<[HTMLImageElement, string]> = [];
   for (const img of imgs) {
     if (!img.isConnected || !img.naturalWidth) continue;
-    const tier = /[?&]thumb=([12])(?=&|$)/.exec(img.src)?.[1];
+    const tier = /[?&]thumb=([1235])(?=&|$)/.exec(img.src)?.[1];
     if (!tier) continue;
     const { width, height } = img.getBoundingClientRect();
     const pick = getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max;
     const scale = pick(width / img.naturalWidth, height / img.naturalHeight) * dpr;
     if (!(scale > 1.01)) continue;
-    const next = tier === '2'
-      ? img.src.replace(/([?&])thumb=2(?=&|$)/, '$1thumb=1')
-      : img.src.replace(/[?&]thumb=1(?=&|$)/, '');
+    const next = largerCover(img.src, tier, scale);
     writes.push([img, next]);
   }
   for (const [img, next] of writes) {
@@ -215,7 +218,7 @@ function flushUpgradeCovers(): void {
 }
 
 function queueUpgradeCover(img: HTMLImageElement): void {
-  if (!img.naturalWidth || !/[?&]thumb=[12](?=&|$)/.test(img.src)) return;
+  if (!img.naturalWidth || !/[?&]thumb=[1235](?=&|$)/.test(img.src)) return;
   if (typeof requestAnimationFrame !== 'function') { upgradeCover(img); return; }
   pendingUpgrades.add(img);
   if (!upgradeFrame) upgradeFrame = requestAnimationFrame(flushUpgradeCovers);

@@ -1,3 +1,4 @@
+import { useNearArt } from '../components/use-near-art';
 /* 馆藏里的一张作品卡：目录网格、资料页作品区、竖屏带与详情页的接着看都是它。
  *
  * 形状：封面格在上，下面一行头像、两行标题、一行署名与大小，再一行
@@ -121,6 +122,7 @@ export interface MediaCardProps {
    *  名字、时长与大小，不标整组卷数；打开时照旧按条目上的分组进分卷或版本队列。默认开。 */
   grouped?: boolean;
   /** 首屏封面提权：`high` 为第一排立刻高优加载，`eager` 为第二排立刻加载，其余保持懒加载。 */
+  immediateArt?: boolean;
   artPriority?: 'high' | 'eager' | undefined;
 }
 
@@ -181,9 +183,11 @@ function LaterButton({ item, actions, on, onChange }: {
 export function MediaCardInfo({ avatar, who, cast, titleHtml, selectMode, trash, why, facts, children }:
   ReturnType<typeof identityParts> & { titleHtml: string; selectMode?: boolean; trash?: boolean;
     why?: string; facts: ReactNode; children?: ReactNode }) {
+  const meta = useRef<HTMLDivElement>(null);
+  const near = useNearArt(meta, 0);
   return (
-      <div data-media-meta="">
-        {avatar}
+      <div ref={meta} data-media-meta="">
+        {near ? avatar : <span data-media-avatar="" />}
         <div data-media-text="">
           {/* 回收站卡的标题按钮从顶上排，两行截断落在里面这一层（见 `media-card.css`）。 */}
           <button type="button" data-media-title="" data-open="" tabIndex={selectMode ? -1 : undefined}
@@ -207,7 +211,7 @@ export function MediaPicture({ ratio, children }: { ratio: number; children: Rea
   return <div data-media-pic="" style={{ '--card-ratio': String(ratio) } as CSSProperties}>{children}</div>;
 }
 
-function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers, actions, onOpen, grouped = true, artPriority }: MediaCardProps) {
+function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers, actions, onOpen, grouped = true, artPriority, immediateArt = false }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
@@ -334,7 +338,7 @@ function VideoCard({ item, extra, variant, layout, selected, selectMode, helpers
     <MediaPicture ratio={ratio}>
       {gap
         ? <ArtworkGapView gap={gap} item={item} onRetry={retry} />
-        : <ArtSlot artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}
+        : <ArtSlot immediate={immediateArt} artwork={artwork} identity={`${identity}#${attempt}`} relayout={(root) => relayoutCovers(root, size)}
           onFailed={onFailed} />}
       <div data-media-badge="" dangerouslySetInnerHTML={{ __html: helpers.badgeHtml(item.location || '', item.cost || '') }} />
       <span data-media-check=""><Icon name="check" /></span>

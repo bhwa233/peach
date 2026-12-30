@@ -8,15 +8,16 @@ export function readFollowView(search: string, previousSeed: number, rollSeed: (
   const status = params.get('status');
   const sort = params.get('sort');
   const tab = params.get('tab');
+  const posts = tab === 'posts' || (!tab && ['author','provider','work','tag','dur_min','dur_max','status','media'].some(key => params.has(key)));
   return {
     ...(tab === 'posts' || tab === 'manage' || tab === 'calendar' || tab === 'subscriptions' || tab === 'upgrades' ? { tab } : {}),
     status: FOLLOW_FILTERS.find(([key]) => key && key === status)?.[0] || '',
     media: params.get('media') === 'images' ? 'images' : 'videos',
     author: csv('author')[0] || '', provider: csv('provider')[0] || '', work: csv('work')[0] || '',
-    tags: csv('tag'), durMin: seconds('dur_min'), durMax: seconds('dur_max'), q: (params.get('q') || '').trim(),
-    sort: sort === FOLLOW_RANDOM_SORT ? sort : FOLLOW_FEED_SORTS.find(([key]) => key === sort)?.[0] || 'new',
+    tags: csv('tag'), durMin: seconds('dur_min'), durMax: seconds('dur_max'), q: posts ? (params.get('q') || '').trim() : '',
+    sort: !posts ? 'new' : sort === FOLLOW_RANDOM_SORT ? sort : FOLLOW_FEED_SORTS.find(([key]) => key === sort)?.[0] || 'new',
     seed: Number(params.get('seed')) >>> 0 || previousSeed || rollSeed(),
-    dir: params.get('dir') === 'asc' ? 'asc' : 'desc',
+    dir: posts && params.get('dir') === 'asc' ? 'asc' : 'desc',
   };
 }
 

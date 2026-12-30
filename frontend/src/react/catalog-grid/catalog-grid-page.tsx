@@ -22,7 +22,7 @@ import { SkeletonContent } from '../components/skeleton-content';
 import { CatalogColumnFilterChips } from '../components/column-filter-chips';
 import { MediaCard, type MediaCardVariant } from '../components/media-card';
 import {
-  arrangeTiles, catalogCardProps, catalogListChunk, catalogListScope, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages,
+  arrangeTiles, catalogCardProps, catalogListChunk, catalogParams, catalogQuery, catalogSummary, entityQuery, latestCatalogPages,
   replaceCatalogItem, videoWallChunk, type GridPage,
 } from './catalog-grid';
 import type { CatalogGridProps, MediaItem } from './types';
@@ -45,7 +45,7 @@ const pickLibraryCompletion = (module: typeof import('../library-processing/libr
 
 export function CatalogGridPage(props: CatalogGridProps) {
   const view = useCatalogView();
-  const [position, setPosition] = useCatalogListPosition(catalogListScope(props));
+  const [position, setPosition] = useCatalogListPosition();
   if (props.mode === 'items') return <ItemsGrid {...props} />;
   const key = props.mode === 'entity'
     ? `entity:${props.entityKey || ''}:${props.revision}`
@@ -166,10 +166,16 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
   usePlaybackProgress();
   const progressive = !entity && !trash && !props.wall;
   const summaryParams = catalogParams(props.filters || {}, !!props.excludeVertical);
+  const [summaryReady, setSummaryReady] = useState(false);
+  useEffect(() => {
+    if (!progressive || !result.data || summaryReady) return;
+    const timer = window.setTimeout(() => setSummaryReady(true), 600);
+    return () => window.clearTimeout(timer);
+  }, [progressive, !!result.data, summaryReady]);
   const summary = useQuery({
     queryKey: ['catalog-summary', summaryParams, props.revision || 0],
     queryFn: ({ signal }) => catalogSummary(summaryParams, signal),
-    enabled: progressive && !!result.data,
+    enabled: progressive && !!result.data && summaryReady,
     staleTime: Infinity,
   });
 
@@ -239,6 +245,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     const artPriority = index < gridCols ? 'high' : index < gridCols * 2 ? 'eager' : undefined;
     return (
         <MediaCard key={item.id} item={item} grouped={props.groupCollapse !== false} artPriority={artPriority}
+          immediateArt={!entity && index < gridCols * 2 && !props.restoreNavigation}
           variant={trash && item.medium && item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
                   selected={props.selected.has(item.id)} selectMode={props.selectMode}
           helpers={helpers} actions={actions} onOpen={trash ? openResource : open} />

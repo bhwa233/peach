@@ -63,7 +63,7 @@ export function initialCatalogFilters(address: CatalogAddress, preferences: Cata
     dur_min: read('dur_min') || '', dur_max: read('dur_max') || '', orient: orientParam(read('orient')),
     region: read('region') || '', year: read('year') || '', state,
     ...resolveSort(read('sort'), read('dir'), preferences), seed: read('seed') || seed(),
-    q: read('q') || '', jav: read('jav') || '',
+    q: read('q') || '', jav: read('type') === 'jav' ? '1' : '',
     browse: read('browse') === 'folders' || read('folder') ? 'folders' : '',
     folder: read('folder') || '', folder_recursive: read('folder_recursive') === '0' ? '0' : '',
     translation_missing: read('translation_missing') || '',
@@ -86,10 +86,15 @@ export function homePath(filters: Readonly<CatalogFilters>): string {
   const params = new URLSearchParams();
   for (const key of HOME_QUERY_KEYS) {
     const value = filters[key];
+    if (key === 'jav') {
+      if (value === '1') params.set('type', 'jav');
+      continue;
+    }
     if (value && !(key === 'tag_match' && value === 'all')
       && !(key === 'edition_match' && (value !== 'all' || !filters.edition))
       && !(key === 'dir' && value === defaultSortDir(filters.sort ?? ''))) params.set(key, value);
   }
+  if (filters.sort === 'seed' && filters.seed) params.set('seed', filters.seed);
   if (!STATE_ROUTES[filters.state ?? ''] && filters.state) params.set('state', filters.state);
   return path + (params.size ? `?${params}` : '');
 }

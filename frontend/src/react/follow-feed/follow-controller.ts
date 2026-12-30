@@ -18,7 +18,7 @@ export interface FollowControllerPorts {
   preferences(): FollowPreferences;
   live(): boolean;
   push(patch: Partial<FollowFeedProps>): void;
-  route(path: string): void;
+  route(path: string, replace?: boolean): void;
   openPage(path: string): void;
   rollSeed(): number;
   enterSeed(): number;
@@ -36,8 +36,9 @@ export function createFollowController(ports: FollowControllerPorts, helpers: Fo
   };
   const push = (patch: Partial<FollowFeedProps>) => { if (ports.live()) ports.push(patch) };
   const route = (view: FollowView, patch: Partial<FollowFeedProps> = {}) => {
+    const previous = ports.view();
     ports.adoptView(view);
-    ports.route(followViewPath(view));
+    ports.route(followViewPath(view), previous.tab === view.tab && previous.author === view.author && previous.work === view.work);
     push({ ...patch, view: ports.view() });
     ports.syncPhotoWalls();
   };

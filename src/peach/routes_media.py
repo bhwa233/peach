@@ -953,7 +953,7 @@ def cover(request: Request, code: str = "", thumb: int = 0, front: int = 0,
             return JSONResponse({"error": "no cover"}, status_code=404)
     if thumb:
         state = request.app.state
-        service = state.cover_small_thumb_service if thumb == 2 else state.cover_thumb_service
+        service = state.cover_sizes.get(thumb, state.cover_thumb_service)
         derived = service.thumbnail(key, path)
         if derived is not None:
             return _image_response(request, derived, media_type=ENTITY_THUMB_TYPE)
@@ -1447,7 +1447,8 @@ def follow_image(request: Request, id: int, media: int | None = None,
 
 
 @router.api_route("/cover-image", methods=["GET", "HEAD"])
-def cover_image(request: Request, code: str = "", catalog: str = "", args: dict[str, str] = Depends(require_auth)):
+def cover_image(request: Request, code: str = "", catalog: str = "", thumb: int = 0,
+                args: dict[str, str] = Depends(require_auth)):
     """库外作品的官方封面：按番号在服务端查地址，经 Peach 的出网设置取图并落盘缓存。
 
     取不到一律回 404 且不缓存：卡片按 `data-drop` 换成占位，网络恢复后下一次加载重取。
@@ -1467,9 +1468,20 @@ def cover_image(request: Request, code: str = "", catalog: str = "", args: dict[
             from .javdb_public import PUBLIC_API, public_cache_scope
             with public_cache_scope(state.web_contract.cover_root.parent / "jav-public"):
                 image = PUBLIC_API.image_from_url(url)
-            return Response(b"" if request.method == "HEAD" else base64.b64decode(image.partition(",")[2]),
-                            media_type="image/jpeg")
+            data = base64.b64decode(image.partition(",")[2])
+            if thumb in state.cover_sizes:
+                derived = state.cover_sizes[thumb].thumbnail_bytes(data)
+                if derived is not None:
+                    return _image_response(request, derived, media_type=ENTITY_THUMB_TYPE)
+            return Response(b"" if request.method == "HEAD" else data, media_type="image/jpeg")
         key = f"cover:{url}"
+        if thumb in state.cover_sizes and not request.headers.get("range"):
+            stored = cache.stored(key)
+            if stored and stored[1].get("status") == 200:
+                name = "remote-" + hashlib.sha256(key.encode()).hexdigest()
+                derived = state.cover_sizes[thumb].thumbnail(name, stored[0])
+                if derived is not None:
+                    return _image_response(request, derived, media_type=ENTITY_THUMB_TYPE)
         hit = cache.response(key, request)
         if hit is not None:
             return hit
@@ -1783,7 +1795,8 @@ def entity_image(request: Request, kind: str, id: int, thumb: int = 0,
             return RedirectResponse(f"{moved.path}?{moved.query}", status_code=307)
         return JSONResponse({"error": "unavailable"}, status_code=404)
     if thumb:
-        derived = state.entity_thumb_service.thumbnail(entity_image_key(kind, id), path)
+        service = state.avatar_small_service if thumb == 2 else state.entity_thumb_service
+        derived = service.thumbnail(entity_image_key(kind, id), path)
         if derived is not None:
             path, content_type = derived, ENTITY_THUMB_TYPE
     return _image_response(request, path, media_type=content_type)

@@ -16,6 +16,22 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+## [2026.12.30.1] - 2026-12-30
+
+### Added / 新增
+
+- **Following**: Combine release, resource and library filters with live counts, including Solo, Has LTX and New LTX (#23). / **关注**：新作动态支持组合筛选和实时计数，新增单体、有 LTX、新增 LTX 等选项（#23）。
+- **Sourcing**: Resource searches show results as sources respond, with source settings, cancellation and individual retries (#23). / **采集**：资源搜索并行查询多个来源，分批显示结果，支持配置来源、取消查询和单独重试（#23）。
+
+### Changed / 变更
+
+- **Interface**: Home starts with your saved sort and loads visible covers first, with smaller thumbnails for cards and avatars (#23). / **界面**：首页按已保存的排序加载，优先显示首屏封面，卡片和头像按需使用小尺寸缩略图（#23）。
+- **Following**: Filter buttons replace the overview cards, and release lists load in smaller batches (#23). / **关注**：组合筛选按钮取代顶部统计卡，新作列表分批加载（#23）。
+
+### Fixed / 修复
+
+- **Playback**: Returning from a video restores the previous list position and keeps the selected filters in the URL (#23). / **播放**：从播放页返回时恢复列表位置，网址保留已选筛选条件（#23）。
+
 ## [2026.12.28.3] - 2026-12-28
 
 ### Changed / 变更
@@ -1773,7 +1789,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.28.3...HEAD
+[Unreleased]: https://github.com/bhwa233/peach/compare/v2026.12.30.1...HEAD
+[2026.12.30.1]: https://github.com/bhwa233/peach/compare/v2026.12.28.3...v2026.12.30.1
 [2026.12.28.3]: https://github.com/bhwa233/peach/compare/v2026.12.28.2...v2026.12.28.3
 [2026.12.28.2]: https://github.com/bhwa233/peach/compare/v2026.12.28.1...v2026.12.28.2
 [2026.12.28.1]: https://github.com/bhwa233/peach/compare/v2026.12.27.9...v2026.12.28.1

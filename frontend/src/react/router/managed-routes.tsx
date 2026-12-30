@@ -184,8 +184,8 @@ export const MANAGED_ROUTES: ManagedRouteTable = {
       );
     },
   },
-  '/jav': {
-    element: <ManagedMatch path="/jav" />,
+  '/discover': {
+    element: <ManagedMatch path="/discover" />,
     prefetch: (open, signal) => withPage(javPage, prefetchJav(open.tab, signal)),
     page: (open, actions) => {
       const { JavPage } = javPage.get();

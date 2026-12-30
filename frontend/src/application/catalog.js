@@ -215,7 +215,10 @@ export function commitContextFilter(mutate){
     mutate(state);writeShell({barsContext:{type:'home',filters:state}});navigationState.route(homePath());showHomeSurfaces();
     buildBars();return
   }
-  mutate(state);notifyShell();navigationState.route(homePath());
+  const before = [state.performer,state.studio,state.creator,state.tag];
+  mutate(state);notifyShell();
+  const sameSubject = before.every((value,i)=>value===[state.performer,state.studio,state.creator,state.tag][i]);
+  navigationState.route(homePath(),sameSubject);
   applyFilterStateInPlace(state);refreshFacetCounts(barsContext);
 }
 
@@ -267,7 +270,7 @@ export function catalogFilterActions(){
     search:query=>{
       catalogState.rememberSearchValue();disposeStage(false);
       state.q=query;state.q_any='';notifyShell();paintCatalogFilter({query});
-      navigationState.route(state.jav==='1'?homePath():state.q?'/?q='+encodeURIComponent(state.q):'/',true);
+      navigationState.route(homePath(),true);
     },
     chooseFacet:(kind,name)=>commitContextFilter(filters=>{
       filters[kind]=filters[kind]===name?'':name;
@@ -311,7 +314,7 @@ export function catalogTags(filters){
 }
 
 export function tierPerformer(x){
-  return {...x,name:x.k,ringHtml:avatarInner(x.k,x,null)};
+  return {...x,name:x.k,ringHtml:avatarInner(x.k,x,null,'performer',null,'','icon',undefined,2)};
 }
 
 export function tierStudio(x){
@@ -334,6 +337,22 @@ function releaseBarsPending(requestSeq,error){
   paintCatalogFilter({tiersPending:false,tiersError:error?errorMessage(error):''});
 }
 
+// Fetch in parallel, but let the first cards paint before mounting both filter rows.
+function afterFirstGrid(){
+  const grid=document.getElementById('grid');
+  if(!grid||grid.querySelector('[data-media-card]'))return;
+  return new Promise(resolve=>{
+    const done=()=>{observer.disconnect();clearTimeout(timer);resolve()};
+    const observer=new MutationObserver(()=>{
+      if(!grid.querySelector('[data-media-card]'))return;
+      observer.disconnect();
+      requestAnimationFrame(()=>requestAnimationFrame(done));
+    });
+    const timer=setTimeout(done,900);
+    observer.observe(grid,{subtree:true,childList:true});
+  });
+}
+
 export async function buildBars(){
   const requestSeq=++catalogState.barsRequestSeq;
   paintSidebar();
@@ -350,6 +369,9 @@ export async function buildBars(){
   // 并行取回后再一次性绘制顶部与抽屉。
   let bars;
   try{bars=await getBarsData(context)}catch(error){releaseBarsPending(requestSeq,error);throw error}
+  if(location.pathname==='/'&&!catalogState.barsRendered&&requestSeq===catalogState.barsRequestSeq){
+    await afterFirstGrid();
+  }
   const [facetData,tops]=bars;
   if(requestSeq!==catalogState.barsRequestSeq){releaseBarsPending(requestSeq);return}
   /* 口径和数据都和上一次一样时，画出来的是同一串 HTML。照样赋一次 innerHTML 只换来

@@ -1,3 +1,4 @@
+import { useUrlFilter } from '../use-url-filter';
 import { PerformerFollow } from '../follow-feed/performer-follow';
 /* 实体资料页（路由树画进 `#index`，`managed-routes.tsx` 的 `ENTITY_ROUTES`）：资料卡、筛选浮层、新作那一行与正文，一棵根、四块宿主。
  *
@@ -419,13 +420,13 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
 
   /* ── 女优全集视图（默认只看已有，零额外请求；切换未下载/全部或规格快筛时加载全集） ── */
   const isJavPerformer = kind === 'performer' && javPage;
-  const [libraryView, setLibraryView] = useState(filtered);
-  const viewKey = 'peach.works.' + (entity.canonical_name || name);
-  const [savedView] = useState(() => JSON.parse(sessionStorage.getItem(viewKey) ?? '{}'));
-  const [catalogScope, setCatalogScope] = useState<CatalogScope>(savedView.scope ?? 'owned');
-  const [editionFilter, setEditionFilter] = useState<EditionFilter>(savedView.edition ?? 'all');
-  const [catalogSearch, setCatalogSearch] = useState<string>(savedView.query ?? '');
-  const [catalogSort, setCatalogSort] = useState<'ingested' | 'release'>(savedView.sort ?? 'ingested');
+  const [catalogView, changeView] = useUrlFilter<string>('view', '', ['library', 'catalog']);
+  const libraryView = catalogView === 'library' || (!catalogView && filtered && !filters.edition);
+  const setLibraryView = (library: boolean) => changeView(library ? 'library' : 'catalog');
+  const [catalogScope, setCatalogScope] = useUrlFilter<CatalogScope>('scope', 'owned', ['owned','released','upcoming','unowned','all']);
+  const [editionFilter, setEditionFilter] = useUrlFilter<EditionFilter>('edition', 'all', ['all','ltx','4k','uc_cracked','ordinary']);
+  const [catalogSearch, setCatalogSearch] = useUrlFilter<string>('catalogQuery', '');
+  const [catalogSort, setCatalogSort] = useUrlFilter<'ingested' | 'release'>('catalogSort', 'ingested', ['ingested','release']);
   const useCustomCatalog = isJavPerformer && view === 'videos' && !libraryView;
   const actressCatalogMeta = useActressCatalogQuery(
     entity.canonical_name || name,
@@ -433,12 +434,7 @@ function EntityLoaded(props: EntityPageProps & { entity: EntityPageData }) {
     catalogScope !== 'owned',
   );
 
-  useEffect(() => {
-    if (useCustomCatalog) sessionStorage.setItem(viewKey, JSON.stringify({
-      scope: catalogScope, edition: editionFilter, query: catalogSearch, sort: catalogSort,
-      source: actressCatalogMeta.source, filters: actressCatalogMeta.filters,
-    }));
-  }, [viewKey, useCustomCatalog, catalogScope, editionFilter, catalogSearch, catalogSort, actressCatalogMeta.source, actressCatalogMeta.filters]);
+
 
   return (
     <>

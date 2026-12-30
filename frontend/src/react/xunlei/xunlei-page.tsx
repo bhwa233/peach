@@ -1,3 +1,4 @@
+import { useUrlFilter } from '../use-url-filter';
 import { IconButton } from '@/components/base/buttons/icon-button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
@@ -86,14 +87,11 @@ import { ReplacementJobs } from '../follow-feed/replacement-actions';
 
 export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<FilterTab>(() => {
-    const view = new URLSearchParams(location.search).get('view');
-    return view === 'pending' || view === 'upgrade' || view === 'duplicates' || view === 'check' ? view : 'all';
-  });
-  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('code') ?? '');
-  const [onlyUntracked, setOnlyUntracked] = useState(false);
-  const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [page, setPage] = useState(1);
+  const [tab, setTab] = useUrlFilter<FilterTab>('view', 'all', ['all','pending','upgrade','duplicates','check','running','completed','paused','error'], true);
+  const [search, setSearch] = useUrlFilter<string>('code', '');
+  const [onlyUntracked, setOnlyUntracked] = useUrlFilter<boolean>('untracked', false);
+  const [sortMode, setSortMode] = useUrlFilter<SortMode>('sort', 'recent', ['recent','progress','size']);
+  const [page, setPage] = useUrlFilter<number>('page', 1, undefined, true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [busyAction, setBusyAction] = useState('');
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -306,7 +304,7 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
         <div className="relative w-full max-w-sm">
           <Input leadingIcon={RiSearchLine} value={search}
             aria-label={t('manage:xunlei.searchPlaceholder')} placeholder={t('manage:xunlei.searchPlaceholder')}
-            onChange={value => { setSearch(value); setPage(1) }} />
+            onChange={value => { setSearch(value) }} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -409,7 +407,6 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                     aria-selected={active}
                     onClick={() => {
                       setTab(key);
-                      setPage(1);
                     }}>
                     <span>{t(['pending', 'upgrade', 'duplicates', 'check'].includes(key) ? `catalog:organizer.${key}` : `manage:xunlei.tabs.${key}`)}</span>
                     <span className="tabular-nums text-caption-2-regular opacity-75">{count}</span>
@@ -424,14 +421,13 @@ export function XunleiPage({ openItem, receipt, failure }: XunleiPageProps) {
                 aria-pressed={onlyUntracked}
                 onClick={() => {
                   setOnlyUntracked((prev) => !prev);
-                  setPage(1);
                 }}>
                 {t('manage:xunlei.filters.onlyUntracked')}
               </Button>
 
               <select
                 value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                onChange={(e) => { setSortMode(e.target.value as SortMode) }}
                 aria-label={t('manage:xunlei.filters.sortLabel')}
                 className="h-8 rounded-md border border-separator-border bg-background-secondary-default px-2.5 text-xs text-text-primary outline-none focus:border-accent-500"
               >

@@ -157,7 +157,7 @@ export function boardPageSkeleton(
       </div>
       <div data-ai-search-rail=""><div class="flex flex-col gap-3">${text('8em')}${text('4em')}</div></div>
     </div></div>`;
-  } else if (path === '/jav') {
+  } else if (path === '/discover') {
     const tab = javTab(new URLSearchParams(location.search).get('tab'));
     body = javPageSkeleton(tab === 'library' || tab === 'popular' ? 'discover' : tab);
   } else if (path === '/taste') {

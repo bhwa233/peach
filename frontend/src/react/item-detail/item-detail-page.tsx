@@ -1,3 +1,4 @@
+import { setPlayerPanel } from '../../history';
 import { cx } from '@/utils/cx';
 /* 作品详情（ADR-0031）：舞台里那一整块——播放区、右侧队列、侧栏与下方的「接着看」。
  *
@@ -99,7 +100,11 @@ const sizeText = (size: unknown) => (Number(size) > 0 ? fmtSize(Number(size)) : 
 export function ItemDetailPage(props: ItemDetailProps) {
   const { queue: ref, actions } = props;
   const [source, setSource] = useState(props.source);
-  const [tab, setTab] = useState<RailTab>('details');
+  const [tab, selectTab] = useState<RailTab>(() => {
+    const panel = new URLSearchParams(location.search).get('panel');
+    return panel === 'queue' || panel === 'related' || panel === 'performer' || panel === 'versions' ? panel : 'details';
+  });
+  const setTab = (next: RailTab) => { selectTab(next); setPlayerPanel(next) };
   const [needle, setNeedle] = useState('');
   const [removed, setRemoved] = useState<number[]>([]);
   const [inserted, setInserted] = useState<MediaItem[]>();

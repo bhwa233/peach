@@ -2937,6 +2937,21 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('<script>', payload)
                 self.assertEqual(response.headers['cache-control'], 'no-store')
 
+    async def test_home_bootstraps_only_catalog_query_preferences(self):
+        self.page.write_text('<html><head></head><body></body></html>', encoding='utf-8')
+        await self.client.post('/login', content='token=secret&next=%2F',
+                               headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        prefs = dict(defaultSort='new', defaultSortDirection='desc', batchSize=36, recentTags=['private-tag'])
+        response = await self.client.post('/api/settings', json={'browsePreferences': prefs})
+        self.assertEqual(response.status_code, 200, response.text)
+        page = await self.client.get('/')
+        self.assertEqual(page.status_code, 200)
+        import json
+        initial = json.loads(page.text.split('id="peach-catalog-preferences">')[1].split('</script>')[0])
+        self.assertEqual(initial, dict(defaultSort='new', defaultSortDirection='desc', batchSize=36))
+        self.assertNotIn('private-tag', page.text)
+        self.assertNotIn('peach-catalog-preferences', (await self.client.get('/follow')).text)
+
     async def test_tutorial_entry_first_frame_uses_shared_ledger_completion(self):
         from html.parser import HTMLParser
         from peach.web_tutorial import CAMPAIGN
@@ -3021,7 +3036,9 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.client.request(method, '/tags/999999')).status_code, 404)
 
     async def test_jav_section_deep_links_serve_the_authenticated_application_shell(self):
-        paths = ("/jav", "/jav?tab=discover", "/jav?tab=wants")
+        paths = ("/discover", "/discover?tab=popular&play=8313", "/discover?tab=wants",
+                 "/follow?performer=294&filters=owned&play=8313&panel=related",
+                 "/follow?tab=calendar&month=2026-12&detail=EXM-001", "/follow?tab=posts&post=123")
         for path in paths:
             response = await self.client.get(path, follow_redirects=False)
             self.assertEqual(response.status_code, 303, path)
@@ -4623,6 +4640,13 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(len(card.content), source.stat().st_size)
         with Image.open(io.BytesIO(card.content)) as derived:
             self.assertEqual(derived.size, (1600, 1080))
+        for tier, edge in ((3, 540), (4, 240), (5, 360)):
+            url = f"/cover?code=ABC-123&thumb={tier}"
+            small = await self.client.get(url, headers=headers)
+            with Image.open(io.BytesIO(small.content)) as derived:
+                self.assertEqual(derived.width, edge)
+                self.assertEqual(derived.format, "WEBP")
+            self.assertEqual((await self.client.get(url, headers=headers)).content, small.content)
         self.assertEqual(sorted(path.name for path in self.cover_root.iterdir()), ["ABC-123.jpg"])
         self.assertTrue(any((self.cover_root.parent / "cover-thumbs").iterdir()))
         full = await self.client.get("/cover?code=ABC-123", headers=headers)

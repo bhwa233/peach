@@ -555,3 +555,13 @@ body:not([data-density="dense"]) .peach-react [data-follow-list]:not([data-follo
   body[data-density] .peach-react [data-follow-item] [data-follow-labels] { height: auto; }
   .peach-react [data-follow-item] [data-follow-labels]:empty { display: none; }
 }
+
+[data-release-filters] { container-type: inline-size; }
+[data-release-groups] { display: grid; gap: 10px 24px; }
+[data-release-group] { display: flex; align-items: baseline; gap: 12px; }
+[data-release-group] > span { flex: 0 0 3em; }
+[data-release-group] button { white-space: nowrap; }
+@container (min-width: 1100px) {
+  [data-release-groups] { grid-template-columns: 1.2fr 1fr; }
+  [data-release-group]:nth-child(even) { border-inline-start: 1px solid var(--color-separator-border); padding-inline-start: 20px; }
+}

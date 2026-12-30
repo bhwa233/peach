@@ -1,4 +1,5 @@
 import { outsideTableDateBound } from '../components/column-filter-context';
+import { LoadMore } from '../catalog-grid/catalog-grid-page';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RiCompassLine } from '@remixicon/react';
@@ -64,7 +65,7 @@ export function JavPage({ tab, readOnly, navigate, receipt }: {
   const shown = useJavAddress();
   const params = new URLSearchParams(shown.search);
   const own = useRef('');
-  if (shown.pathname === '/jav' && javTab(params.get('tab')) === tab) own.current = params.get('q') || '';
+  if (shown.pathname === '/discover' && javTab(params.get('tab')) === tab) own.current = params.get('q') || '';
   const text = own.current;
   const setText = (value: string) => writeJavQuery({ q: value });
   return <JavSelectionProvider key={tab} readOnly={readOnly} receipt={receipt} dock={tab !== 'wants'}><div className={JAV_PAGE_BODY}>
@@ -86,7 +87,7 @@ function Popular({ readOnly, resource, query, navigate }: {
   useSyncExternalStore(settings.subscribe, settings.version, settings.version);
   const layout = javLayout();
   const ratio = cardRatio(gridLayout({ active: true, home: false }));
-  const result = useQuery({ queryKey: discoveryKey('popular'), retry: false,
+  const result = useQuery({ queryKey: discoveryKey('popular'), staleTime: 30_000, retry: false,
     queryFn: ({ signal }) => fetchDiscoveries('popular', signal) });
   const term = query.toLowerCase();
   const items = (result.data?.items ?? []).filter(item => !term ||
@@ -173,7 +174,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
   const direction = ascending ? 'asc' : 'desc';
   /* 推荐列表只读，自己不轮询。资料读取进行中时进度单独轮询；读到的标签与评分由全站那一处的
      `discoveries` 版本作废列表带上来，读完再取一次。 */
-  const discoveries = useQuery({ queryKey: discoveryKey(scope, sort, direction), retry: false, refetchOnWindowFocus: false,
+  const discoveries = useQuery({ queryKey: discoveryKey(scope, sort, direction), staleTime: 30_000, retry: false, refetchOnWindowFocus: false,
     queryFn: ({ signal }) => fetchDiscoveries(scope, signal, { sort, direction }),
   });
   const listedJob = discoveries.data?.metadata_job;
@@ -282,6 +283,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
   const lastPage = Math.max(0, Math.ceil(items.length / listPosition.pageSize) - 1);
   const listPage = Math.min(listPosition.pageIndex, lastPage);
   const start = listPage * listPosition.pageSize;
+  const [cardLimit, setCardLimit] = useState(() => Math.max(30, Number(history.state?.usr?.discoveryLimit) || 0));
   const shown = view === 'list' ? items.slice(start, start + listPosition.pageSize) : items;
   useVisibleJavWorks(shown);
   const rectangle = useJavRectangle(!waiting);
@@ -289,7 +291,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
       actions={<><ButtonLink size="small" href="/taste" variant="secondary">{t('catalog:javDiscover.viewTaste')}</ButtonLink>
         {filtered ? <Button variant="primary" size="small" onClick={clearFilters}>{t('catalog:shared.clearFilters')}</Button>
         : scope === 'library' ? <ButtonLink variant="primary" size="small" href="/">{t('catalog:entityPage.browseCollection')}</ButtonLink>
-        : <ButtonLink variant="primary" size="small" href="/jav?tab=online">{t('catalog:javTabs.online')}</ButtonLink>}</>}>
+        : <ButtonLink variant="primary" size="small" href="/discover?tab=online">{t('catalog:javTabs.online')}</ButtonLink>}</>}>
       {filtered ? t('catalog:javDiscover.clearFiltersHint') : scope === 'library' ? t('catalog:javDiscover.libraryEmptyHint') : t('catalog:javDiscover.externalEmptyHint')}
     </EmptyState> : null;
   return <section ref={section} aria-label={t('catalog:shared.recommendedForYou')} aria-busy={waiting} className="flex min-w-0 flex-col gap-4">
@@ -373,7 +375,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
         stickyHeader={() => section.current?.querySelector<HTMLElement>('[data-filter-frame]') ?? null}
         unit={t('catalog:catalogList.footerUnit')} pageUnit={t('catalog:catalogList.footerPageUnit')} /> : null}</> : null
     : <div data-media-grid="" className={JAV_RECOMMENDATION_GRID} style={{ '--card-ratio': ratio } as CSSProperties} {...rectangle}>
-      {items.map(item => {
+      {items.slice(0, cardLimit).map(item => {
         const recommendation = recommendationScore(item.taste_score ?? item.score);
         const scoreDetails = [recommendation.label, t('catalog:javScore.taste', { score: discoveryScore(item.taste_score ?? item.score) }),
           discoveries.data?.ranking_method === 'mmr' && item.ranking_score != null ? t('catalog:javScore.ranking', { score: discoveryScore(item.ranking_score) }) : '',
@@ -388,5 +390,10 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
           </button>} />;
       })}
     </div>}
+    {view !== 'list' && items.length > cardLimit && <LoadMore entity enabled={() => true} load={async () => {
+      const discoveryLimit = cardLimit + 30;
+      history.replaceState({ ...history.state, usr: { ...history.state?.usr, discoveryLimit } }, '');
+      setCardLimit(discoveryLimit);
+    }}>{t('follow:shared.loadMore')}</LoadMore>}
   </section>;
 }

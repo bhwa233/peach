@@ -144,10 +144,10 @@ export const SETTLED_POLL_MS = 10000;
 export const pollInterval = (data: ActivityData | undefined): number =>
   data?.running?.length ? RUNNING_POLL_MS : SETTLED_POLL_MS;
 
-/** 全站那一处（`/api/result-updates`）有任务时五秒一次：结果版本在任务期间本就每 30 秒才放出一次
- *  （`web_tasks.RESULT_UPDATE_INTERVAL`），再密只是重复读到同一份。闲着时十秒一次，是全站唯一的心跳。 */
-export const RESULT_BUSY_POLL_MS = 5000;
-export const RESULT_IDLE_POLL_MS = SETTLED_POLL_MS;
+/** 全站那一处（`/api/result-updates`）有任务时四秒一次：结果版本在任务期间本就每 30 秒才放出一次
+ *  （`web_tasks.RESULT_UPDATE_INTERVAL`），再密只是重复读到同一份。闲着时一分钟一次，是全站唯一的心跳。 */
+export const RESULT_BUSY_POLL_MS = 4000;
+export const RESULT_IDLE_POLL_MS = 60_000;
 
 export const fetchTasks = (signal?: AbortSignal, page = 1, limit = 20, q = '') =>
   apiGet<ActivityData>(page === 1 && limit === 20 && !q ? TASKS_URL

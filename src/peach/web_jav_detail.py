@@ -458,7 +458,7 @@ def q_jav_resources(contract, args) -> dict:
     """公开资源列表；只返回候选，下载提交由既有入口接受用户选择。
 
     与想要清单同一份查询（`wants_magnets.MagnetSearch`）：manko、JavDB、sukebei、JavBus 四个磁链来源，
-    加 JavDB 评论里的 ed2k 与网页链接。JavDB 不可用时其余来源照给；同时只查一部，其余返回 busy 由界面稍后再取。
+    加 JavDB 评论里的 ed2k 与网页链接。JavDB 不可用时其余来源照给；交互查询按来源分批返回，旧调用仍可等待完整结果。
     """
     from .wants_magnets import search_for
 
@@ -467,6 +467,9 @@ def q_jav_resources(contract, args) -> dict:
     options = {"retry_source": retry_source} if retry_source else {}
     with public_cache_scope(contract.cover_root.parent / 'jav-public'), _jav_pages(contract) as pages, \
             PUBLIC_API.page_reader(pages):
-        found = search_for(contract.follow_secrets_root).query(code, refresh=args.get('refresh') == '1', **options)
+        search = search_for(contract.follow_secrets_root)
+        if args.get('progressive') == '1':
+            return search.jobs.query(code, args, released=args.get('released'))
+        found = search.query(code, refresh=args.get('refresh') == '1', **options)
     # 查询结果是共享缓存里的那一份，交出去的是副本。
     return {**found, "items": list(found.get("items") or []), "warnings": list(found.get("warnings") or [])}

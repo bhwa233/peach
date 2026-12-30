@@ -22,7 +22,6 @@ import { FilterDropdown } from '../components/filter-dropdown';
 import { LibraryShortcuts } from '../library-shortcuts/library-shortcuts-button';
 import { FolderBrowseToggle } from '../catalog-folders/folder-browse-toggle';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
-import { catalogListScope } from '../catalog-grid/catalog-grid';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
 import { LazyCatalogColumnFilter, LazyCatalogColumnRangeFilter } from '../catalog-grid/lazy-column-filters';
 import { columnRangeKinds, isColumnRangeKey, readColumnFilters } from '../../column-filters';
@@ -206,7 +205,7 @@ function Placeholders({ kind }: { kind: 'performer' | 'studio' }) {
 function Head({ count, refreshing, layout, sorts, actions, filters, tableContext, query }: CatalogFilterProps & { filters: ReactNode }) {
   const [shuffling, setShuffling] = useState(false);
   const scope = tableContext?.filters || {};
-  const [position, setPosition] = useCatalogListPosition(catalogListScope({ mode: 'catalog', filters: scope }));
+  const [position, setPosition] = useCatalogListPosition();
   const selected = readColumnFilters(position.filters.column_filters);
   const changeFilters = (next: Record<string, string>) =>
     setPosition(current => ({ ...current, filters: next, pagination: { ...current.pagination, pageIndex: 0 } }));

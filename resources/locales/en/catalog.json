@@ -1,4 +1,15 @@
 {
+  "resourceProgress": {
+    "queued": "Queued behind other searches",
+    "pending": "Pending",
+    "searching": "Searching",
+    "ready": "{{count}} results",
+    "timeout": "Timeout",
+    "error": "Incomplete",
+    "cooldown": "Paused until {{time}}",
+    "cancelled": "Stopped",
+    "cache": "Cached at {{time}}"
+  },
   "replacement": {
     "replace": "Replace",
     "download": "Download",
@@ -130,12 +141,30 @@
     "local": "Local copy",
     "available": "Available edition",
     "canUpgrade": "Upgrade available",
-    "stats": {
+    "filters": {
+      "activity": "Activity",
+      "work": "Titles",
+      "resource": "Resources",
+      "library": "Library",
       "unread": "Unread",
       "magnets": "New magnets",
       "subtitles": "New subtitles",
-      "week": "Next 7 days",
-      "matches": "Matches"
+      "newLtx": "New LTX",
+      "matches": "Matched",
+      "s": "Solo",
+      "shared": "Ensemble",
+      "released": "Released",
+      "upcoming": "Upcoming",
+      "d": "Has magnets",
+      "l": "Has LTX",
+      "c": "Chinese subs",
+      "noMagnet": "No magnets",
+      "unowned": "Not in library",
+      "owned": "In library",
+      "downloading": "Downloading",
+      "upgrade": "Upgradable",
+      "reset": "Reset filters",
+      "selected": "{{count}} selected"
     },
     "previousMonth": "Previous month",
     "nextMonth": "Next month",

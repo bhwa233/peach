@@ -36,6 +36,7 @@ export function paintSelection(){
   selectionState.batchDockProps=selectionDockProps();
   /* 浮条宿主在 `#main` 外面，玻璃贴图的观察器看不到它长出来，画完补扫一遍。 */
   if(batchDockApi()){batchDockApi().render(selectionState.batchDockProps);preferencesState.syncGlassOptics()}
+  else if(selectionState.batchDockProps.count>0)mountBatchDock();
 }
 
 export function setSelectMode(on,clear=false) {

@@ -3,10 +3,13 @@ import { toast } from 'sonner';
 import type { LibraryProcessingProps } from '../bundle';
 import { errorMessage } from '../../api';
 import { DISCONNECTED_TEXT, freshProcessingResult, processingActive } from './library-processing';
-import { ProcessingNoticePanel } from './library-processing-notice';
+import { DeferredComponent } from '../router/deferred-component';
+import { routeChunk } from '../router/route-chunk';
 import { useLibraryProcessingJob } from './use-library-processing';
 import { setProcessingNoticeVisible, useProcessingNoticeVisibility } from './processing-notice-visibility';
 
+const panelChunk = routeChunk(() => import('./library-processing-notice'));
+const pickPanel = (module: typeof import('./library-processing-notice')) => module.ProcessingNoticePanel;
 const TASK_TOAST = 'peach-library-processing';
 
 /** 路由根持续观察，任务浮层不随换页卸载；普通回执使用有独立目标的栈。
@@ -30,8 +33,8 @@ export function LibraryProcessingDock({ toast: receipt }: Pick<LibraryProcessing
       shown.current = false;
       return;
     }
-    toast.custom(() => <div className="peach-react"><ProcessingNoticePanel state={state} problem={problem} measure
-      onHide={() => setProcessingNoticeVisible(key, false)} /></div>, {
+    toast.custom(() => <div className="peach-react"><DeferredComponent chunk={panelChunk} pick={pickPanel}
+      props={{ state, problem, measure: true, onHide: () => setProcessingNoticeVisible(key, false) }} /></div>, {
       id: TASK_TOAST, toasterId: 'processing', duration: Infinity, dismissible: false,
       closeButton: false, className: 'processing-task-toast',
       onDismiss: () => { setProcessingNoticeVisible(key, false); shown.current = false },

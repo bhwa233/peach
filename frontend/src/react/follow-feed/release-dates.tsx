@@ -1,32 +1,11 @@
 import { Button as AriaButton } from 'react-aria-components';
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCalendarLine, RiClosedCaptioningLine, RiLinksLine, RiNotification3Line, RiSparklingLine } from '@remixicon/react';
+import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react';
 import { Button } from '@/components/base/buttons/button';
 import { IconButton } from '@/components/base/buttons/icon-button';
 import { asDate, centerLabel as label, dateKey, offsetDay } from './release-center';
 
-export type Focus = 'unread' | 'magnets' | 'subtitles' | 'week' | 'matches';
 export type Range = { from: string; until: string };
 export const includesDay = (range: Range, day: string) => day >= range.from && day <= range.until;
-
-export function Overview({ totals, focus, select }: {
-  totals: Record<Focus, number>; focus: Focus | null; select(next: Focus): void;
-}) {
-  const icons = { unread: RiSparklingLine, magnets: RiLinksLine, subtitles: RiClosedCaptioningLine,
-    week: RiCalendarLine, matches: RiNotification3Line };
-  return <div data-release-overview="" className="inline-grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-    {(Object.keys(icons) as Focus[]).map(key => {
-      const Icon = icons[key];
-      return <AriaButton type="button" key={key} data-overview={key} aria-pressed={focus === key}
-        className={'flex min-w-0 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors ' +
-          (focus === key ? 'border-accent-500 bg-accent-500/10' : 'border-separator-border bg-background-secondary-default hover:bg-background-tertiary-default')}
-        onClick={() => select(key)}>
-        <Icon className={'size-4 shrink-0 ' + (totals[key] ? 'text-accent-500' : 'text-text-secondary')} aria-hidden />
-        <span className="text-xs font-medium text-text-secondary">{label('stats.' + key)}</span>
-        <strong className="ml-auto text-lg font-semibold tabular-nums text-text-primary">{totals[key]}</strong>
-      </AriaButton>;
-    })}
-  </div>;
-}
 
 function shift(month: string, step: number) {
   const day = asDate(month + '-01');

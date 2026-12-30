@@ -93,12 +93,12 @@ export function WatchDialog({ code, sub, owned, close }: {
   </ModalFrame>;
 }
 
-export function WatchList({ center, search, upgrades, blocked, receipt, matched = false }: {
-  center: Center; search: string; upgrades: boolean; blocked: boolean; receipt(message: string): void; matched?: boolean;
+export function WatchList({ center, search, upgrades, blocked, receipt, setReady, matched = false }: {
+  center: Center; search: string; upgrades: boolean; blocked: boolean; receipt(message: string): void; matched?: boolean; setReady(value: boolean): void;
 }) {
   const command = useReleaseCommand();
   const [download, setDownload] = useState<DownloadPrefill | null>(null);
-  const [ready, setReady] = useState(matched);
+  const ready = matched;
   const [code, setCode] = useState('');
   const [editing, setEditing] = useState<{ code: string; owned: boolean } | null>(null);
   const [message, setMessage] = useState('');

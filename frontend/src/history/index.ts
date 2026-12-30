@@ -15,6 +15,7 @@
  * 一次打开只挂一次。判据用序号与代次不用地址：同一条目重放的 `popstate` 地址不变，那一页照样要重开。 */
 import { UNSAFE_createBrowserHistory, type Location, type NavigationType, type Navigator, type To } from 'react-router';
 
+import { capturePosition, restorePosition, contentAddress, readContent } from './content-address';
 import { backgroundOf, type BackgroundLocation } from './overlay';
 import { canonicalPath } from './canonical-path';
 import { settingsBackgroundOf, isPreferencePath } from './settings-route';
@@ -28,6 +29,7 @@ export interface Navigation {
   seq: number;
   openEpoch: number;
   claimed: boolean;
+  returning?: boolean;
 }
 
 export type NavigationListener = (navigation: Navigation) => void;
@@ -38,6 +40,8 @@ export interface PeachHistory extends Navigator {
   listen(listener: NavigationListener): () => void;
 }
 
+const initialContent = readContent(window.location.href);
+if (initialContent) window.history.replaceState(window.history.state, '', initialContent.back);
 const browser = UNSAFE_createBrowserHistory({ v5Compat: true });
 let seq = 0;
 let openEpoch = 0;
@@ -55,11 +59,22 @@ browser.listen(({ action, location }) => {
     window.history.replaceState(window.history.state, '', canonical);
     location = browser.location;
   }
+  const content = readContent(window.location.href);
+  const returning = action === 'POP' && current.location.state?.contentBack === canonical;
+  const position = returning && current.location.state?.returnPosition;
+  if (content) {
+    const back = new URL(content.back, window.location.origin);
+    location = { ...location, pathname: content.path.pathname, search: content.path.search, hash: '',
+      state: { ...location.state, contentBack: content.back, overlay: content.kind,
+        backgroundLocation: { pathname: back.pathname, search: back.search, hash: back.hash } } };
+  }
   seq += 1;
-  if (!claiming) openEpoch += 1;
+  if (!claiming && !returning && !content) openEpoch += 1;
   if (action !== 'REPLACE') onBootEntry = false;
-  current = { action, location, seq, openEpoch, claimed: claiming };
+  current = { action, location, seq, openEpoch, claimed: claiming, returning };
   for (const listener of [...listeners]) listener(current);
+  const committed = current;
+  if (position) restorePosition(position, () => committed === current);
 });
 
 function canonicalTo(to: To): To {
@@ -69,6 +84,46 @@ function canonicalTo(to: To): To {
   if (canonical === source.pathname + source.search + source.hash) return to;
   const target = new URL(canonical, window.location.origin);
   return { ...to, pathname: target.pathname, search: target.search, hash: target.hash };
+}
+
+function writeEntry(to: To, state: unknown, replace: boolean) {
+  const dest = canonicalTo(to);
+  const content = contentAddress(browser.createHref(dest), window.location.href);
+  if (content) {
+    replace = Boolean(readContent(window.location.href));
+    const previous = browser.location.state;
+    const data = { ...(state || {}), contentBack: content.back, releaseLimit: previous?.releaseLimit,
+      returnPosition: previous?.returnPosition ?? capturePosition() };
+    if (replace) browser.replace(content.address, data);
+    else browser.push(content.address, data);
+  } else if (replace) browser.replace(dest, state);
+  else browser.push(dest, state);
+}
+
+let bootContent = initialContent;
+export function restoreContent() {
+  const content = bootContent;
+  bootContent = null;
+  if (!content || browser.location.pathname !== new URL(content.back, window.location.origin).pathname) return;
+  const reload = browser.location.state?.contentBack === content.back;
+  if (reload) {
+    onBootEntry = false;
+    browser.replace(content.address, browser.location.state);
+  } else browser.push(content.address, { contentBack: content.back });
+}
+
+export function closeContent() {
+  if (!readContent(window.location.href)) return false;
+  browser.go(-1);
+  return true;
+}
+
+export function setPlayerPanel(panel: string) {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('play')) return;
+  if (panel === 'details') url.searchParams.delete('panel');
+  else url.searchParams.set('panel', panel);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 export const peachHistory: PeachHistory = {
@@ -81,8 +136,8 @@ export const peachHistory: PeachHistory = {
   createURL: (to) => browser.createURL(to),
   encodeLocation: (to) => browser.encodeLocation(to),
   go: (delta) => browser.go(delta),
-  push: (to, state) => browser.push(canonicalTo(to), state),
-  replace: (to, state) => browser.replace(canonicalTo(to), state),
+  push: (to, state) => writeEntry(to, state, false),
+  replace: (to, state) => writeEntry(to, state, true),
 };
 
 export interface ShellNavigateOptions {
@@ -101,8 +156,7 @@ export function shellNavigate(path: string | URL, { replace = false, state }: Sh
   const to: To = canonicalPath(`${url.pathname}${url.search}${url.hash}`);
   claiming = true;
   try {
-    if (replace) browser.replace(to, state);
-    else browser.push(to, state);
+    writeEntry(to, state, replace);
   } finally {
     claiming = false;
   }

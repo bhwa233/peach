@@ -388,13 +388,23 @@ const BOARD_EDGE_SCROLLERS='.reviewtabs,.ftablewrap,.ui-board-local-nav,[data-ma
 
 /** 按实际 overflow 接管滚动容器；横向手势导航保留现有渐隐反馈。 */
 export function wireOverlayScrollbars(root:ParentNode=document,subtree=true):void{
+  // Skeleton and decorative nodes never own a scroll region. An existing region can
+  // become a skeleton, so release any tracks before skipping its descendants.
+  if(root instanceof HTMLElement){
+    if(root.closest('.ovtrack,.ui-ov-edges,[inert]'))return;
+    if(root.closest('[data-skeleton],[data-skeleton-tier]')){
+      detachOverlayScrollbar(root);
+      if(subtree)root.querySelectorAll<HTMLElement>('[data-overlay-scrollbar]').forEach(el=>detachOverlayScrollbar(el));
+      return;
+    }
+  }
   const nodes=[...(root instanceof HTMLElement?[root]:[]),...(subtree?root.querySelectorAll<HTMLElement>('*'):[])];
   nodes.filter(el=>el instanceof HTMLElement&&el.matches(BOARD_EDGE_SCROLLERS)).forEach(el=>wireHorizontalScroller(el));
   const gesture=(el:HTMLElement)=>el.hasAttribute('data-horizontal-scroll')
     ||(horizontalControls.has(el)&&horizontalControls.get(el).options.fade!==false);
   // 样式读取与轨道挂载分两段，避免每插入一条轨道就重新计算后面所有节点的样式。
   const candidates=nodes.flatMap<{el:HTMLElement;axes:readonly ('x'|'y')[];position?:string}>(el=>{
-    if(!(el instanceof HTMLElement)||el===document.body||el===document.documentElement
+    if(!(el instanceof HTMLElement)||el.matches('img,video,canvas,source,br,script,link,style,path')||el===document.body||el===document.documentElement
       ||el.closest('.ovtrack,.ui-ov-edges'))return [];
     if(el.closest('[data-skeleton],[data-skeleton-tier]')){detachOverlayScrollbar(el);return []}
     if(el.closest('[inert]'))return [];
@@ -415,9 +425,15 @@ export function observeScrollRegions(root:HTMLElement=document.body):()=>void{
   const decorative=(node:Element)=>!!node.closest('.ovtrack,.ui-ov-edges');
   const flush=()=>{
     frame=0;
-    const trees=[...pending].filter(([node])=>node.isConnected);
+    const trees=[...pending].filter(([node])=>{
+      if(!node.isConnected)return false;
+      for(let parent=node.parentElement;parent;parent=parent.parentElement){
+        if(pending.get(parent))return false;
+      }
+      return true;
+    });
     pending.clear();
-    for(const [node,subtree] of trees)if(!trees.some(([parent,deep])=>deep&&parent!==node&&parent.contains(node)))wireOverlayScrollbars(node,subtree);
+    for(const [node,subtree] of trees)wireOverlayScrollbars(node,subtree);
     pruneOverlayScrollbars();
   };
   const queue=(node:HTMLElement,subtree=true)=>{

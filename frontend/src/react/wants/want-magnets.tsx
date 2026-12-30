@@ -19,7 +19,7 @@ import { Disclosure } from '../settings/section';
 import { cachedResources, rememberResources, resourcesFresh } from './resource-cache';
 import { providerIcon, ScrapeSourceLabel } from '../components/source-label';
 import { createXunleiTasks } from '../xunlei/xunlei-api';
-import { resourceSize, resourceSourceKey } from './resource-display';
+import { resourceSize, resourceSourceKey, sourceDisplayName } from './resource-display';
 import { ResourceWarningNotes, type ResourceWarnings } from './resource-warning-notes';
 import { codedText, serverLabel } from '../../core/server-text';
 import { editionText } from '../../core/jav-title';
@@ -39,14 +39,19 @@ export interface MagnetResult extends ResourceWarnings {
   error_code?: string; error_params?: Record<string, unknown>;
   source_url?: string;
   source_pages?: { source: string; label: string; url: string }[];
+  job?: string;
+  queued?: boolean;
+  cached?: boolean;
+  sources?: Record<string, { state: 'pending' | 'searching' | 'ready' | 'timeout' | 'error' | 'cooldown' | 'cancelled'; count?: number; until?: number }>;
   cache_stale?: boolean;
   complete?: boolean;
 }
 
 export interface ResourceSourcePage { source: string; label: string; url: string }
 
-/** 资源搜索在跑时隔 3 秒读一次，搜完就停；读失败按连续失败次数退避。 */
-export const magnetsInterval = withBackoff<MagnetResult>((data) => (data?.state === 'busy' ? 3000 : false));
+/** 同一查询的多个组件共用一个订阅。查询中依靠事件推送，四秒轮询兜底，排队时定期续租。 */
+const queryWatchers = new WeakMap<object, string>();
+export const magnetsInterval = withBackoff<MagnetResult>((data) => (data?.state === 'busy' ? (data.queued ? 1500 : 4000) : false));
 
 /** 服务端资源的取值（`catalog_vocabulary`）：评论区链接的来源，与列表里不单列的高清属性。 */
 const COMMENT_SOURCE = 'javdb-comments';
@@ -69,6 +74,7 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
   const action = useAction();
   const reconciliation = useAction();
   const client = useQueryClient();
+  const [stopped, setStopped] = useState(false);
   const refresh = useRef(false);
   const retrySource = useRef('');
   const [retrying, setRetrying] = useState('');
@@ -89,29 +95,34 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
       const forced = refresh.current;
       const url = queryUrl || `/api/wants/magnets?id=${want.id}`;
       const source = retrySource.current;
-      let keepRetry = false;
-      const join = url.includes('?') ? '&' : '?';
-      try {
-        const result = await apiGet<MagnetResult>(url + (source ? join + 'retry_source=' + encodeURIComponent(source) : forced ? join + 'refresh=1' : ''), signal);
-        keepRetry = source !== '' && result.state === 'busy';
-        if (keepRetry) return { ...result, ...client.getQueryData<MagnetResult>(queryKey), state: 'busy' as const };
-        refresh.current = forced && result.state === 'busy';
-        rememberResources(cacheCode, result);
-        return result;
-      } finally {
-        if (!signal.aborted && source && !keepRetry) { retrySource.current = ''; setRetrying('') }
+      const previous = client.getQueryData<MagnetResult>(queryKey);
+      const owner = client.getQueryCache().find({ queryKey, exact: true })!;
+      const watcher = queryWatchers.get(owner) ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      queryWatchers.set(owner, watcher);
+      const params = new URLSearchParams({ progressive: '1', watcher });
+      if (want.release_date) params.set('released', want.release_date);
+      if (previous?.job && !forced && !source) params.set('job', previous.job);
+      else if (source) params.set('retry_source', source);
+      else if (forced) params.set('refresh', '1');
+      const result = await apiGet<MagnetResult>(url + (url.includes('?') ? '&' : '?') + params,
+        AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+      if (!result.queued) {
+        refresh.current = false;
+        retrySource.current = '';
       }
+      if (result.state !== 'busy') setRetrying('');
+      rememberResources(cacheCode, result);
+      return result;
     },
     initialData: cached?.result, initialDataUpdatedAt: cached?.saved,
-    enabled: visible, retry: false,
+    enabled: visible && !stopped, retry: false,
     // 发行日期与来源时间戳判定有效性，定时器只负责一天内的内存回收。
     staleTime: (state) => resourcesFresh(state.state.data,
       Date.parse(state.state.data?.checked_at || '') || state.state.dataUpdatedAt, want.release_date) ? Infinity : 0,
     gcTime: 86_400_000,
-    refetchOnMount: (state) => resourcesFresh(state.state.data,
-      Date.parse(state.state.data?.checked_at || '') || state.state.dataUpdatedAt, want.release_date) ? false : 'always',
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
-    refetchInterval: magnetsInterval,
+    refetchInterval: state => state.state.error ? false : magnetsInterval(state),
   });
   const sourcePages = useMemo(() => {
     const pages = new Map<string, ResourceSourcePage>();
@@ -184,24 +195,61 @@ export function WantMagnets({ want, readOnly, downloads, provider, toast, onSour
     void action.run(`copy:${candidate.id}`, () => writeClipboardText(candidate.uri),
       () => toast(t('catalog:wantMagnets.linkCopied')));
   };
-  const waiting = query.isFetching || query.data?.state === 'busy';
+  const waiting = !stopped && (query.isFetching || (!query.error && query.data?.state === 'busy'));
+  const cancel = async () => {
+    const job = query.data?.job;
+    setStopped(true);
+    setRetrying('');
+    refresh.current = false;
+    retrySource.current = '';
+    const owner = client.getQueryCache().find({ queryKey, exact: true });
+    if (!owner || owner.getObserversCount() > 1) return;
+    await client.cancelQueries({ queryKey, exact: true });
+    client.setQueryData<MagnetResult>(queryKey, current => current && ({
+      ...current, job: undefined, state: 'unavailable', complete: false, queued: false,
+    }));
+    if (job) {
+      try { await apiSend('/api/resources/cancel', { job, watcher: queryWatchers.get(owner) }) }
+      catch (error) { toast(errorMessage(error)) }
+    }
+  };
+  const run = (source = '') => {
+    if (waiting) return;
+    retrySource.current = source;
+    setRetrying(source);
+    refresh.current = !source;
+    setStopped(false);
+    void query.refetch();
+  };
   const failure = query.error ? errorMessage(query.error) : codedText(query.data, 'error');
   const incomplete = !query.error && query.data?.error_code === 'labels.magnetChain.incomplete';
   const result = query.data;
   const warningCount = result?.warnings?.length || 0;
   const warningNotes = result && warningCount > 0 ? <ResourceWarningNotes result={result} busy={retrying}
-    onRetry={source => { if (!waiting) { retrySource.current = source; setRetrying(source); void query.refetch() } }} /> : null;
+    onRetry={waiting ? undefined : run} /> : null;
   return (
     <div ref={root} data-want-magnets="" data-resource-compact={compact || undefined}
       className={compact ? 'flex min-w-0 flex-col gap-3' : 'flex min-w-0 flex-col gap-3 border-t border-separator-border pt-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-body-medium text-text-primary">{t('catalog:wantMagnets.title')}{query.data?.items.length ? ` · ${query.data.items.length}` : ''}</h4>
-        <Button variant="secondary" size="small" leadingIcon={RiRefreshLine} {...busyProps(waiting)} onClick={() => {
-          if (!waiting) { refresh.current = true; void query.refetch() }
-        }}>{t('catalog:wantMagnets.refresh')}</Button>
+        {waiting ? <Button variant="secondary" size="small" onClick={() => void cancel()}>{t('shell:shared.cancel')}</Button>
+          : <Button variant="secondary" size="small" leadingIcon={RiRefreshLine} onClick={() => run()}>{t('catalog:wantMagnets.refresh')}</Button>}
       </div>
-      {/* 还没有结果时是整块面板在等，动画大一档摆在正中；已有结果时换一批，等待留在行内。 */}
-      {waiting ? <ActivityStatus kind="radar" size={query.data?.items.length ? 'inline' : 'block'} label={t('catalog:wantMagnets.searching')} /> : null}
+      {result?.sources && <div className="flex flex-wrap gap-2" data-resource-progress="">
+        {Object.entries(result.sources).map(([key, info]) => {
+          const phase = stopped && ['pending', 'searching'].includes(info.state) ? 'cancelled' : info.state;
+          const retry = !waiting && phase !== 'ready' && phase !== 'cooldown';
+          const time = info.until ? new Date(info.until * 1000).toLocaleTimeString() : '';
+          const text = sourceDisplayName(key) + ' · ' + t(`catalog:resourceProgress.${phase}`, { count: info.count ?? 0, time });
+          return retry ? <Button key={key} variant="secondary" size="small" leadingIcon={RiRefreshLine}
+            aria-label={text + ' · ' + t('shell:shared.retry')} onClick={() => run(key)}>{text}</Button>
+            : <Chip key={key} variant="caption" color={phase === 'ready' ? 'lime' : phase === 'searching' ? 'blue' : phase === 'cooldown' ? 'yellow' : 'neutral'}>{text}</Chip>;
+        })}
+      </div>}
+      {(result?.cached || result?.cache_stale) && result.checked_at && <span className="text-xs text-text-secondary">
+        {t('catalog:resourceProgress.cache', { time: new Date(result.checked_at).toLocaleString() })}</span>}
+      {waiting ? <ActivityStatus kind="radar" size={result?.sources || result?.items.length ? 'inline' : 'block'}
+        label={t(result?.queued ? 'catalog:resourceProgress.queued' : 'catalog:wantMagnets.searching')} /> : null}
       {failure && (!incomplete || !query.data?.warnings?.length) ? <Note tone="error" title={t('catalog:wantMagnets.notFound')}>{failure}</Note> : null}
       {warningNotes && (compact && result?.items.length ? <Disclosure
         summary={t('catalog:javBatch.sourceWarnings', { count: warningCount })} contentClassName="flex flex-col gap-2">

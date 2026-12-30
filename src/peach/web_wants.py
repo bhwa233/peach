@@ -389,7 +389,11 @@ def q_want_magnets(contract, args) -> dict:
     # JavDB 匿名资料与详情页共用快照目录。
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
         from .version_policy import sort_resources
-        result = search_for(contract.follow_secrets_root).query(
+        search = search_for(contract.follow_secrets_root)
+        if args.get("progressive") == "1":
+            result = search.jobs.query(row["code"], args, row["release_date"], _edition_preferences(contract))
+            return sort_resources(contract, result, row["code"]) if search.jobs.options["prefer_hd"] else result
+        result = search.query(
             row["code"], refresh=str(args.get('refresh') or '') == '1', released=row['release_date'],
             edition_preferences=_edition_preferences(contract), **options)
         return sort_resources(contract, result, row["code"])

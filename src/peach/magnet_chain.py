@@ -282,7 +282,7 @@ class Fetcher:
         return [candidate for item in self.resource_result['items'] if item['source'] == 'JavDB'
                 and (candidate := _normalise(item, CHAIN[1], code))]
 
-    def javdb(self, code: str) -> list[dict]:
+    def javdb(self, code: str, *, reviews=True) -> list[dict]:
         """匿名 API 现取磁链区与前四页评论；快照兜底的失败也记成警告，预算跟随本轮期限。
         接口要求登录时改用 JavDB 网页后备。定时查找先取公开页面，遇到登录墙才使用账号。"""
         from .sources.javdb import page_reader
@@ -292,7 +292,7 @@ class Fetcher:
         try:
             with (public_cache_scope(_CACHE_ROOT.get()) as reads, PUBLIC_API.request_budget(budget),
                   page_reader(self.root, seconds=seconds, javdb_account_fallback=True) as pages, PUBLIC_API.page_reader(pages)):
-                result = PUBLIC_API.resources(code, refresh=True, review_pages=4)
+                result = PUBLIC_API.resources(code, refresh=True, review_pages=4 if reviews else 0)
         except PublicSourceUnavailable as error:
             reason = (FailureReason.PARSE_ERROR if isinstance(error, PublicIdentityAmbiguous)
                       else FailureReason.NOT_FOUND if isinstance(error, PublicNotFound) else FailureReason.NETWORK)
@@ -473,7 +473,7 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
            max_size: int = 1024 ** 4, goal: str = "quality", stop_on_preferred: bool = True,
            skip_javdb_after_preferred: bool = False, edition_preferences: tuple[str, ...] = (),
            retry_source: str = "", javdb_only: bool = False,
-           defer_reviews: bool = False, movie_id: str = "") -> dict:
+           defer_reviews: bool = False, movie_id: str = "", deadline=None, reviews=True) -> dict:
     """有界查询四个可直连来源（manko.fun、JavDB、sukebei、JavBus），结果按 infohash 去重合并。
 
     直接添加允许在 manko 高清命中时结束；`skip_javdb_after_preferred`（想要定时查找）在 manko 已有高清时
@@ -483,7 +483,7 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
     来源在冷却时，`retry_after` 至少等到冷却结束。"""
     if javdb_only:
         retry_source = "javdb"
-    fetcher = Fetcher(root, transport=transport)
+    fetcher = Fetcher(root, transport=transport, **({"deadline": deadline} if deadline else {}))
     trace, warnings, warning_sources, found, retry_delays, unfetched = [], [], [], [], [], []
     try:
         for source, collect in ((CHAIN[0], fetcher.manko), (CHAIN[1], fetcher.javdb),
@@ -495,7 +495,9 @@ def search(root: Path, code: str, *, transport=None, min_size: int = 0,
                 trace.append(f"{source.label}: skipped, manko.fun already had 1080p/2160p")
                 continue
             try:
-                if javdb_only and (defer_reviews or movie_id):
+                if source.key == "javdb" and not reviews:
+                    items = fetcher.javdb(code, reviews=False)
+                elif javdb_only and (defer_reviews or movie_id):
                     items = fetcher.javdb_page(code, defer_reviews=defer_reviews, movie_id=movie_id)
                 else:
                     items = fetcher.javdb_page(code) if javdb_only else collect(code)

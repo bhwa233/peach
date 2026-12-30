@@ -382,6 +382,13 @@ def _stored(contract: SettingsContract) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+def initial_catalog_preferences(contract: SettingsContract) -> dict:
+    """Only the fields that affect the first catalog request belong in the app shell."""
+    values = view_preferences.stored(_stored(contract).get("browsePreferences"))
+    return {key: values[key] for key in ("defaultSort", "defaultSortDirection", "batchSize", "catalogView")
+            if key in values}
+
+
 def q_settings(contract: SettingsContract, _args=None) -> dict:
     """读取跟人走的那部分设置。缺省时返回默认值，不返回空。"""
     from .library_processing import source_budget_settings

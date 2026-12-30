@@ -1,3 +1,4 @@
+import { useNearArt } from '../components/use-near-art';
 /* 卡片封面格里那张图（`[data-media-art]`）。
  *
  * 图是遗留层拼的 HTML 片段，加载后壳在同一个 `<img>` 上改取景、把派生档换成原件（见
@@ -9,9 +10,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 /* 片段里的图不经 React，`onError` 挂不上；`onFailed` 在格子上按捕获阶段接住子图的 `error`，
    交出取失败的那个地址。 */
-export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed }: {
+export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed, immediate = false }: {
   artwork: { kind: string; html: string };
   identity?: string;
+  immediate?: boolean;
   relayout?(root: HTMLElement): void;
   onFailed?(src: string): void;
 }) {
@@ -19,12 +21,13 @@ export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed }
   if (kept.identity !== identity) keep({ identity, artwork });
   const shown = kept.identity === identity ? kept.artwork : artwork;
   const slot = useRef<HTMLSpanElement>(null);
+  const near = useNearArt(slot, 240, immediate);
   const latest = useRef(relayout);
   latest.current = relayout;
   // 片段一变就交给壳比对：它按图上记着的版式判断，同一版式什么都不做。
   useLayoutEffect(() => {
-    if (slot.current) latest.current?.(slot.current);
-  }, [artwork.html]);
+    if (near && slot.current) latest.current?.(slot.current);
+  }, [artwork.html, near]);
   const failed = useRef(onFailed);
   failed.current = onFailed;
   useLayoutEffect(() => {
@@ -36,5 +39,5 @@ export function ArtSlot({ artwork, identity = artwork.html, relayout, onFailed }
     node.addEventListener('error', listen, true);
     return () => node.removeEventListener('error', listen, true);
   }, []);
-  return <span ref={slot} data-media-art={shown.kind} dangerouslySetInnerHTML={{ __html: shown.html }} />;
+  return <span ref={slot} data-media-art={shown.kind} dangerouslySetInnerHTML={{ __html: near ? shown.html : '' }} />;
 }

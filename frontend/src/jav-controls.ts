@@ -17,13 +17,13 @@ export function takeJavSelection(search: string) {
 }
 
 export function syncJavSelection(path: string, search: string) {
-  if (path !== '/jav' || pendingTab !== tabOf(search)) pendingTab = '';
+  if (path !== '/discover' || pendingTab !== tabOf(search)) pendingTab = '';
 }
 export function javCardPage(path: string, search: string) {
-  return path === '/jav' && ['releases', 'discover'].includes(tabOf(search));
+  return path === '/discover' && ['releases', 'discover'].includes(tabOf(search));
 }
 
 /** JAV 作品与想要清单的选择集归当前页签，进多选模式后显示勾选。 */
 export function javSelectPage(path: string, search: string) {
-  return path === '/jav' && ['releases', 'discover', 'online', 'popular', 'wants'].includes(tabOf(search));
+  return path === '/discover' && ['releases', 'discover', 'online', 'popular', 'wants'].includes(tabOf(search));
 }

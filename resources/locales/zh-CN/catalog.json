@@ -1,4 +1,15 @@
 {
+  "resourceProgress": {
+    "queued": "正在排队，等待其他作品查询完成",
+    "pending": "等待",
+    "searching": "查询中",
+    "ready": "{{count}} 条",
+    "timeout": "超时",
+    "error": "未完整取得",
+    "cooldown": "冷却至 {{time}}",
+    "cancelled": "已停止",
+    "cache": "缓存更新于 {{time}}"
+  },
   "replacement": {
     "replace": "一键替换",
     "download": "提交下载",
@@ -130,12 +141,30 @@
     "local": "本地版本",
     "available": "可选版本",
     "canUpgrade": "可升级",
-    "stats": {
-      "unread": "新动态",
+    "filters": {
+      "activity": "动态",
+      "work": "作品",
+      "resource": "资源",
+      "library": "馆藏",
+      "unread": "未读",
       "magnets": "新增磁链",
       "subtitles": "新增字幕",
-      "week": "未来 7 天",
-      "matches": "订阅命中"
+      "newLtx": "新增 LTX",
+      "matches": "订阅命中",
+      "s": "单体",
+      "shared": "共演",
+      "released": "已发售",
+      "upcoming": "即将发售",
+      "d": "有磁链",
+      "l": "有 LTX",
+      "c": "中文字幕",
+      "noMagnet": "无磁链",
+      "unowned": "未入库",
+      "owned": "已入库",
+      "downloading": "下载中",
+      "upgrade": "可升级",
+      "reset": "重置筛选",
+      "selected": "已选 {{count}} 项"
     },
     "previousMonth": "上一个月",
     "nextMonth": "下一个月",

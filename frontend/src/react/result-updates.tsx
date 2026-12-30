@@ -98,7 +98,7 @@ export function announceIngests(seen: { epoch: string; last: number } | null,
   return { epoch: notices.epoch, last: Math.max(seen.last, last) };
 }
 
-/** 有任务在排在跑时五秒一次，闲着十秒一次；读失败按 4、8、16、30 秒退避，成功一次就回到常规间隔。 */
+/** 有任务在排在跑时四秒一次，闲着一分钟一次；读失败按 4、8、16、30 秒退避，成功一次就回到常规间隔。 */
 export const resultUpdatesInterval = withBackoff<ResultUpdatesData>((data) =>
   (data?.busy ? RESULT_BUSY_POLL_MS : RESULT_IDLE_POLL_MS));
 
@@ -116,10 +116,29 @@ export function ResultUpdates({ openItem, navigate }: Pick<ShellActions, 'openIt
   useEffect(() => {
     if (typeof EventSource === 'undefined') return;
     let stream: EventSource | undefined;
-    const subscribe = () => {
+    const progress = new Map<string, number>();
+    const stop = () => {
       stream?.close();
+      progress.forEach(timer => window.clearTimeout(timer));
+      progress.clear();
+    };
+    const subscribe = () => {
+      stop();
       if (document.visibilityState !== 'visible') return;
       stream = new EventSource('/api/ingest-events');
+      stream.addEventListener?.('resources', event => {
+        // Collapse a burst of source completions and let the initial request publish its job id.
+        const id = event.data;
+        window.clearTimeout(progress.get(id));
+        progress.set(id, window.setTimeout(() => {
+          progress.delete(id);
+          void queryClient.invalidateQueries({ predicate: query => {
+            if (!['work-resources', 'want-magnets'].includes(String(query.queryKey[0]))) return false;
+            const data = query.state.data as { job?: string; state?: string } | undefined;
+            return data?.state === 'busy' && data.job?.slice(0, 12) === id;
+          } }, { cancelRefetch: false });
+        }, 120));
+      });
       stream.onmessage = () => {
         void refresh({}, { catalog: 'ingested' });
         void queryClient.invalidateQueries({ queryKey: RESULT_UPDATES_KEY }, { cancelRefetch: false });
@@ -127,7 +146,7 @@ export function ResultUpdates({ openItem, navigate }: Pick<ShellActions, 'openIt
     };
     subscribe();
     document.addEventListener('visibilitychange', subscribe);
-    return () => { document.removeEventListener('visibilitychange', subscribe); stream?.close() };
+    return () => { document.removeEventListener('visibilitychange', subscribe); stop() };
   }, [refresh]);
   const versions = query.data?.result_versions;
   const notices = query.data?.ingest_notices;

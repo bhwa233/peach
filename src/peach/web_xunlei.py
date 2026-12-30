@@ -1,6 +1,7 @@
 """迅雷 NAS 下载管理的 Web 端点：配置读写、连通性检查、任务聚合、智能洗版查重、后台自动入库与本机定位。"""
 from __future__ import annotations
 
+from concurrent.futures import Future
 import logging
 import os
 import re
@@ -386,7 +387,32 @@ def _empty_summary(cfg: XunleiConfig) -> dict[str, Any]:
     }
 
 
+_task_reads_lock = threading.Lock()
+_task_reads: dict[int, Future] = {}
+
+
 def q_xunlei_tasks(contract, args) -> dict[str, Any]:
+    """Share overlapping requests only. Later refreshes always contact the device."""
+    key = id(contract)
+    with _task_reads_lock:
+        pending = _task_reads.get(key)
+        if pending is None:
+            _task_reads[key] = owner = Future()
+    if pending is not None:
+        return pending.result()
+    try:
+        result = _read_xunlei_tasks(contract)
+        owner.set_result(result)
+        return result
+    except BaseException as error:
+        owner.set_exception(error)
+        raise
+    finally:
+        with _task_reads_lock:
+            _task_reads.pop(key, None)
+
+
+def _read_xunlei_tasks(contract) -> dict[str, Any]:
     cfg = load_xunlei_config(_state_root(contract))
     creds = _credentials(contract)
     token_set = has_xunlei_token(creds)

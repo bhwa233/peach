@@ -43,8 +43,8 @@ export const STAND_IN_TITLE = t('catalog:cardIdentity.standInAvatar');
 export const withVersion = (url: string, version: string | null | undefined): string =>
   version ? `${url}&v=${encodeURIComponent(version)}` : url;
 
-/** 封面派生档（`/cover?thumb=`）：`1` 长边 1600，`2` 长边 800；`0` 是原件。 */
-export type CoverTier = 0 | 1 | 2;
+/** 封面派生档（`/cover?thumb=`）：`1` 长边 1600，`2` 长边 800，另有 540/240/360；`0` 是原件。 */
+export type CoverTier = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** 封面地址。`thumb` 是派生档，`true` 即 1600 那一档；`upgradeCover` 按显示尺寸往上换，版本号留在后面。 */
 export const coverUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string },
@@ -57,11 +57,11 @@ export const coverUrl = (item: { code?: string | null; cover_key?: string; cover
 /** 卡片网格起步取 800 那一档的屏幕像素密度上限。 */
 export const CARD_COVER_SMALL_DPR = 2;
 
-/* 卡片网格的封面先取哪一档。卡片在 1440 宽桌面上铺开 168–360 CSS px，两倍屏设备像素约
+/* 单倍屏按版式从 360 或 540 起步。卡片在 1440 宽桌面上铺开 168–360 CSS px，两倍屏设备像素约
    336–720 px，800 那一档已够清晰；更密的屏（DPR > 2）起步取 1600 那一档。起步档不够清楚的
    大卡或单列，由 `upgradeCover` 量过显示尺寸再自动往上换。 */
 export const cardCoverUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string }): string =>
-  coverUrl(item, (window.devicePixelRatio || 1) <= CARD_COVER_SMALL_DPR ? 2 : 1);
+  coverUrl(item, window.devicePixelRatio <= 1 ? 3 : (window.devicePixelRatio || 1) <= CARD_COVER_SMALL_DPR ? 2 : 1);
 
 /** 装好的 DMM 竖版正封（`/cover?front=1`），派生档与版本同封面。取景提示带 `front` 时才有。 */
 export const cardFrontUrl = (item: { code?: string | null; cover_key?: string; cover_version?: string }): string =>
@@ -116,14 +116,14 @@ export function entityFaceImg({
   kind?: string; id?: number | null | undefined; hasImage?: boolean | undefined; version?: string | null | undefined;
   rep?: number | null | undefined; mark?: number | null | undefined; logo?: string;
   logoVersion?: string | null | undefined; logoVariant?: string; alt?: string;
-  lazy?: boolean; style?: string; dropStyle?: boolean; focus?: unknown; thumb?: boolean;
+  lazy?: boolean; style?: string; dropStyle?: boolean; focus?: unknown; thumb?: boolean | 2;
   standIn?: boolean | undefined;
   preferImage?: boolean;
   cover?: CoverItem | undefined;
   fillCover?: boolean;
 } = {}): string {
   const useEntity = !!(id && hasImage);
-  const entitySrc = useEntity ? withVersion(`/entity-image?kind=${kind}&id=${id}${thumb ? '&thumb=1' : ''}`, version) : '';
+  const entitySrc = useEntity ? withVersion(`/entity-image?kind=${kind}&id=${id}${thumb === 2 ? '&thumb=2' : thumb ? '&thumb=1' : ''}`, version) : '';
   // `rep` 由服务端的 has_avatar 决定有没有值，没有就不出这一环。
   const avatarSrc = rep ? `/avatar?id=${rep}` : '';
   /* 公司的门面是它自己的标识，不是作品截图——那是某部片的画面，说的是别人的事。
@@ -170,7 +170,7 @@ export function entityFaceImg({
    一个个看才发现得了。公司那一格要的是「明确不取景」，传 `null` 覆盖掉。 */
 export function avatarInner(name: string, ref: FaceRef | null | undefined, repId: number | null | undefined,
   kind = 'performer', markId: number | null = null, logoName = '', logoVariant = 'icon',
-  focus: unknown = undefined, thumb = true): string {
+  focus: unknown = undefined, thumb: boolean | 2 = true): string {
   // 这一层大多是小圆框和窄格子，厂牌标识在那里要方形图标而不是横着的字标；索引页的
   // 厂牌大格是同一个模板里的例外，由调用方点名要 `large`。
   const hint = focus === undefined ? (ref && ref.avatar_focus) || null : focus;
@@ -191,7 +191,7 @@ export function avatarInner(name: string, ref: FaceRef | null | undefined, repId
 /** 卡片署名、Mix 叠放头像、沉浸作者那一格：`avatarInner` 读取引用或顶栏代表作表。`kind` 为空是
  *  「没有署名人」，不退代表作，按女优那一档出首字母。 */
 export function entityAvatar(name: string, ref: FaceRef | null | undefined, kind: string): string {
-  return avatarInner(name, ref, kind ? representativeOf(name) : null, kind || 'performer');
+  return avatarInner(name, ref, kind ? representativeOf(name) : null, kind || 'performer', null, '', 'icon', undefined, 2);
 }
 
 /* 人脸取景：资料页圆框按检出的人脸中心取景（/api/entity 的 avatar_focus）。
@@ -248,13 +248,18 @@ export interface CoverItem {
 /* 官方封面那张 `<img>`。人脸位置原样交给页面，锚点由 `coverAnchor` 在加载后算：哪个轴被裁、
    要推多远，只有同时拿到图片和容器的比例才知道。人物在画面里的位置差别很大，写死的锚点会
    把一部分作品裁掉下巴或整个切出画外；取不到人脸就退回固定取景。 */
+export function cardCoverSources(item: CoverItem, layout: 'big' | 'small', fill = false) {
+  const front = !fill && item.cover_frame?.front && item.poster_box?.method !== 'manual' ? cardFrontUrl(item) : '';
+  const whole = layout === 'small' && window.devicePixelRatio <= 1 ? coverUrl(item, 5) : cardCoverUrl(item);
+  const src = front && layout === 'big' ? front : whole;
+  return { front, whole, src };
+}
+
 export function coverImage(item: CoverItem, layout: 'big' | 'small', eager = false,
   options: { fill?: boolean; fallbacks?: string[]; fetchPriority?: 'high' | 'low' } = {}): string {
   /* 装了 DMM 竖版正封的，大图位直接用它，小图位仍看整张横图；两张地址都挂在元素上，
      大图／小图原地切换时换图不换元素（`relayoutJavImages`）。 */
-  const front = !options.fill && item.cover_frame?.front && item.poster_box?.method !== 'manual' ? cardFrontUrl(item) : '';
-  const whole = cardCoverUrl(item);
-  const src = front && layout === 'big' ? front : whole;
+  const { front, whole, src } = cardCoverSources(item, layout, options.fill);
   const pair = front ? ` data-cover-front="${esc(front)}" data-cover-whole="${esc(whole)}"` : '';
   const wide = /ブルーレイ|blu[\s-]?ray/i.test(String(item.title || item.display_title || item.name || ''));
   const f = item.cover_frame || {};
@@ -340,7 +345,7 @@ export function frameArtwork(item: CoverItem, eager: boolean, fetchPriority?: 'h
 
 /** 播放队列一行的小图：Mix 画面按小图取，没有可用的图就写「无预览」占住那一格。 */
 export function queueThumbHtml(item: CoverItem, javImage: unknown): string {
-  return mixFace(item, 'small', false, javImage).html || `<span class="nopic">${t('catalog:catalogList.noPreview')}</span>`;
+  return mixFace(item, 'small', false, javImage).html.replace(/(\/cover\?[^" ]*?thumb=)[1235]/g, (_, prefix) => prefix + '4') || `<span class="nopic">${t('catalog:catalogList.noPreview')}</span>`;
 }
 
 /* 详情开场给播放器的海报位：video.js 的脚本还在下载、流源还没接上时，画面先给本地

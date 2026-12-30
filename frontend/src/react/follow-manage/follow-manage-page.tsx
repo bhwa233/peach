@@ -142,7 +142,7 @@ export function FollowManagePage(props: FollowManageProps) {
         <MeasuredReading field="updates" accent={2} figure={follow.data ? data.counts?.new || 0 : undefined} failed={follow.isError} href="/follow" />
         <MeasuredReading field="subscriptions" accent={4} figure={feeds.data ? subscribed : undefined} failed={feeds.isError}
           onOpen={() => openList('follow-feed-list')} />
-        <MeasuredReading field="releases" accent={0} figure={feeds.data ? feeds.data.unread || 0 : undefined} failed={feeds.isError} href="/jav" />
+        <MeasuredReading field="releases" accent={0} figure={feeds.data ? feeds.data.unread || 0 : undefined} failed={feeds.isError} href="/discover" />
       </div>
 
       <div className="flex flex-col gap-6">
