@@ -233,6 +233,8 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertEqual((initial["interval"], initial["unread"], len(initial["items"])), (1440, 0, 1))
         self.assertEqual(initial["items"][0]["asset_id"], self.asset)
         self.assertIn("ltx", initial["items"][0]["editions"])
+        self.assertEqual(initial["items"][0]["resource_editions"], [])
+        self.assertIsNone(initial["items"][0]["has_magnet"])
         self.assertEqual(self.read(media=str(self.asset))["media"][0]["code"], "EXM-101")
         self.pages["Alice", ""] = [[work("EXM-102")]]
         self.assertEqual(self.sync("initial")["unread"], 0)

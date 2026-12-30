@@ -635,6 +635,10 @@ class ReleaseFeed:
             item.update(people=sorted(json.loads(stored["people"])), events=json.loads(stored["events"]),
                         changed=stored["changed"], unread=bool(stored["unread"]), solo=bool(work.get("solo")),
                         release_state=_state(work["date"][:10]), editions=[tag for tag in ("ltx", "cn") if work.get(tag)])
+            # Keep source evidence separate from the editions of the local file.
+            item["resource_editions"] = item["editions"]
+            if not work.get("javdb_url") and not work.get("has_magnet"):
+                item["has_magnet"] = None
             if stored["key"] in ids:
                 asset = self.choose_asset(ids[stored["key"]], prefs)
                 editions = web_xunlei.classify_video_editions(
